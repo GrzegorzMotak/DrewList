@@ -293,7 +293,7 @@ private fun SwipeableOrderCard(
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->
             if (v == SwipeToDismissBoxValue.StartToEnd) onToggle()
-            if (v == SwipeToDismissBoxValue.EndToStart) onCancel(!o.isCancelled)
+            if (v == SwipeToDismissBoxValue.EndToStart) onClick() // w lewo = edycja
             false // karta wraca na miejsce, zmienia się tylko status
         },
         positionalThreshold = { it * 0.35f },
@@ -305,7 +305,7 @@ private fun SwipeableOrderCard(
             val c = LocalStatusColors.current
             if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
                 val bgL by animateColorAsState(
-                    if (state.targetValue == SwipeToDismissBoxValue.EndToStart) MaterialTheme.colorScheme.errorContainer
+                    if (state.targetValue == SwipeToDismissBoxValue.EndToStart) MaterialTheme.colorScheme.secondaryContainer
                     else MaterialTheme.colorScheme.surfaceContainer, label = "swipeBgL"
                 )
                 Box(
@@ -313,10 +313,10 @@ private fun SwipeableOrderCard(
                     contentAlignment = Alignment.CenterEnd
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (o.isCancelled) "Cofnij rezygnację" else "Zrezygnował", style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text("Edytuj", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer)
                         Spacer(Modifier.width(8.dp))
-                        Icon(if (o.isCancelled) Icons.Default.Refresh else Icons.Default.Close, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                        Icon(Icons.Default.Edit, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                     }
                 }
                 return@SwipeToDismissBox

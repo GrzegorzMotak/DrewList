@@ -1,6 +1,11 @@
 Zamówienia Dzwonek – historia zmian
 ===================================
 
+v1.3 (versionCode 4) – 2026-10-04
+- Gesty na kartach: przesunięcie w LEWO otwiera edycję zamówienia (karta wraca na miejsce),
+  w PRAWO – zrealizowane (na zrealizowanych: przywróć). „Zrezygnował” tylko w menu ⋮
+  i na ekranie edycji.
+
 v1.2 (versionCode 3) – 2026-10-04
 - Synchronizacja „co 1 min”: gdy aplikacja jest otwarta – co 60 s; w tle – usługa ze stałym,
   cichym powiadomieniem „Synchronizacja co minutę” z przyciskiem „Wyłącz” (wraca do 15 min).
@@ -13,7 +18,7 @@ v1.2 (versionCode 3) – 2026-10-04
 - Karty zamówień uproszczone: tytuł, status, uwagi, przyciski telefonu i adresu, termin.
   Pozostałe akcje w menu ⋮ (karta w aplikacji i na ekranie połączenia): Edytuj,
   Oznacz jako zrealizowane / Przywróć, Zrezygnował / Cofnij rezygnację, Usuń.
-  Dotknięcie karty = edycja; przesunięcie w prawo = zrealizowane, w lewo = rezygnacja.
+  Dotknięcie karty = edycja; przesunięcie w prawo = zrealizowane, w lewo = rezygnacja (zmienione w v1.3).
 - „Zrezygnował” (z potwierdzeniem): zadanie odhaczone w Google Tasks + linia
   „Status: Rezygnacja” w notatkach; czerwona plakietka „Rezygnacja”; nie liczy się do
   statystyk (w Statystykach licznik rezygnacji w miesiącu). Cofnięcie usuwa linię.
