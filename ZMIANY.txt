@@ -1,6 +1,23 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.5 (versionCode 6) – 2026-10-04
+- Tytuł ekranu głównego = nazwa bieżącej listy Google Tasks.
+- Kilka list (wybór w Ustawieniach): każda lista to osobna strona z kartą u góry
+  (nazwa + liczba zamówień do realizacji). Listę zmienia się dotknięciem karty albo
+  przesunięciem palcem w poziomie po nagłówku (tytuł / wyszukiwarka / karty list);
+  przesunięcia na samych zamówieniach dalej działają jak dotąd (lewo = edycja,
+  prawo = zrealizowane). „Nowe zamówienie” trafia do oglądanej listy. Aplikacja
+  pamięta ostatnio oglądaną listę.
+- Dotknięcie karty rozwija/zwija ją: pełne uwagi, cały adres, telefon, Dodano / Termin /
+  Zrealizowano. Edycja: przesunięcie w lewo albo menu ⋮.
+- Grupy jak w Google Tasks (nagłówki przyklejone u góry): Zaległe (na czerwono), Dziś,
+  Jutro, kolejne dni („pon., 12 paź”), Bez terminu; w grupie najpierw z gwiazdką.
+  Zrealizowane – według daty realizacji (dziś, wczoraj, …).
+- Ustawienia → Wygląd → Wielkość kafelków: Kompaktowe / Normalne (domyślnie) / Duże.
+  Kompaktowe: mniejsze odstępy i czcionki, bez podglądu uwag, mniejsze przyciski.
+  Duże: większe czcionki i przyciski – wygodne w trasie.
+
 v1.4 (versionCode 5) – 2026-10-04
 - Ekran dodawania/edycji zamówienia kompaktowy – nowe zamówienie mieści się na jednym ekranie:
   duży podgląd tytułu (np. „7mp 25cm”), rzędy 5mp/10mp/Inne i 25cm/33cm/Inne, pola Telefon,

@@ -24,7 +24,7 @@ import pl.motak.zamowienia.sync.SyncWorker
 
 sealed interface Screen {
     data object List : Screen
-    data class Edit(val id: Long?, val phone: String? = null) : Screen
+    data class Edit(val id: Long?, val phone: String? = null, val listId: String? = null) : Screen
     data object Settings : Screen
     data object Stats : Screen
 }
@@ -44,6 +44,7 @@ data class PrefsState(
     val price25: String = "",
     val price33: String = "",
     val theme: String = pl.motak.zamowienia.data.Prefs.THEME_SYSTEM,
+    val tileSize: String = "normal",
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -64,9 +65,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             prefs.signedIn, prefs.accountEmail, prefs.lastSync, prefs.lastSyncError,
             prefs.selectedLists, prefs.defaultList, prefs.listNames,
             prefs.showAfterCall, prefs.overlayEnabled, prefs.syncIntervalMinutes,
-            prefs.price, prefs.price25, prefs.price33, prefs.theme,
+            prefs.price, prefs.price25, prefs.price33, prefs.theme, prefs.tileSize,
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState(theme = prefs.theme))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState(theme = prefs.theme, tileSize = prefs.tileSize))
 
     val syncing: StateFlow<Boolean> = WorkManager.getInstance(app)
         .getWorkInfosForUniqueWorkFlow(SyncWorker.ONE_TIME)

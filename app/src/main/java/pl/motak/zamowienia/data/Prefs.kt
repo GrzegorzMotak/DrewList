@@ -75,6 +75,16 @@ class Prefs(context: Context) {
         get() = sp.getString("price33", "") ?: ""
         set(v) = sp.edit().putString("price33", v).apply()
 
+    /** Wielkość kafelków: "compact" / "normal" (domyślnie) / "large". */
+    var tileSize: String
+        get() = sp.getString("tile_size", "normal") ?: "normal"
+        set(v) = sp.edit().putString("tile_size", v).apply()
+
+    /** Ostatnio oglądana lista na ekranie głównym. */
+    var lastList: String?
+        get() = sp.getString("last_list", null)
+        set(v) = sp.edit().putString("last_list", v).apply()
+
     /** Motyw: "system" (domyślnie), "light", "dark". */
     var theme: String
         get() = sp.getString("theme", THEME_SYSTEM) ?: THEME_SYSTEM

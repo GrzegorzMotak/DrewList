@@ -28,7 +28,7 @@ fun AppRoot(vm: MainViewModel) {
         ) { s ->
             when (s) {
                 Screen.List -> OrderListScreen(vm)
-                is Screen.Edit -> EditOrderScreen(vm, s.id, s.phone)
+                is Screen.Edit -> EditOrderScreen(vm, s.id, s.phone, s.listId)
                 Screen.Settings -> SettingsScreen(vm)
                 Screen.Stats -> StatsScreen(vm)
             }

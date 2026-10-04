@@ -66,6 +66,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.motak.zamowienia.call.Format
 import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.OrderGroups
 import pl.motak.zamowienia.data.isCancelled
 import java.time.LocalDate
 
@@ -94,7 +98,9 @@ fun OrderListScreen(vm: MainViewModel) {
         onToggleShowDone = { vm.showCompleted.value = !showDone },
         onSync = { vm.syncNow() },
         onSettings = { vm.screen.value = Screen.Settings },
-        onAdd = { vm.screen.value = Screen.Edit(null) },
+        onAdd = { l -> vm.screen.value = Screen.Edit(null, listId = l) },
+        initialListId = vm.prefs.lastList,
+        onListChanged = { vm.prefs.lastList = it },
         onOpen = { vm.screen.value = Screen.Edit(it.localId) },
         onToggleDone = { vm.toggleDone(it) },
         onCancel = { o, c -> vm.setCancelled(o, c) },
@@ -105,18 +111,38 @@ fun OrderListScreen(vm: MainViewModel) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun OrderListContent(
     orders: List<Order>, query: String, showDone: Boolean, syncing: Boolean, prefs: PrefsState,
     snack: SnackbarHostState,
     onQuery: (String) -> Unit, onToggleShowDone: () -> Unit, onSync: () -> Unit, onSettings: () -> Unit,
-    onAdd: () -> Unit, onOpen: (Order) -> Unit, onToggleDone: (Order) -> Unit, onCall: (String) -> Unit,
+    onAdd: (String?) -> Unit, onOpen: (Order) -> Unit, onToggleDone: (Order) -> Unit, onCall: (String) -> Unit,
     onStats: () -> Unit = {},
     onCancel: (Order, Boolean) -> Unit = { _, _ -> },
     onDelete: (Order) -> Unit = {},
     onStar: (Order) -> Unit = {},
+    initialListId: String? = null,
+    onListChanged: (String) -> Unit = {},
+    initiallyExpanded: Long? = null,
 ) {
+    // strony = wybrane listy Google Tasks (posortowane wg nazwy)
+    val pages: List<Pair<String, String>> = remember(prefs.selectedLists, prefs.listNames) {
+        prefs.selectedLists.map { it to (prefs.listNames[it] ?: "Lista") }.sortedBy { it.second.lowercase() }
+    }
+    val pageCount = pages.size.coerceAtLeast(1)
+    val startPage = pages.indexOfFirst { it.first == initialListId }.coerceAtLeast(0)
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = startPage) { pageCount }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(pager.currentPage, pages) { pages.getOrNull(pager.currentPage)?.let { onListChanged(it.first) } }
+    val known = pages.map { it.first }.toSet()
+    fun ordersOf(page: Int): List<Order> {
+        if (pages.size <= 1) return orders
+        val id = pages[page].first
+        // zamówienia bez znanej listy trafiają na pierwszą stronę
+        return orders.filter { o -> o.listId == id || (page == 0 && o.listId !in known) }
+    }
+    val currentId = pages.getOrNull(pager.currentPage)?.first
     var cancelTarget by remember { mutableStateOf<Order?>(null) }
     var deleteTarget by remember { mutableStateOf<Order?>(null) }
     deleteTarget?.let { t ->
@@ -132,16 +158,43 @@ fun OrderListContent(
     cancelTarget?.let { t ->
         CancelDialog(t.title, onConfirm = { cancelTarget = null; onCancel(t, true) }, onDismiss = { cancelTarget = null })
     }
+    androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize)) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val open = orders.count { !it.isCompleted }
+    val open = ordersOf(pager.currentPage.coerceIn(0, pageCount - 1)).count { !it.isCompleted }
+    val title = pages.getOrNull(pager.currentPage)?.second ?: "DrewList"
+    val swipeThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+            Column(
+                Modifier.background(MaterialTheme.colorScheme.surface)
+                    // przesunięcie palcem w poziomie po nagłówku (tytuł, karty list, wyszukiwarka) = zmiana listy
+                    .pointerInput(pageCount) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val down = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                val start = down.changes.firstOrNull() ?: continue
+                                if (!start.pressed) continue
+                                val x0 = start.position.x; val y0 = start.position.y
+                                var dx = 0f; var dy = 0f
+                                while (true) {
+                                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                    val c = e.changes.firstOrNull() ?: break
+                                    dx = c.position.x - x0; dy = c.position.y - y0
+                                    if (!c.pressed) break
+                                }
+                                if (pageCount > 1 && kotlin.math.abs(dx) > swipeThreshold && kotlin.math.abs(dx) > 2 * kotlin.math.abs(dy)) {
+                                    val target = (pager.currentPage + if (dx < 0) 1 else -1).coerceIn(0, pageCount - 1)
+                                    scope.launch { pager.animateScrollToPage(target) }
+                                }
+                            }
+                        }
+                    }
+            ) {
                 LargeTopAppBar(
                     title = {
                         Column {
-                            Text("Zamówienia")
+                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (scroll.state.collapsedFraction < 0.5f) {
                                 Text(
                                     "$open do realizacji",
@@ -193,11 +246,37 @@ fun OrderListContent(
                     )
                     SyncStatusChip(prefs, syncing, onSync)
                 }
+                if (pages.size > 1) {
+                    androidx.compose.material3.PrimaryScrollableTabRow(
+                        selectedTabIndex = pager.currentPage,
+                        edgePadding = 12.dp,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        divider = {},
+                    ) {
+                        pages.forEachIndexed { i, (_, name) ->
+                            val n = ordersOf(i).count { !it.isCompleted }
+                            androidx.compose.material3.Tab(
+                                selected = pager.currentPage == i,
+                                onClick = { scope.launch { pager.animateScrollToPage(i) } },
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(name, maxLines = 1)
+                                        Spacer(Modifier.width(6.dp))
+                                        androidx.compose.material3.Badge(
+                                            containerColor = if (pager.currentPage == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            contentColor = if (pager.currentPage == i) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        ) { Text("$n") }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
             }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = onAdd,
+                onClick = { onAdd(currentId) },
                 icon = { Icon(Icons.Default.Add, null) },
                 text = { Text("Nowe zamówienie") },
                 expanded = scroll.state.collapsedFraction < 0.5f,
@@ -212,35 +291,47 @@ fun OrderListContent(
             onRefresh = onSync,
             modifier = Modifier.padding(pad).fillMaxSize(),
         ) {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (!prefs.signedIn) {
-                    item(key = "signin") { SignInBanner(onSettings) }
-                }
-                if (orders.isEmpty()) {
-                    item(key = "empty") {
-                        if (query.isBlank()) EmptyState("Brak zamówień", "Dodaj pierwsze zamówienie przyciskiem poniżej\nalbo pociągnij w dół, aby zsynchronizować.")
-                        else EmptyState("Nic nie znaleziono", "Brak zamówień pasujących do „$query”.")
+            // przewijanie stron tylko przez karty list / nagłówek – karty zamówień zachowują swoje gesty
+            androidx.compose.foundation.pager.HorizontalPager(
+                state = pager, userScrollEnabled = false, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1,
+                key = { pages.getOrNull(it)?.first ?: "all" },
+            ) { page ->
+                val pageOrders = ordersOf(page)
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (LocalTileSize.current == TileSize.COMPACT) 8.dp else 12.dp)
+                ) {
+                    if (!prefs.signedIn) {
+                        item(key = "signin") { SignInBanner(onSettings) }
                     }
-                }
-                items(orders, key = { it.localId }) { o ->
-                    SwipeableOrderCard(
-                        o,
-                        listName = if (prefs.selectedLists.size > 1) prefs.listNames[o.listId] else null,
-                        onClick = { onOpen(o) },
-                        onToggle = { onToggleDone(o) },
-                        onCall = onCall,
-                        onCancel = { c -> if (c) cancelTarget = o else onCancel(o, false) },
-                        onDelete = { deleteTarget = o },
-                        onStar = { onStar(o) },
-                        modifier = Modifier.animateItem(),
-                    )
+                    if (pageOrders.isEmpty()) {
+                        item(key = "empty") {
+                            if (query.isBlank()) EmptyState("Brak zamówień", "Dodaj pierwsze zamówienie przyciskiem poniżej\nalbo pociągnij w dół, aby zsynchronizować.")
+                            else EmptyState("Nic nie znaleziono", "Brak zamówień pasujących do „$query”.")
+                        }
+                    }
+                    OrderGroups.group(pageOrders).forEach { g ->
+                      stickyHeader(key = "h_${g.key}") { GroupHeader(g.title, g.overdue, g.orders.size) }
+                      items(g.orders, key = { it.localId }) { o ->
+                        SwipeableOrderCard(
+                            o,
+                            listName = null,
+                            onClick = { onOpen(o) },
+                            onToggle = { onToggleDone(o) },
+                            onCall = onCall,
+                            onCancel = { c -> if (c) cancelTarget = o else onCancel(o, false) },
+                            onDelete = { deleteTarget = o },
+                            onStar = { onStar(o) },
+                            startExpanded = o.localId == initiallyExpanded,
+                            modifier = Modifier.animateItem(),
+                        )
+                      }
+                    }
                 }
             }
         }
+    }
     }
 }
 
@@ -291,7 +382,8 @@ private fun SignInBanner(onClick: () -> Unit) {
 @Composable
 private fun SwipeableOrderCard(
     o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit,
-    onCancel: (Boolean) -> Unit, onDelete: () -> Unit = {}, onStar: () -> Unit = {}, modifier: Modifier = Modifier,
+    onCancel: (Boolean) -> Unit, onDelete: () -> Unit = {}, onStar: () -> Unit = {}, startExpanded: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->
@@ -340,17 +432,20 @@ private fun SwipeableOrderCard(
             }
         }
     ) {
-        OrderCard(o, listName, onClick, onToggle, onCall, onCancel, onDelete, onStar)
+        OrderCard(o, listName, onClick, onToggle, onCall, onCancel, onDelete, onStar, startExpanded)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit, onCancel: (Boolean) -> Unit = {}, onDelete: () -> Unit = {}, onStar: () -> Unit = {}) {
+fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit, onCancel: (Boolean) -> Unit = {}, onDelete: () -> Unit = {}, onStar: () -> Unit = {}, startExpanded: Boolean = false) {
+    // dotknięcie karty = rozwiń / zwiń (edycja: przesunięcie w lewo albo menu ⋮)
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable(o.localId) { mutableStateOf(startExpanded) }
+    val toggleExpand = { expanded = !expanded }
     val due = Format.dueDate(o.due)
     val overdue = due != null && !o.isCompleted && due.isBefore(LocalDate.now())
     ElevatedCard(
-        onClick = onClick,
+        onClick = toggleExpand,
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.elevatedCardColors(
             containerColor = if (o.isCompleted) MaterialTheme.colorScheme.surfaceContainer
@@ -359,12 +454,18 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (o.isCompleted) 0.dp else 2.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)) {
+        val ts = LocalTileSize.current
+        val vpad = when (ts) { TileSize.COMPACT -> 6.dp; TileSize.NORMAL -> 12.dp; TileSize.LARGE -> 16.dp }
+        Column(Modifier.animateContentSize().padding(start = if (ts == TileSize.COMPACT) 12.dp else 16.dp, end = 8.dp, top = vpad, bottom = vpad)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         o.title.ifBlank { "(bez tytułu)" },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = when (ts) {
+                            TileSize.COMPACT -> MaterialTheme.typography.titleMedium
+                            TileSize.NORMAL -> MaterialTheme.typography.titleLarge
+                            TileSize.LARGE -> MaterialTheme.typography.headlineSmall
+                        },
                         color = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
@@ -408,11 +509,11 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 }
             }
             val preview = Format.notesPreview(o.notes)
-            if (preview.isNotBlank()) {
+            if (preview.isNotBlank() && (ts != TileSize.COMPACT || expanded)) {
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    preview, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
+                    preview, maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                    style = if (ts == TileSize.LARGE) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(end = 8.dp)
                 )
@@ -420,25 +521,45 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
             val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }
             val address = pl.motak.zamowienia.data.NotesFields.address(o.notes)
             if (phone != null || address != null) {
-                Spacer(Modifier.size(10.dp))
+                Spacer(Modifier.size(if (ts == TileSize.COMPACT) 6.dp else 10.dp))
                 ContactRow(phone, address, Modifier.padding(end = 8.dp))
             }
             val doneAt = if (o.isCompleted) (pl.motak.zamowienia.data.NotesFields.completed(o.notes)
                 ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }) else null
             if (due != null || listName != null || doneAt != null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
-                    if (due != null) DueChip(Format.due(o.due)!!, overdue, onClick)
+                    if (due != null) {
+                        if (ts == TileSize.COMPACT) Text(
+                            "Termin: " + Format.due(o.due)!!, style = MaterialTheme.typography.labelMedium,
+                            color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically).padding(top = 6.dp),
+                        ) else DueChip(Format.due(o.due)!!, overdue, toggleExpand)
+                    }
                     doneAt?.let {
                         Text(
                             (if (o.isCancelled) "✕ " else "✓ ") + pl.motak.zamowienia.data.NotesFields.formatStamp(it),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.CenterVertically).padding(vertical = 12.dp),
+                            modifier = Modifier.align(Alignment.CenterVertically).padding(vertical = if (ts == TileSize.COMPACT) 6.dp else 12.dp),
                         )
                     }
                     listName?.let {
-                        androidx.compose.material3.SuggestionChip(onClick = onClick, label = { Text(it) })
+                        androidx.compose.material3.SuggestionChip(onClick = toggleExpand, label = { Text(it) })
                     }
+                }
+            }
+            if (expanded) {
+                // pełne szczegóły: adres w całości + daty
+                val created = pl.motak.zamowienia.data.NotesFields.created(o.notes)
+                    ?: o.createdAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+                androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 10.dp, bottom = 8.dp, end = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    address?.let { DetailLine("Adres", it) }
+                    phone?.let { DetailLine("Telefon", pl.motak.zamowienia.data.PhoneUtils.pretty(it)) }
+                    created?.let { DetailLine("Dodano", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
+                    DetailLine("Termin", Format.due(o.due) ?: "brak")
+                    doneAt?.let { DetailLine(if (o.isCancelled) "Rezygnacja" else "Zrealizowano", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
                 }
             }
         }
@@ -456,4 +577,28 @@ fun CancelDialog(title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
         confirmButton = { androidx.compose.material3.TextButton(onClick = onConfirm) { Text("Zrezygnował", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Anuluj") } },
     )
+}
+
+@Composable
+private fun DetailLine(label: String, value: String) {
+    Row {
+        Text("$label: ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+    }
+}
+
+/** Nagłówek sekcji (przyklejony u góry przy przewijaniu). */
+@Composable
+private fun GroupHeader(title: String, overdue: Boolean, count: Int) {
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(top = 10.dp, bottom = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title, style = MaterialTheme.typography.titleSmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

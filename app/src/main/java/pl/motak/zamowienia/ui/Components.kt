@@ -146,6 +146,15 @@ fun EmptyState(title: String, subtitle: String, modifier: Modifier = Modifier) {
 }
 
 /** Duży przycisk-kafel (min. 52 dp) – wygodny w trasie. */
+enum class TileSize { COMPACT, NORMAL, LARGE;
+    companion object {
+        fun of(s: String) = when (s) { "compact" -> COMPACT; "large" -> LARGE; else -> NORMAL }
+    }
+}
+
+/** Wielkość kafelków zamówień (Ustawienia → Wygląd). */
+val LocalTileSize = androidx.compose.runtime.staticCompositionLocalOf { TileSize.NORMAL }
+
 @Composable
 fun ActionTile(
     icon: ImageVector, text: String, container: androidx.compose.ui.graphics.Color,
@@ -157,13 +166,18 @@ fun ActionTile(
         shape = RoundedCornerShape(16.dp),
         color = container,
         contentColor = content,
-        modifier = modifier.height(52.dp),
+        modifier = modifier.height(when (LocalTileSize.current) { TileSize.COMPACT -> 40.dp; TileSize.NORMAL -> 52.dp; TileSize.LARGE -> 64.dp }),
     ) {
-        Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription, Modifier.size(22.dp))
+        val ts = LocalTileSize.current
+        Row(Modifier.padding(horizontal = if (ts == TileSize.COMPACT) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription, Modifier.size(when (ts) { TileSize.COMPACT -> 18.dp; TileSize.NORMAL -> 22.dp; TileSize.LARGE -> 28.dp }))
             Spacer(Modifier.width(8.dp))
             Text(
-                text, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                text, style = when (ts) {
+                    TileSize.COMPACT -> MaterialTheme.typography.labelMedium
+                    TileSize.NORMAL -> MaterialTheme.typography.labelLarge
+                    TileSize.LARGE -> MaterialTheme.typography.titleMedium
+                }, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }

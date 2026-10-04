@@ -256,6 +256,12 @@ fun SettingsScreen(vm: MainViewModel) {
                         FilterChip(p.theme == k, { vm.prefs.theme = k }, label = { Text(label) })
                     }
                 }
+                Text("Wielkość kafelków", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("compact" to "Kompaktowe", "normal" to "Normalne", "large" to "Duże").forEach { (k, label) ->
+                        FilterChip(p.tileSize == k, { vm.prefs.tileSize = k }, label = { Text(label) })
+                    }
+                }
             }
 
             // ---- zgody (zwinięte; kolor zależny od braków)

@@ -119,7 +119,7 @@ class EditFormState(
 }
 
 @Composable
-fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?) {
+fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initialList: String? = null) {
     val p by vm.prefsState.collectAsStateWithLifecycle()
     var loaded by remember { mutableStateOf<Order?>(null) }
     var ready by remember { mutableStateOf(id == null) }
@@ -127,7 +127,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?) {
         save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address) }, // title -> setTitle
         restore = { EditFormState(it[0], it[1], it[2], it[3].ifBlank { null }, it[4].toBoolean(), it[5], it[6]) }
     )) {
-        EditFormState(phone = initialPhone?.let { PhoneUtils.pretty(it) } ?: "", listId = p.defaultList ?: "")
+        EditFormState(phone = initialPhone?.let { PhoneUtils.pretty(it) } ?: "", listId = initialList ?: p.defaultList ?: "")
     }
 
     LaunchedEffect(id) {
