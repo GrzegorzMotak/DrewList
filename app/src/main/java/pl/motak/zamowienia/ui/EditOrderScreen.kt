@@ -96,6 +96,7 @@ class EditFormState(
     var address by mutableStateOf(address)
     var cancelled by mutableStateOf(false)
     var starred by mutableStateOf(false)
+    var payLater by mutableStateOf(false)
 
     init { setTitle(title) }
 
@@ -139,7 +140,8 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 form.address = NotesFields.explicitAddress(o.notes).orEmpty()
                 form.cancelled = o.isCompleted && NotesFields.isCancelled(o.notes)
                 form.starred = o.starred
-                form.notes = NotesFields.withoutStarLine(NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes)))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
+                form.payLater = NotesFields.isPayLater(o.notes)
+                form.notes = NotesFields.withoutPayLines(NotesFields.withoutStarLine(NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes))))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
                 form.phone = PhoneUtils.extractAll(o.notes).firstOrNull()?.let { PhoneUtils.pretty(it) } ?: ""
             }
             ready = true
@@ -187,7 +189,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
             vm.setCancelled(
                 base.copy(
                     title = form.title.trim(),
-                    notes = NotesFields.copyMeta(base.notes, NotesFields.withAddress(form.notes.trim(), form.address)),
+                    notes = NotesFields.applyPay(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(form.notes.trim(), form.address)), form.payLater),
                     due = form.due,
                     starred = form.starred,
                     listId = if (base.remoteId == null) form.listId else base.listId,
@@ -200,8 +202,8 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
             vm.save(
                 base.copy(
                     title = form.title.trim(),
-                    notes = NotesFields.copyMeta(base.notes,
-                        NotesFields.withCancelled(NotesFields.withAddress(form.notes.trim(), form.address), form.cancelled && form.done)),
+                    notes = NotesFields.applyPay(base.notes, NotesFields.copyMeta(base.notes,
+                        NotesFields.withCancelled(NotesFields.withAddress(form.notes.trim(), form.address), form.cancelled && form.done)), form.payLater),
                     due = form.due,
                     status = if (form.done) Order.STATUS_DONE else Order.STATUS_OPEN,
                     starred = form.starred,
@@ -344,6 +346,11 @@ fun EditOrderContent(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
             DueChips(form.due, onSet = { form.due = it }, onPick = { showDate = true })
+            androidx.compose.material3.FilterChip(
+                selected = form.payLater, onClick = { form.payLater = !form.payLater },
+                label = { Text("Zapłaci później") },
+                leadingIcon = if (form.payLater) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
+            )
 
             val lists = prefs.selectedLists.toList()
             if (lists.size > 1 && canChooseList) {
@@ -454,7 +461,8 @@ fun ClientSuggestionCard(c: ClientSuggestion, onRepeat: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                     Text(
-                        c.history?.summary() ?: "Nowy klient – brak wcześniejszych zamówień",
+                        (c.history?.summary() ?: "Nowy klient – brak wcześniejszych zamówień") +
+                            (c.history?.unpaidLabel()?.let { "\n⚠ $it" } ?: ""),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }

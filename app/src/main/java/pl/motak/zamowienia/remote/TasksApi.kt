@@ -52,6 +52,7 @@ interface TasksApi {
         @Query("showHidden") showHidden: Boolean = true,
         @Query("showDeleted") showDeleted: Boolean = false,
         @Query("updatedMin") updatedMin: String? = null,
+        @Query("completedMin") completedMin: String? = null,
         @Query("fields") fields: String? = TASK_FIELDS,
     ): TasksResponse
 

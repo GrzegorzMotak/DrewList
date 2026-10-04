@@ -162,7 +162,9 @@ fun SettingsScreen(vm: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // ---- konto
-            SectionCard("Konto Google", Icons.Default.AccountCircle) {
+            CollapsibleSectionCard("Konto Google",
+                if (p.signedIn) (p.email ?: "Zalogowano") else "Niezalogowano – dotknij, aby się zalogować",
+                Icons.Default.AccountCircle, initiallyExpanded = !p.signedIn) {
                 if (p.signedIn) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.tertiary)
@@ -222,7 +224,10 @@ fun SettingsScreen(vm: MainViewModel) {
                         Icon(Icons.Default.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Odśwież listy")
                     }
                 }
-                SectionCard("Synchronizacja", Icons.Default.Refresh) {
+                CollapsibleSectionCard("Synchronizacja",
+                    (if (p.syncInterval == 1) "Co 1 min (tryb trasy)" else "Adaptacyjnie") +
+                        (if (p.lastSync > 0) " • ostatnio " + SyncAgo.label(System.currentTimeMillis() - p.lastSync) else ""),
+                    Icons.Default.Refresh) {
                     Text("Tryb:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val minute = p.syncInterval == 1
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -249,10 +254,15 @@ fun SettingsScreen(vm: MainViewModel) {
 
             // ---- kopia danych
             BackupSection(vm)
+            DiagSection(vm)
 
             // ---- ceny
-            SectionCard("Ceny (statystyki)", Icons.Default.ShoppingCart) {
-                Text("Cena zapisuje się przy każdej realizacji – zmiana nie zmienia historii.",
+            CollapsibleSectionCard("Ceny (statystyki)",
+                listOfNotNull(p.price.takeIf { it.isNotBlank() }?.let { "$it zł/mp" },
+                    p.price25.takeIf { it.isNotBlank() }?.let { "25cm: $it" }, p.price33.takeIf { it.isNotBlank() }?.let { "33cm: $it" })
+                    .joinToString(" • ").ifBlank { "Brak ceny" },
+                Icons.Default.ShoppingCart) {
+                Text("Zarobek w statystykach = mp × bieżąca cena (dla 25/33 cm, jeśli ustawiona).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 PriceField("Cena za 1 mp (zł)", p.price) { vm.prefs.price = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -262,7 +272,10 @@ fun SettingsScreen(vm: MainViewModel) {
             }
 
             // ---- wygląd
-            SectionCard("Wygląd", Icons.Default.Settings) {
+            CollapsibleSectionCard("Wygląd",
+                (when (p.theme) { pl.motak.zamowienia.data.Prefs.THEME_LIGHT -> "Jasny"; pl.motak.zamowienia.data.Prefs.THEME_DARK -> "Ciemny"; else -> "Systemowy" }) +
+                    " • " + (when (p.tileSize) { "compact" -> "Kompaktowe"; "large" -> "Duże"; else -> "Normalne" }),
+                Icons.Default.Settings) {
                 Text("Motyw", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
@@ -327,7 +340,9 @@ fun SettingsScreen(vm: MainViewModel) {
             }
 
             // ---- zachowanie
-            SectionCard("Przy połączeniu", Icons.Default.Phone) {
+            CollapsibleSectionCard("Przy połączeniu",
+                listOf(if (p.overlayEnabled) "Nakładka włączona" else "Nakładka wyłączona", if (p.showAfterCall) "info po rozmowie" else "bez info po rozmowie").joinToString(" • "),
+                Icons.Default.Phone) {
                 SwitchRow("Nakładka nad ekranem połączenia", p.overlayEnabled) { vm.prefs.overlayEnabled = it }
                 SwitchRow("Informacja po zakończeniu rozmowy", p.showAfterCall) { vm.prefs.showAfterCall = it }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -507,6 +522,31 @@ private fun BackupSection(vm: MainViewModel) {
         }
         if (folder != null) TextButton(onClick = { run("Kopia zapisana w folderze") { if (!mgr.backupToFolder()) error("brak dostępu do folderu"); last = prefs.lastBackup } }) {
             Text("Zrób kopię teraz")
+        }
+    }
+}
+
+/** Diagnostyka: log błędów / zawieszeń zapisywany w telefonie – do wysłania przy problemach. */
+@Composable
+private fun DiagSection(vm: MainViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var size by remember { mutableStateOf(pl.motak.zamowienia.diag.DiagLog.size()) }
+    CollapsibleSectionCard(
+        "Diagnostyka",
+        if (size > 0) "Log błędów: ${(size + 1023) / 1024} KB" else "Log błędów pusty",
+        Icons.Default.Info,
+    ) {
+        Text("Aplikacja zapisuje w telefonie awarie, błędy synchronizacji i zawieszenia ekranu. " +
+            "Gdy coś się zawiesza, wyślij log – pomoże znaleźć przyczynę.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = {
+                val i = pl.motak.zamowienia.diag.DiagLog.shareIntent(ctx)
+                if (i == null) vm.message("Log jest pusty") else ctx.startActivity(android.content.Intent.createChooser(i, "Wyślij log błędów"))
+            }, Modifier.weight(1f)) { Text("Wyślij log błędów") }
+            OutlinedButton(onClick = { pl.motak.zamowienia.diag.DiagLog.clear(); size = 0; vm.message("Log wyczyszczony") }, Modifier.weight(1f)) {
+                Text("Wyczyść")
+            }
         }
     }
 }

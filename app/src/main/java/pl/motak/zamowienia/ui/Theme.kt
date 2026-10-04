@@ -60,32 +60,50 @@ private val LightColors = lightColorScheme(
     outlineVariant = Color(0xFFD7C3B5),
 )
 
+/** Ciemny motyw: czerń, szarości i antracyt; pomarańcz tylko jako delikatny akcent. */
+object Anthracite {
+    val Black = Color(0xFF0E0E10)
+    val Card = Color(0xFF232326)
+    val Raised = Color(0xFF2C2C30)
+    val Line = Color(0xFF3A3A3F)
+    val Text = Color(0xFFE8E8EA)
+    val Sub = Color(0xFFB4B4BA)
+    val Accent = Color(0xFFFFB074)
+}
+
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFFFB77C),
-    onPrimary = Color(0xFF4A2800),
-    primaryContainer = Color(0xFF5F3A16),
-    onPrimaryContainer = Color(0xFFFFDCC2),
-    secondary = Color(0xFFFFBA48),
-    onSecondary = Color(0xFF472A00),
-    secondaryContainer = Color(0xFF6A4500),
-    onSecondaryContainer = Color(0xFFFFDDB0),
-    tertiary = Color(0xFF96D59D),
+    primary = Anthracite.Accent,
+    onPrimary = Color(0xFF3A1E00),
+    primaryContainer = Color(0xFF34343A),
+    onPrimaryContainer = Color(0xFFEDEDEF),
+    secondary = Color(0xFFC6C6CC),
+    onSecondary = Color(0xFF1E1E22),
+    secondaryContainer = Color(0xFF38383E),
+    onSecondaryContainer = Color(0xFFEDEDEF),
+    tertiary = Color(0xFF8FD19A),
     onTertiary = Color(0xFF003916),
-    tertiaryContainer = Color(0xFF125224),
-    onTertiaryContainer = Color(0xFFB2F1B8),
-    background = Color(0xFF1B1410),
-    onBackground = Color(0xFFF0DFD5),
-    surface = Color(0xFF1B1410),
-    onSurface = Color(0xFFF0DFD5),
-    surfaceVariant = Color(0xFF52443A),
-    onSurfaceVariant = Color(0xFFD7C3B5),
-    surfaceContainerLowest = Color(0xFF15100C),
-    surfaceContainerLow = Color(0xFF231C17),
-    surfaceContainer = Color(0xFF28201B),
-    surfaceContainerHigh = Color(0xFF332A25),
-    surfaceContainerHighest = Color(0xFF3E352F),
-    outline = Color(0xFFA08D81),
-    outlineVariant = Color(0xFF52443A),
+    tertiaryContainer = Color(0xFF1F3326),
+    onTertiaryContainer = Color(0xFFB5E3BE),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF5C1A17),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = Anthracite.Black,
+    onBackground = Anthracite.Text,
+    surface = Anthracite.Black,
+    onSurface = Anthracite.Text,
+    surfaceVariant = Color(0xFF2A2A2E),
+    onSurfaceVariant = Anthracite.Sub,
+    surfaceTint = Color(0xFF8A8A90),
+    inverseSurface = Color(0xFFE4E4E6),
+    inverseOnSurface = Color(0xFF1E1E22),
+    surfaceContainerLowest = Color(0xFF09090A),
+    surfaceContainerLow = Color(0xFF17171A),
+    surfaceContainer = Color(0xFF1D1D20),
+    surfaceContainerHigh = Anthracite.Card,
+    surfaceContainerHighest = Anthracite.Raised,
+    outline = Color(0xFF8A8A90),
+    outlineVariant = Anthracite.Line,
 )
 
 private val AppTypography = Typography().run {
@@ -125,12 +143,16 @@ val LocalStatusColors = staticCompositionLocalOf {
 fun ZamowieniaTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     // celowo bez dynamic color (Material You) – zachowujemy kolory marki
     val colors: ColorScheme = if (dark) DarkColors else LightColors
-    val status = if (dark) StatusColors(Color(0xFF5A3D00), Color(0xFFFFDDB0), Color(0xFF1E4D27), Color(0xFFB2F1B8))
+    val status = if (dark) StatusColors(Color(0xFF34343A), Color(0xFFE0E0E4), Color(0xFF1F3326), Color(0xFFA8DDB2))
     else StatusColors(Wood.AmberSoft, Color(0xFF6A4500), Wood.ForestSoft, Color(0xFF1B5E20))
     androidx.compose.runtime.CompositionLocalProvider(LocalStatusColors provides status) {
         MaterialTheme(colorScheme = colors, typography = AppTypography, shapes = AppShapes, content = content)
     }
 }
+
+/** true, gdy aktywny ciemny motyw (do elementów poza schematem M3). */
+@Composable
+fun isDarkTheme(): Boolean = MaterialTheme.colorScheme.background.red < 0.3f
 
 @Suppress("unused")
 private val unusedStyle = TextStyle()

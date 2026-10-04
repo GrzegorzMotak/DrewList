@@ -38,6 +38,33 @@ object NotesFields {
         return if (rest.isEmpty()) STAR_LINE else "$STAR_LINE\n$rest"
     }
 
+    // "Zapłaci później": linia "Płatność: później"; po zapłacie "Zapłacono: dd.MM.yyyy HH:mm"
+    private val payLine = Regex("""^\s*płatność\s*:\s*później\s*$""", RegexOption.IGNORE_CASE)
+    private val paidLine = Regex("""^\s*zapłacono\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
+    const val PAY_LATER_LINE = "Płatność: później"
+
+    /** Chwila zapłaty z linii "Zapłacono: dd.MM.yyyy HH:mm". */
+    fun paidAt(notes: String?, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): java.time.Instant? =
+        lineValue(notes, paidLine)?.let { parseStamp(it, zone) }
+
+    fun isPayLater(notes: String?): Boolean = notes.orEmpty().lineSequence().any { payLine.matches(it) }
+
+    fun withoutPayLines(notes: String): String =
+        notes.lineSequence().filterNot { payLine.matches(it) || paidLine.matches(it) }.joinToString("\n").trim()
+
+    /**
+     * Ustawia stan płatności na podstawie starych notatek [base] i nowej treści [notes]:
+     * zapłaci później → linia "Płatność: później" na początku; zdjęcie flagi → "Zapłacono: <teraz>" na końcu;
+     * wcześniejsza linia "Zapłacono:" zostaje.
+     */
+    fun applyPay(base: String, notes: String, payLater: Boolean, now: java.time.Instant = java.time.Instant.now()): String {
+        val rest = withoutPayLines(notes)
+        if (payLater) return if (rest.isEmpty()) PAY_LATER_LINE else "$PAY_LATER_LINE\n$rest"
+        val paid = if (isPayLater(base)) "Zapłacono: " + formatStamp(now)
+        else base.lineSequence().firstOrNull { paidLine.matches(it) }?.trim()
+        return (listOf(rest).filter { it.isNotEmpty() } + listOfNotNull(paid)).joinToString("\n")
+    }
+
     private val createdLine = Regex("""^\s*dodano\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
     private val doneLine = Regex("""^\s*zrealizowano\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
     private val stampFmt = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
@@ -89,7 +116,7 @@ object NotesFields {
     /** Linia notatek, z której heurystycznie wzięto adres (dla zadań bez "Adres:"). */
     private fun derivedLine(notes: String?): Pair<String, String>? {
         for (l in notes.orEmpty().lineSequence()) {
-            if (l.isBlank() || phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) || createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l)) continue
+            if (l.isBlank() || phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) || createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l) || payLine.matches(l) || paidLine.matches(l)) continue
             val cleaned = l.replace(phoneInText, " ").replace(telPrefix, " ")
                 .replace(Regex("""\s{2,}"""), " ")
                 .trim().trim(',', ';', '-', '–', '/', '.', ' ')
@@ -122,7 +149,7 @@ object NotesFields {
     fun fullText(notes: String): String =
         notes.lineSequence().filterNot { l ->
             phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) ||
-                createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l)
+                createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l) || payLine.matches(l) || paidLine.matches(l)
         }.joinToString("\n").trim()
 
     /** Podgląd notatek bez linii z telefonem i adresem (pokazywane jako przyciski). */
@@ -132,7 +159,7 @@ object NotesFields {
         return notes.lineSequence().filterNot { l ->
             when {
                 phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) ||
-                    createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l) -> true
+                    createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l) || payLine.matches(l) || paidLine.matches(l) -> true
                 derived != null && !derivedSkipped && l == derived -> { derivedSkipped = true; true }
                 else -> false
             }
@@ -142,3 +169,6 @@ object NotesFields {
 
 /** Zamówienie anulowane – klient zrezygnował (zadanie odhaczone w Google + linia statusu). */
 val Order.isCancelled: Boolean get() = isCompleted && NotesFields.isCancelled(notes)
+
+/** Klient zapłaci później (linia "Płatność: później"). */
+val Order.isPayLater: Boolean get() = NotesFields.isPayLater(notes)

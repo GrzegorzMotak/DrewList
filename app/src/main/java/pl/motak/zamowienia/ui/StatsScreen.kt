@@ -53,7 +53,14 @@ import java.time.LocalDate
 
 @Composable
 fun StatsScreen(vm: MainViewModel) {
-    val s by vm.stats.collectAsStateWithLifecycle()
+    val st by vm.stats.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadStats() }
+    val s = st ?: run {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.CircularProgressIndicator()
+        }
+        return
+    }
     StatsContent(s, onBack = { vm.screen.value = Screen.List }, onSettings = { vm.screen.value = Screen.Settings })
 }
 
@@ -72,17 +79,18 @@ fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, tod
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // ---- Dzisiaj (wyróżnione)
+            val dark = isDarkTheme()
             Surface(shape = MaterialTheme.shapes.large, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
                 Column(
                     Modifier
-                        .background(Brush.linearGradient(listOf(Wood.BarkDark, Wood.Oak)), MaterialTheme.shapes.large)
+                        .background(Brush.linearGradient(if (dark) listOf(Color(0xFF1E1E22), Color(0xFF34343A)) else listOf(Wood.BarkDark, Wood.Oak)), MaterialTheme.shapes.large)
                         .padding(20.dp)
                 ) {
-                    Text("DZISIAJ", style = MaterialTheme.typography.labelLarge, color = Wood.AmberSoft)
+                    Text("DZISIAJ", style = MaterialTheme.typography.labelLarge, color = if (dark) Color(0xFFB4B4BA) else Wood.AmberSoft)
                     Text(Stats.fmtMp(s.today.mp), style = MaterialTheme.typography.displaySmall, color = Color.White)
-                    Text(Stats.fmtMoney(s.today.money), style = MaterialTheme.typography.headlineSmall, color = Wood.Amber)
+                    Text(Stats.fmtMoney(s.today.money), style = MaterialTheme.typography.headlineSmall, color = if (dark) Anthracite.Accent else Wood.Amber)
                     Spacer(Modifier.height(4.dp))
-                    Text("${dostawy(s.today.count)} zrealizowanych", style = MaterialTheme.typography.bodyMedium, color = Wood.Sand)
+                    Text("${dostawy(s.today.count)} zrealizowanych", style = MaterialTheme.typography.bodyMedium, color = if (dark) Color(0xFFD0D0D4) else Wood.Sand)
                     Spacer(Modifier.height(12.dp))
                     Surface(shape = MaterialTheme.shapes.small, color = Color(0x33FFFFFF), contentColor = Color.White) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -98,26 +106,12 @@ fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, tod
                 }
             }
 
-            if (s.missingPrice) {
-                Surface(
-                    onClick = onSettings, shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Warning, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Część dostaw nie ma ceny. Ustaw „Cena za 1 mp” w Ustawieniach (dotyczy nowych realizacji).",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PeriodCard("Ten tydzień", s.week, Modifier.weight(1f))
                 PeriodCard("Ten miesiąc", s.month, Modifier.weight(1f))
             }
             PeriodCard("Rok ${today.year}", s.year, Modifier.fillMaxWidth())
+            if (s.unpaid.count > 0) UnpaidCard(s)
             if (s.cancelledMonth > 0) {
                 Text(
                     "Rezygnacje w tym miesiącu: ${s.cancelledMonth} (nie są liczone w statystykach)",
@@ -158,6 +152,8 @@ private fun PeriodCard(title: String, p: Period, modifier: Modifier = Modifier) 
             Text(Stats.fmtMp(p.mp), style = MaterialTheme.typography.headlineSmall)
             Text(Stats.fmtMoney(p.money), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary)
             Text(dostawy(p.count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (p.unpaidMp > 0) Text("w tym ${Stats.fmtMp(p.unpaidMp)} do zapłaty (bez kwoty)", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary)
         }
     }
 }
@@ -165,8 +161,9 @@ private fun PeriodCard(title: String, p: Period, modifier: Modifier = Modifier) 
 @Composable
 private fun BarChart(values: List<Double>, labels: List<String>, highlight: Int) {
     val max = (values.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
-    val barColor = MaterialTheme.colorScheme.primary
-    val hiColor = MaterialTheme.colorScheme.secondary
+    val dark = isDarkTheme()
+    val barColor = if (dark) Color(0xFF6E6E76) else MaterialTheme.colorScheme.primary
+    val hiColor = if (dark) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
     val track = MaterialTheme.colorScheme.surfaceContainerHigh
     Column {
         Row(Modifier.fillMaxWidth()) {
@@ -212,4 +209,28 @@ fun dostawy(n: Int): String {
         else -> "dostaw"
     }
     return "$n $word"
+}
+
+/** "Do zapłaty" – zrealizowane z "Zapłaci później"; po rozwinięciu lista. Zarobek liczony dopiero po "Zapłacono". */
+@Composable
+private fun UnpaidCard(s: StatsResult) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    ElevatedCard(onClick = { open = !open }, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PayLaterBadge()
+                Spacer(Modifier.width(8.dp))
+                Text(if (open) "▴" else "▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("Do zapłaty: ${Stats.fmtMp(s.unpaid.mp)} • ${Stats.fmtMoney(s.unpaid.money)} (${dostawy(s.unpaid.count)})",
+                style = MaterialTheme.typography.titleMedium)
+            Text("Nie liczone w zarobku. Po „Zapłacono” zarobek liczy się w dniu zapłaty.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (open) s.unpaidOrders.forEach { o ->
+                val date = Stats.completionDateOrNull(o)?.let { pl.motak.zamowienia.data.ClientHistory.fmt(it) } ?: "bez daty"
+                val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }
+                Text(listOfNotNull(date, o.title.ifBlank { "(bez tytułu)" }, phone).joinToString(" • "), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
 }

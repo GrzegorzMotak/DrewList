@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import pl.motak.zamowienia.data.AppDatabase
@@ -29,6 +32,7 @@ sealed interface Screen {
     data object Stats : Screen
     /** Zrealizowane zamówienia jednej listy (null = wszystkie). */
     data class Done(val listId: String?) : Screen
+    data object Unpaid : Screen
 }
 
 data class PrefsState(
@@ -71,9 +75,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState(theme = prefs.theme, tileSize = prefs.tileSize))
 
-    val syncing: StateFlow<Boolean> = WorkManager.getInstance(app)
+    val syncing: StateFlow<Boolean> = combine(
+        WorkManager.getInstance(app)
         .getWorkInfosForUniqueWorkFlow(SyncWorker.ONE_TIME)
-        .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED } }
+        // bez "ENQUEUED" (np. czeka na sieć) – nie wisi "Synchronizacja…"
+        .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING } },
+        pl.motak.zamowienia.sync.SyncRepository.running,
+    ) { work, any -> work || any }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Dokąd wrócić z edycji (lista albo ekran Zrealizowane). */
@@ -86,12 +94,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeEdit() { screen.value = editReturn }
 
-    /** Zrealizowane (osobny ekran) – nie są już pokazywane na głównej liście. */
-    val doneOrders: StateFlow<List<Order>> = repo.observeAll()
-        .map { all -> all.filter { it.isCompleted } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Zakres ekranu Zrealizowane: 7 dni → +30 dni → wszystkie (null). */
+    val doneDays = MutableStateFlow<Int?>(7)
 
-    val orders: StateFlow<List<Order>> = combine(repo.observeAll(), query, showCompleted) { all, q, done ->
+    fun openDone(listId: String?) {
+        doneDays.value = 7
+        screen.value = Screen.Done(listId)
+    }
+
+    fun showOlderDone() {
+        doneDays.value = when (val d = doneDays.value) { null -> null; 7 -> 37; else -> if (d >= 37) null else d + 30 }
+    }
+
+    private fun sinceIso(days: Int?): String? = days?.let {
+        java.time.LocalDate.now().minusDays((it - 1).toLong()).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toString()
+    }
+
+    /** Zrealizowane (osobny ekran) – zapytanie do Room z limitem dat (nie wszystko naraz w pamięci). */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val doneOrders: StateFlow<List<Order>> = doneDays
+        .flatMapLatest { d -> AppDatabase.get(app).orders().observeDone(sinceIso(d)) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Zrealizowane z "Zapłaci później" (wszystkie daty). */
+    val unpaidOrders: StateFlow<List<Order>> = AppDatabase.get(app).orders().observeUnpaidCandidates()
+        .map { l -> l.filter { pl.motak.zamowienia.data.NotesFields.isPayLater(it.notes) && !pl.motak.zamowienia.data.NotesFields.isCancelled(it.notes) } }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Czy są jakiekolwiek zrealizowane (dla wiersza na głównej liście). */
+    val hasDone: StateFlow<Boolean> = AppDatabase.get(app).orders().countDone(null).map { it > 0 }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    // bez wyszukiwania: z bazy tylko otwarte; przy wyszukiwaniu wszystkie (np. historia z połączenia)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val ordersSource = query.map { it.isBlank() }.distinctUntilChanged().flatMapLatest { blank ->
+        if (blank) AppDatabase.get(app).orders().observeOpen() else repo.observeAll()
+    }
+
+    val orders: StateFlow<List<Order>> = combine(ordersSource, query) { all, q ->
         val qt = q.trim().lowercase()
         val qDigits = q.filter { it.isDigit() }
         all.filter { o ->
@@ -100,14 +141,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 o.title.lowercase().contains(qt) || o.notes.lowercase().contains(qt) ||
                 (qDigits.length >= 3 && o.phones.contains(qDigits.takeLast(9))))
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default) // filtrowanie poza wątkiem UI
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val stats: StateFlow<pl.motak.zamowienia.data.StatsResult> = combine(
-        AppDatabase.get(app).deliveries().observeAll(), repo.observeAll(), prefs.changes()
-    ) { deliveries, all, _ ->
-        pl.motak.zamowienia.data.Stats.compute(deliveries, all, pl.motak.zamowienia.data.Prices.from(prefs))
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000),
-        pl.motak.zamowienia.data.Stats.compute(emptyList(), emptyList(), pl.motak.zamowienia.data.Prices(null, null, null)))
+    /** Statystyki liczone na żądanie (otwarcie ekranu) w tle, ze zrealizowanych zamówień w bazie. */
+    private val _stats = MutableStateFlow<pl.motak.zamowienia.data.StatsResult?>(null)
+    val stats: StateFlow<pl.motak.zamowienia.data.StatsResult?> = _stats.asStateFlow()
+
+    fun loadStats() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default + pl.motak.zamowienia.diag.DiagLog.handler) {
+            val db = AppDatabase.get(getApplication())
+            val result = pl.motak.zamowienia.data.Stats.fromOrders(
+                db.orders().all(), db.deliveries().all(), pl.motak.zamowienia.data.Prices.from(prefs))
+            _stats.value = result
+        }
+    }
 
     fun message(m: String?) { _message.value = m }
 
@@ -215,6 +263,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** "Cofnij": przywraca zamówienie do stanu sprzed zmiany (np. po przesunięciu na zrealizowane). */
+    fun undo(original: Order) {
+        viewModelScope.launch { repo.save(original) }
+    }
+
     fun toggleDone(order: Order) {
         viewModelScope.launch { repo.setCompleted(order, !order.isCompleted) }
     }
@@ -225,6 +278,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             message(if (cancelled) "Oznaczono: klient zrezygnował" else "Przywrócono do realizacji")
             if (close) screen.value = editReturn
         }
+    }
+
+    fun togglePayLater(order: Order) {
+        val later = !pl.motak.zamowienia.data.NotesFields.isPayLater(order.notes)
+        viewModelScope.launch { repo.setPayLater(order, later); message(if (later) "Oznaczono: zapłaci później" else "Zapłacono") }
     }
 
     fun toggleStar(order: Order) {

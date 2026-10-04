@@ -33,6 +33,9 @@ import pl.motak.zamowienia.data.PhoneUtils
 /** Akcja "Historia klienta" z menu ⋮ karty (null = brak pozycji w menu). */
 val LocalOnHistory = staticCompositionLocalOf<((Order) -> Unit)?> { null }
 
+/** Akcja "Zapłaci później" / "Zapłacono" z menu ⋮ karty. */
+val LocalOnPayLater = staticCompositionLocalOf<((Order) -> Unit)?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClientHistorySheet(vm: MainViewModel, order: Order, onDismiss: () -> Unit) {
@@ -62,6 +65,7 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?)
             return@Column
         }
         Text(h.summary(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        h.unpaidLabel()?.let { Row { PayLaterBadge(); Spacer(Modifier.width(8.dp)); Text(it.removePrefix("Do zapłaty: "), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) } }
         h.lastLabel()?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
         h.entries.take(20).forEach { e ->
@@ -76,9 +80,11 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?)
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(e.title.ifBlank { "(bez tytułu)" } + if (e.kind == HistoryEntry.Kind.CANCELLED) " – rezygnacja" else "",
+                    Text(e.title.ifBlank { "(bez tytułu)" } + (if (e.kind == HistoryEntry.Kind.CANCELLED) " – rezygnacja" else "") +
+                        (if (e.payLater && e.kind != HistoryEntry.Kind.CANCELLED) " – do zapłaty" else ""),
                         style = MaterialTheme.typography.bodyLarge)
-                    Text(listOfNotNull(e.date?.let { ClientHistory.fmt(it) } ?: "bez daty", e.address).joinToString(" • "),
+                    Text(listOfNotNull((e.date?.let { "zrealizowano " + ClientHistory.fmt(it) } ?: "bez daty"),
+                        e.paidDate?.let { "zapłacono " + ClientHistory.fmt(it) }, e.address).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

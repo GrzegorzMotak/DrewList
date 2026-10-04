@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,17 +35,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.motak.zamowienia.data.Order
+import kotlinx.coroutines.launch
 import pl.motak.zamowienia.data.OrderGroups
 import pl.motak.zamowienia.data.Stats
 
 @Composable
 fun DoneScreen(vm: MainViewModel, listId: String?) {
     val done by vm.doneOrders.collectAsStateWithLifecycle()
+    val days by vm.doneDays.collectAsStateWithLifecycle()
     val p by vm.prefsState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     var historyFor by remember { mutableStateOf<Order?>(null) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
-    CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }) {
+    CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }) {
         DoneContent(
             done, p, listId,
             onBack = { vm.screen.value = Screen.List },
@@ -55,6 +58,9 @@ fun DoneScreen(vm: MainViewModel, listId: String?) {
             onDelete = { vm.deleteFromList(it) },
             onStar = { vm.toggleStar(it) },
             onCall = { n -> pl.motak.zamowienia.call.Actions.dial(ctx, n) },
+            onUndo = { vm.undo(it) },
+            days = days,
+            onShowOlder = { vm.showOlderDone() },
         )
     }
 }
@@ -67,15 +73,23 @@ fun DoneContent(
     onBack: () -> Unit, onSelectList: (String) -> Unit, onOpen: (Order) -> Unit, onRestore: (Order) -> Unit,
     onCancel: (Order, Boolean) -> Unit, onDelete: (Order) -> Unit, onStar: (Order) -> Unit, onCall: (String) -> Unit,
     initiallyExpanded: Long? = null,
+    /** Zakres: 7, 37 dni albo null = wszystkie. */
+    days: Int? = 7,
+    onShowOlder: () -> Unit = {},
+    onUndo: (Order) -> Unit = {},
 ) {
     val pages = remember(prefs.selectedLists, prefs.listNames) {
         prefs.selectedLists.map { it to (prefs.listNames[it] ?: "Lista") }.sortedBy { it.second.lowercase() }
     }
     val known = pages.map { it.first }.toSet()
     val current = listId?.takeIf { it in known } ?: pages.firstOrNull()?.first
-    val orders = if (pages.size <= 1) done else done.filter { o ->
-        o.listId == current || (current == pages.first().first && o.listId !in known)
+    val orders = remember(done, pages, current) {
+        if (pages.size <= 1) done else done.filter { o ->
+            o.listId == current || (current == pages.first().first && o.listId !in known)
+        }
     }
+    val groups = remember(orders) { OrderGroups.group(orders) }
+    val totalMp = remember(orders) { Stats.mpSuffix(orders) }
     val title = pages.firstOrNull { it.first == current }?.second
     var deleteTarget by remember { mutableStateOf<Order?>(null) }
     deleteTarget?.let { t ->
@@ -92,14 +106,17 @@ fun DoneContent(
     cancelTarget?.let { t -> CancelDialog(t.title, onConfirm = { cancelTarget = null; onCancel(t, true) }, onDismiss = { cancelTarget = null }) }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize)) {
+    val snack = remember { androidx.compose.material3.SnackbarHostState() }
+    val undoScope = androidx.compose.runtime.rememberCoroutineScope()
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
         topBar = {
             TopAppBar(
                 title = {
                     Column {
                         Text("Zrealizowane" + (title?.let { " – $it" } ?: ""))
                         Text(
-                            ClientHistoryCount(orders.size) + Stats.mpSuffix(orders),
+                            (if (days != null) "$days dni: " else "Wszystkie: ") + ClientHistoryCount(orders.size) + totalMp,
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -123,8 +140,10 @@ fun DoneContent(
                     }
                 }
             }
-            if (orders.isEmpty()) item(key = "empty") { EmptyState("Brak zrealizowanych", "Zrealizowane zamówienia z tej listy pojawią się tutaj.") }
-            OrderGroups.group(orders).forEach { g ->
+            if (orders.isEmpty()) item(key = "empty") {
+                EmptyState("Brak zrealizowanych", if (days != null) "Brak zrealizowanych z ostatnich $days dni na tej liście." else "Zrealizowane zamówienia z tej listy pojawią się tutaj.")
+            }
+            groups.forEach { g ->
                 stickyHeader(key = "h_${g.key}") {
                     GroupHeader(g.title.removePrefix("Zrealizowane – ").replaceFirstChar { it.uppercase() }, false, g.orders.size, Stats.mpSuffix(g.orders))
                 }
@@ -132,7 +151,10 @@ fun DoneContent(
                     SwipeableOrderCard(
                         o, listName = null,
                         onClick = { onOpen(o) },
-                        onToggle = { onRestore(o) },
+                        onToggle = {
+                            onRestore(o)
+                            undoScope.launch { showUndo(snack, (if (o.isCompleted) "Przywrócono: " else "Zrealizowano: ") + o.title.ifBlank { "zamówienie" }) { onUndo(o) } }
+                        },
                         onCall = onCall,
                         onCancel = { c -> if (c) cancelTarget = o else onCancel(o, false) },
                         onDelete = { deleteTarget = o },
@@ -140,6 +162,11 @@ fun DoneContent(
                         startExpanded = o.localId == initiallyExpanded,
                         modifier = Modifier.animateItem(),
                     )
+                }
+            }
+            if (days != null) item(key = "older") {
+                androidx.compose.material3.OutlinedButton(onClick = onShowOlder, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    Text(if (days < 37) "Pokaż starsze (+30 dni)" else "Pokaż wszystkie")
                 }
             }
         }

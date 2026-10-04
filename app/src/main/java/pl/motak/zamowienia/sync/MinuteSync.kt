@@ -41,7 +41,7 @@ import pl.motak.zamowienia.data.Prefs
 object MinuteSync {
     private const val TAG = "MinuteSync"
     const val INTERVAL = 1
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + pl.motak.zamowienia.diag.DiagLog.handler)
     private var fgLoop: Job? = null
 
     fun isMinuteMode(ctx: Context): Boolean {
@@ -139,7 +139,7 @@ object MinuteSync {
 }
 
 class MinuteSyncService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + pl.motak.zamowienia.diag.DiagLog.handler)
     private var loop: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null

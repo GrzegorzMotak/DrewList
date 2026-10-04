@@ -48,6 +48,20 @@ import androidx.compose.ui.unit.dp
 import pl.motak.zamowienia.data.PhoneUtils
 
 @Composable
+fun PayLaterBadge(modifier: Modifier = Modifier) {
+    // bursztynowa plakietka – widoczna w obu motywach
+    val dark = isDarkTheme()
+    Surface(
+        color = if (dark) Color(0xFF4A3500) else Color(0xFFFFE08A),
+        contentColor = if (dark) Color(0xFFFFD36E) else Color(0xFF5A4000),
+        shape = RoundedCornerShape(50), modifier = modifier,
+    ) {
+        Text("Zapłaci później", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+    }
+}
+
+@Composable
 fun StatusBadge(done: Boolean, modifier: Modifier = Modifier, cancelled: Boolean = false) {
     val c = LocalStatusColors.current
     val bg by animateColorAsState(if (cancelled) MaterialTheme.colorScheme.errorContainer else if (done) c.doneBg else c.openBg, label = "badgeBg")

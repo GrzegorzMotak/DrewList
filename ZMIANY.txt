@@ -1,6 +1,37 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.10 (versionCode 11) – 2026-10-04
+- Kafelki: bez plakietki „Do realizacji” (zostają „Zrealizowane”, „Rezygnacja”, nowa „Zapłaci później”);
+  zamówienia z niewysłanymi zmianami mają znacznik „niezsynchronizowane”.
+- Ciemny motyw od nowa: czerń, antracyt i szarości; pomarańcz tylko jako akcent (przyciski, zaznaczenia).
+  Poprawione: karty, przyciski telefon/adres, plakietki, nakładka przy połączeniu, statystyki, ekran Zrealizowane.
+- Nakładka przy połączeniu (i jej formularz „+ Nowe”) w nowym, spokojnym stylu – bez brązowego nagłówka;
+  zgodna z motywem aplikacji (Jasny / Ciemny / Systemowy): ciemna = antracyt i szarości, jasna = biel i jasne szarości.
+- Ustawienia: wszystkie sekcje zwijane, z jednolinijkowym podsumowaniem.
+- Jeden wskaźnik synchronizacji u góry ekranu: „Synchronizacja: przed chwilą / 5 min temu / 2 godz. temu”,
+  kręciołek w trakcie, czerwony przy błędzie, dotknięcie = synchronizuj teraz.
+- Stabilność (zawieszanie): synchronizacja wyłącznie w tle, jedna naraz (kolejne wywołania czekają na trwającą
+  zamiast ustawiać się w kolejce), zapis pobranych zmian w jednej transakcji bazy (wcześniej każde zadanie
+  osobno → setki odświeżeń ekranu podczas synchronizacji), filtrowanie i statystyki liczone poza wątkiem UI,
+  zapamiętane grupowanie list, nazwa kontaktu dla nakładki pobierana w tle, błędy w tle nie zamykają aplikacji.
+- Diagnostyka (Ustawienia): log awarii, błędów synchronizacji i zawieszeń ekranu (≥ 4 s) zapisywany w telefonie;
+  „Wyślij log błędów”.
+- Zrealizowane: przycisk „Zrealizowane ›” bez licznika; ekran pokazuje ostatnie 7 dni, „Pokaż starsze” (+30 dni,
+  potem wszystkie) – dane pobierane z bazy z limitem dat. Przycisk „+” nie zasłania już wiersza „Zrealizowane”.
+- Główna lista pobiera z bazy tylko zamówienia do realizacji (wyszukiwanie nadal przeszukuje wszystkie).
+- Codzienna pełna synchronizacja pobiera otwarte + zrealizowane z ostatnich 60 dni; starsze zostają w telefonie
+  (statystyki i historia klienta bez zmian). Całość tylko przy „Pełna synchronizacja” albo pierwszym logowaniu.
+- Statystyki naprawione: liczone przy otwarciu ekranu, w tle, wprost z zrealizowanych zamówień – jedno zadanie
+  Google = jedna pozycja, data realizacji z „Zrealizowano:” / znacznika Google (bez wpisywania „dziś”),
+  rezygnacje pominięte, zarobek = mp × bieżąca cena z Ustawień (cena dla 25/33 cm, jeśli ustawiona).
+  Usunięty komunikat o brakującej cenie. Ilość „10mp25cm” (bez spacji) liczona poprawnie.
+  Jednorazowo usuwane duplikaty w lokalnym rejestrze cen.
+- „Zapłaci później”: w menu ⋮ kafelka, w nakładce i w formularzu; bursztynowa plakietka; „Zapłacono” zapisuje
+  datę zapłaty (widoczną w szczegółach kafelka i historii klienta). Nowy ekran „Niezapłacone ›” (liczba, mp, kwota).
+  W statystykach nieopłacone nie wchodzą do zarobku („Do zapłaty: … mp • … zł”, lista po dotknięciu);
+  po zapłacie zarobek liczy się w dniu zapłaty. Historia klienta pokazuje zaległości.
+
 v1.9 (versionCode 10) – 2026-10-04
 - Zrealizowane na osobnym ekranie: przycisk „Zrealizowane (N) ›” (u góry i na końcu listy) otwiera listę
   samych zrealizowanych z bieżącej listy – najnowsze najpierw, grupy wg daty realizacji z liczbą i sumą mp,

@@ -4,6 +4,9 @@ import pl.motak.zamowienia.data.NotesFields
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.room.withTransaction
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import pl.motak.zamowienia.auth.GoogleAuth
@@ -20,7 +23,8 @@ import kotlinx.coroutines.sync.withLock
 
 /** Dwukierunkowa synchronizacja Room <-> Google Tasks. Lokalne zmiany (dirty) wygrywają. */
 class SyncRepository(private val context: Context) {
-    private val dao = AppDatabase.get(context).orders()
+    private val db = AppDatabase.get(context)
+    private val dao = db.orders()
     private val prefs = Prefs(context)
     private val deliveryLog = pl.motak.zamowienia.data.DeliveryLog(context)
 
@@ -48,25 +52,47 @@ class SyncRepository(private val context: Context) {
      * @param full wymuś pełną synchronizację (przycisk w Ustawieniach)
      * @param quick tylko przyrostowo (np. przy połączeniu) – bez pełnej, nawet gdy przypada
      */
-    suspend fun sync(full: Boolean = false, quick: Boolean = false) = syncLock.withLock {
+    suspend fun sync(full: Boolean = false, quick: Boolean = false) = withContext(Dispatchers.IO) {
+        // single-flight: gdy synchronizacja już trwa, zwykłe wywołania czekają na nią zamiast kolejkować następną
+        if (!full) {
+            inFlight?.takeIf { it.isActive }?.let { it.await(); return@withContext }
+        }
+        syncLock.withLock { syncLocked(full, quick) }
+    }
+
+    private suspend fun syncLocked(full: Boolean, quick: Boolean) {
+        val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+        inFlight = done
+        running.value = true
+        val started = System.currentTimeMillis()
         try {
             doSync(full, quick)
             prefs.lastSync = System.currentTimeMillis()
             prefs.lastSyncError = null
+            val ms = System.currentTimeMillis() - started
+            if (ms > 15_000) pl.motak.zamowienia.diag.DiagLog.warn("sync", "Wolna synchronizacja: ${ms / 1000} s")
         } catch (e: Exception) {
             Log.w(TAG, "sync failed", e)
+            if (e !is kotlinx.coroutines.CancellationException)
+                pl.motak.zamowienia.diag.DiagLog.warn("sync", "Błąd synchronizacji (full=$full, quick=$quick)", e)
             prefs.lastSyncError = when (e) {
                 is NotSignedInException -> e.message
                 is HttpException -> "Błąd API Google (${e.code()})"
                 else -> e.message ?: e.javaClass.simpleName
             }
             throw e
+        } finally {
+            running.value = false
+            done.complete(Unit)
         }
     }
 
     private suspend fun doSync(forceFull: Boolean, quick: Boolean) {
         val state = SyncState(context)
         val fullRun = !quick && (forceFull || SyncState.fullDue(state.lastFull))
+        // codzienna pełna: otwarte + zrealizowane z ostatnich COMPLETED_WINDOW_DAYS dni; całość tylko ręcznie / pierwszy raz
+        val unlimited = forceFull || state.lastFull == 0L
+        val windowStart = java.time.Instant.now().minus(java.time.Duration.ofDays(COMPLETED_WINDOW_DAYS))
         val api = api()
         var selected = prefs.selectedLists
         if (selected.isEmpty()) {
@@ -102,7 +128,10 @@ class SyncRepository(private val context: Context) {
             // jeśli w międzyczasie użytkownik znowu edytował – zostaw dirty
             val current = dao.byId(o.localId)
             val stillDirty = current != null && current.localUpdatedAt != o.localUpdatedAt
-            dao.update((current ?: o).copy(remoteId = t.id, listId = listId, remoteUpdated = t.updated, dirty = stillDirty))
+            val uploaded = (current ?: o).copy(remoteId = t.id, listId = listId, remoteUpdated = t.updated, dirty = stillDirty)
+            dao.update(uploaded)
+            // rejestr cen: dopisz id zadania Google (wcześniej zostawał pusty → duplikaty po ponownym imporcie)
+            if (uploaded.isCompleted) deliveryLog.onOrderState(uploaded)
         }
 
         // 2) pobierz zmiany z wybranych list
@@ -110,20 +139,39 @@ class SyncRepository(private val context: Context) {
             val cursor = state.cursor(listId)
             val full = fullRun || cursor == null
             if (quick && cursor == null) continue // przy połączeniu nie robimy pełnego pobierania
+            val limited = full && !unlimited && cursor != null
             val remote = mutableListOf<TaskDto>()
-            var page: String? = null
-            do {
-                val r = if (full) api.tasks(listId, pageToken = page)
-                else api.tasks(listId, pageToken = page, showDeleted = true, updatedMin = SyncState.updatedMin(cursor!!))
-                remote += r.items.orEmpty()
-                page = r.nextPageToken
-            } while (page != null)
+            suspend fun fetchAll(call: suspend (String?) -> pl.motak.zamowienia.remote.TasksResponse) {
+                var page: String? = null
+                do {
+                    val r = call(page)
+                    remote += r.items.orEmpty()
+                    page = r.nextPageToken
+                } while (page != null)
+            }
+            when {
+                limited -> {
+                    // otwarte (wszystkie) + niedawno zrealizowane – starsza historia zostaje lokalnie
+                    fetchAll { p -> api.tasks(listId, pageToken = p, showCompleted = false) }
+                    val seenIds = remote.map { it.id }.toHashSet()
+                    val before = remote.size
+                    fetchAll { p -> api.tasks(listId, pageToken = p, completedMin = windowStart.toString()) }
+                    // usuń duplikaty (gdyby completedMin zwrócił też otwarte)
+                    val extra = remote.subList(before, remote.size).filter { it.id !in seenIds }.distinctBy { it.id }
+                    while (remote.size > before) remote.removeAt(remote.size - 1)
+                    remote += extra
+                }
+                full -> fetchAll { p -> api.tasks(listId, pageToken = p) }
+                else -> fetchAll { p -> api.tasks(listId, pageToken = p, showDeleted = true, updatedMin = SyncState.updatedMin(cursor!!)) }
+            }
 
             val seen = HashSet<String>()
             var newest: java.time.Instant? = cursor
+            // zapis w jednej transakcji: UI dostaje jedno odświeżenie zamiast setek
+            db.withTransaction {
             for (t in remote) {
                 t.updated?.let { u -> runCatching { java.time.Instant.parse(u) }.getOrNull() }?.let { u ->
-                    if (newest == null || u.isAfter(newest)) newest = u
+                    if (newest.let { n -> n == null || u.isAfter(n) }) newest = u
                 }
                 val local = dao.byRemoteId(t.id)
                 if (t.deleted == true) {
@@ -155,8 +203,15 @@ class SyncRepository(private val context: Context) {
             if (full) {
                 // usunięte zdalnie (pełna lista – brak = usunięte)
                 for (o in dao.syncedInList(listId)) {
-                    if (o.remoteId !in seen && !o.dirty) dao.delete(o)
+                    if (o.remoteId in seen || o.dirty) continue
+                    // przy ograniczonej pełnej nie usuwamy starszych zrealizowanych (nie były pobierane)
+                    if (limited && o.isCompleted) {
+                        val doneAt = o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+                        if (doneAt == null || doneAt.isBefore(windowStart)) continue
+                    }
+                    dao.delete(o)
                 }
+            }
             }
             newest?.let { state.setCursor(listId, it) }
             Log.d(TAG, "list ${listId.take(6)}: ${if (full) "full" else "incr"} ${remote.size} tasks")
@@ -176,7 +231,12 @@ class SyncRepository(private val context: Context) {
 
     companion object {
         private const val TAG = "SyncRepository"
+        /** Ile dni zrealizowanych pobiera codzienna pełna synchronizacja. */
+        const val COMPLETED_WINDOW_DAYS = 60L
         /** Jedna synchronizacja naraz (WorkManager, pętla co minutę, przycisk). */
         private val syncLock = kotlinx.coroutines.sync.Mutex()
+        /** Trwa jakakolwiek synchronizacja (pętla, WorkManager, połączenie) – dla wskaźnika w nagłówku. */
+        val running = kotlinx.coroutines.flow.MutableStateFlow(false)
+        @Volatile private var inFlight: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     }
 }

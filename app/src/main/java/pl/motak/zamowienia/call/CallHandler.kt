@@ -20,7 +20,7 @@ import pl.motak.zamowienia.data.Prefs
 /** Wspólna logika dla CallScreeningService i odbiornika PHONE_STATE. */
 object CallHandler {
     private const val TAG = "CallHandler"
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + pl.motak.zamowienia.diag.DiagLog.handler)
 
     fun onIncoming(context: Context, rawNumber: String?, source: String) {
         val ctx = context.applicationContext
@@ -34,7 +34,10 @@ object CallHandler {
         Log.d(TAG, "incoming from $source")
         scope.launch {
             val orders = withContext(Dispatchers.IO) { OrderRepository(ctx).findByPhone(rawNumber) }
-            val history = withContext(Dispatchers.IO) { ClientHistoryRepo(ctx).forPhone(rawNumber) }
+            val history = withContext(Dispatchers.IO) {
+                CallOverlay.resolveName(ctx, rawNumber!!)
+                ClientHistoryRepo(ctx).forPhone(rawNumber)
+            }
             present(ctx, rawNumber!!, orders, afterCall = false, history = history)
             // szybkie pobranie zmian (max 3 s) i odświeżenie, jeśli coś się zmieniło
             if (!prefs.signedIn) return@launch
@@ -64,7 +67,10 @@ object CallHandler {
                 System.currentTimeMillis() - prefs.lastCallShownAt < 3 * 60 * 60 * 1000L
             ) {
                 val orders = withContext(Dispatchers.IO) { OrderRepository(ctx).findByPhone(number) }
-                val history = withContext(Dispatchers.IO) { ClientHistoryRepo(ctx).forPhone(number) }
+                val history = withContext(Dispatchers.IO) {
+                    CallOverlay.resolveName(ctx, number)
+                    ClientHistoryRepo(ctx).forPhone(number)
+                }
                 present(ctx, number, orders, afterCall = true, history = history)
             }
         }

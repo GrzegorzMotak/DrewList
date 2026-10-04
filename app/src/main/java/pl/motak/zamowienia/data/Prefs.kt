@@ -56,6 +56,9 @@ class Prefs(context: Context) {
         return changed
     }
 
+    fun getFlag(key: String): Boolean = sp.getBoolean(key, false)
+    fun setFlag(key: String) = sp.edit().putBoolean(key, true).apply()
+
     var clientDataBackfilled: Boolean
         get() = sp.getBoolean("client_backfill_v18", false)
         set(v) = sp.edit().putBoolean("client_backfill_v18", v).apply()

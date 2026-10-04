@@ -23,6 +23,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Delete
@@ -78,6 +84,7 @@ import pl.motak.zamowienia.call.Format
 import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.OrderGroups
 import pl.motak.zamowienia.data.isCancelled
+import pl.motak.zamowienia.data.isPayLater
 import java.time.LocalDate
 
 @Composable
@@ -85,7 +92,7 @@ fun OrderListScreen(vm: MainViewModel) {
     val orders by vm.orders.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val showDone = false
-    val doneOrders by vm.doneOrders.collectAsStateWithLifecycle()
+    val hasDone by vm.hasDone.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val p by vm.prefsState.collectAsStateWithLifecycle()
     val msg by vm.message.collectAsStateWithLifecycle()
@@ -95,12 +102,14 @@ fun OrderListScreen(vm: MainViewModel) {
     var historyFor by remember { mutableStateOf<Order?>(null) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }) {
     OrderListContent(
         orders = orders, query = query, showDone = showDone, syncing = syncing, prefs = p, snack = snack,
         onQuery = { vm.query.value = it },
-        onToggleShowDone = { vm.screen.value = Screen.Done(vm.prefs.lastList) },
-        doneOrders = doneOrders,
+        onToggleShowDone = { vm.openDone(vm.prefs.lastList) },
+        onUnpaid = { vm.screen.value = Screen.Unpaid },
+        onUndo = { vm.undo(it) },
+        hasDone = hasDone,
         onSync = { vm.syncNow() },
         onSettings = { vm.screen.value = Screen.Settings },
         onAdd = { l -> vm.openEdit(null, listId = l) },
@@ -133,6 +142,9 @@ fun OrderListContent(
     initiallyExpanded: Long? = null,
     /** Zrealizowane (osobny ekran) – tu tylko licznik i przycisk "Zrealizowane (N) ›". */
     doneOrders: List<Order> = emptyList(),
+    hasDone: Boolean = doneOrders.isNotEmpty(),
+    onUnpaid: () -> Unit = {},
+    onUndo: (Order) -> Unit = {},
 ) {
     // strony = wybrane listy Google Tasks (posortowane wg nazwy)
     val pages: List<Pair<String, String>> = remember(prefs.selectedLists, prefs.listNames) {
@@ -173,9 +185,14 @@ fun OrderListContent(
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize)) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val openOrders = ordersOf(pager.currentPage.coerceIn(0, pageCount - 1)).filter { !it.isCompleted }
-    val open = openOrders.size
-    val openMp = pl.motak.zamowienia.data.Stats.mpSuffix(openOrders)
+    // obliczenia list zapamiętane – nie powtarzane przy każdej rekompozycji
+    val pageSplit = remember(orders, pages) { List(pageCount) { ordersOf(it) } }
+    val doneSplit = remember(doneOrders, pages) { List(pageCount) { doneOfPage(it) } }
+    val tabInfo = remember(pageSplit) {
+        pageSplit.map { l -> l.filter { !it.isCompleted }.let { o -> o.size to pl.motak.zamowienia.data.Stats.mpSuffix(o) } }
+    }
+    val (open, openMp) = tabInfo.getOrElse(pager.currentPage.coerceIn(0, pageCount - 1)) { 0 to "" }
+    var doneRowVisible by remember { mutableStateOf(false) }
     val title = pages.getOrNull(pager.currentPage)?.second ?: "DrewList"
     val swipeThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
     Scaffold(
@@ -220,8 +237,8 @@ fun OrderListContent(
                         }
                     },
                     actions = {
-                        if (syncing) CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), strokeWidth = 2.dp)
-                        else IconButton(onClick = onSync) { Icon(Icons.Default.Refresh, "Synchronizuj") }
+                        // jeden wskaźnik synchronizacji dla całego ekranu (dotknięcie = synchronizuj teraz)
+                        SyncIndicator(prefs, syncing, onSync)
                         IconButton(onClick = onStats) { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), "Statystyki") }
                         IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Ustawienia") }
                     },
@@ -254,13 +271,16 @@ fun OrderListContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val doneHere = doneOfPage(pager.currentPage).size
                     androidx.compose.material3.AssistChip(
                         onClick = onToggleShowDone,
-                        label = { Text("Zrealizowane ($doneHere) ›") },
+                        label = { Text("Zrealizowane ›") },
                         leadingIcon = { Icon(Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) },
                     )
-                    SyncStatusChip(prefs, syncing, onSync)
+                    androidx.compose.material3.AssistChip(
+                        onClick = onUnpaid,
+                        label = { Text("Niezapłacone ›") },
+                        leadingIcon = { Icon(Icons.Default.DateRange, null, Modifier.size(FilterChipDefaults.IconSize)) },
+                    )
                 }
                 if (pages.size > 1) {
                     androidx.compose.material3.PrimaryScrollableTabRow(
@@ -270,9 +290,9 @@ fun OrderListContent(
                         divider = {},
                     ) {
                         pages.forEachIndexed { i, (_, name) ->
-                            val openI = ordersOf(i).filter { !it.isCompleted }
+                            val (openN, openMpI) = tabInfo.getOrElse(i) { 0 to "" }
                             // mp w zakładce tylko gdy jest miejsce (do 3 list), inaczej sama liczba
-                            val n = "${openI.size}" + if (pages.size <= 3) pl.motak.zamowienia.data.Stats.mpSuffix(openI) else ""
+                            val n = "$openN" + if (pages.size <= 3) openMpI else ""
                             androidx.compose.material3.Tab(
                                 selected = pager.currentPage == i,
                                 onClick = { scope.launch { pager.animateScrollToPage(i) } },
@@ -297,7 +317,8 @@ fun OrderListContent(
                 onClick = { onAdd(currentId) },
                 icon = { Icon(Icons.Default.Add, null) },
                 text = { Text("Nowe zamówienie") },
-                expanded = scroll.state.collapsedFraction < 0.5f,
+                // zwinięty (sama ikona), gdy widać wiersz "Zrealizowane" – nie zasłania go
+                expanded = scroll.state.collapsedFraction < 0.5f && !doneRowVisible,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -314,9 +335,19 @@ fun OrderListContent(
                 state = pager, userScrollEnabled = false, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1,
                 key = { pages.getOrNull(it)?.first ?: "all" },
             ) { page ->
-                val pageOrders = ordersOf(page)
+                val pageOrders = pageSplit.getOrElse(page) { emptyList() }
+                val pageDone = doneSplit.getOrElse(page) { emptyList() }
+                val groups = remember(pageOrders) { OrderGroups.group(pageOrders) }
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                if (page == pager.currentPage) {
+                    LaunchedEffect(listState) {
+                        androidx.compose.runtime.snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == "done_row" } }
+                            .collect { doneRowVisible = it }
+                    }
+                }
                 LazyColumn(
                     Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp),
                     verticalArrangement = Arrangement.spacedBy(if (LocalTileSize.current == TileSize.COMPACT) 8.dp else 12.dp)
                 ) {
@@ -329,14 +360,17 @@ fun OrderListContent(
                             else EmptyState("Nic nie znaleziono", "Brak zamówień pasujących do „$query”.")
                         }
                     }
-                    OrderGroups.group(pageOrders).forEach { g ->
+                    groups.forEach { g ->
                       stickyHeader(key = "h_${g.key}") { GroupHeader(g.title, g.overdue, g.orders.size, pl.motak.zamowienia.data.Stats.mpSuffix(g.orders)) }
                       items(g.orders, key = { it.localId }) { o ->
                         SwipeableOrderCard(
                             o,
                             listName = null,
                             onClick = { onOpen(o) },
-                            onToggle = { onToggleDone(o) },
+                            onToggle = {
+                                onToggleDone(o)
+                                scope.launch { showUndo(snack, (if (o.isCompleted) "Przywrócono: " else "Zrealizowano: ") + o.title.ifBlank { "zamówienie" }) { onUndo(o) } }
+                            },
                             onCall = onCall,
                             onCancel = { c -> if (c) cancelTarget = o else onCancel(o, false) },
                             onDelete = { deleteTarget = o },
@@ -347,14 +381,45 @@ fun OrderListContent(
                       }
                     }
                     // kompaktowy wiersz zamiast długiej listy zrealizowanych
-                    val doneN = doneOfPage(page).size
-                    if (query.isBlank() && doneN > 0) {
-                        item(key = "done_row") { DoneRow(doneN, pl.motak.zamowienia.data.Stats.mpSuffix(doneOfPage(page)), onToggleShowDone) }
+                    val doneN = pageDone.size
+                    if (query.isBlank() && (doneN > 0 || hasDone)) {
+                        item(key = "done_row") { DoneRow(onToggleShowDone) }
                     }
                 }
             }
         }
     }
+    }
+}
+
+/** Mały wskaźnik synchronizacji przy nazwie listy (dotknięcie = synchronizuj teraz). Nie blokuje UI. */
+@Composable
+private fun SyncIndicator(p: PrefsState, syncing: Boolean, onSync: () -> Unit) {
+    val error = p.lastError != null && !syncing
+    // odświeżanie etykiety co 30 s
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = System.currentTimeMillis() } }
+    LaunchedEffect(p.lastSync) { now = System.currentTimeMillis() }
+    val text = when {
+        syncing -> "Synchronizacja…"
+        error -> "! Błąd synchronizacji"
+        p.lastSync == 0L -> "Synchronizacja: jeszcze nie"
+        else -> "Synchronizacja: " + SyncAgo.label(now - p.lastSync)
+    }
+    Surface(
+        onClick = onSync,
+        shape = RoundedCornerShape(50),
+        color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (syncing) {
+                CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = if (error) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified)
+        }
     }
 }
 
@@ -408,55 +473,90 @@ internal fun SwipeableOrderCard(
     onCancel: (Boolean) -> Unit, onDelete: () -> Unit = {}, onStar: () -> Unit = {}, startExpanded: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val state = rememberSwipeToDismissBoxState(
-        confirmValueChange = { v ->
-            if (v == SwipeToDismissBoxValue.StartToEnd) onToggle()
-            if (v == SwipeToDismissBoxValue.EndToStart) onClick() // w lewo = edycja
-            false // karta wraca na miejsce, zmienia się tylko status
-        },
-        positionalThreshold = { it * 0.35f },
-    )
-    SwipeToDismissBox(
-        state = state,
-        modifier = modifier,
-        backgroundContent = {
-            val c = LocalStatusColors.current
-            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
-                val bgL by animateColorAsState(
-                    if (state.targetValue == SwipeToDismissBoxValue.EndToStart) MaterialTheme.colorScheme.secondaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainer, label = "swipeBgL"
-                )
-                Box(
-                    Modifier.fillMaxSize().background(bgL, MaterialTheme.shapes.large).padding(horizontal = 24.dp),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Edytuj", style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Default.Edit, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                    }
-                }
-                return@SwipeToDismissBox
+    // celowe, długie przesunięcie: próg 60 % szerokości, prędkość "rzutu" ignorowana,
+    // ikona rośnie podczas przeciągania, wibracja po przekroczeniu progu, puszczenie wcześniej = powrót
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val offset = remember { androidx.compose.animation.core.Animatable(0f) }
+    var width by remember { androidx.compose.runtime.mutableIntStateOf(1) }
+    var armed by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val threshold = width * SWIPE_THRESHOLD
+    val c = LocalStatusColors.current
+    Box(modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }) {
+        val v = offset.value
+        if (v != 0f) {
+            val progress = (kotlin.math.abs(v) / threshold).coerceIn(0f, 1f)
+            val right = v > 0
+            val bg = when {
+                !armed -> MaterialTheme.colorScheme.surfaceContainer
+                right -> if (o.isCompleted) c.openBg else c.doneBg
+                else -> MaterialTheme.colorScheme.secondaryContainer
             }
-            val bg by animateColorAsState(
-                if (state.targetValue == SwipeToDismissBoxValue.StartToEnd) (if (o.isCompleted) c.openBg else c.doneBg)
-                else MaterialTheme.colorScheme.surfaceContainer, label = "swipeBg"
-            )
             Box(
-                Modifier.fillMaxSize().background(bg, MaterialTheme.shapes.large).padding(horizontal = 24.dp),
-                contentAlignment = Alignment.CenterStart
+                Modifier.matchParentSize().background(bg, MaterialTheme.shapes.large).padding(horizontal = 24.dp),
+                contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (o.isCompleted) Icons.Default.Refresh else Icons.Default.Check, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (o.isCompleted) "Przywróć" else "Zrealizowane", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.graphicsLayer {
+                        val sc = 0.6f + 0.6f * progress
+                        scaleX = sc; scaleY = sc; alpha = 0.35f + 0.65f * progress
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (right) 0f else 1f, 0.5f)
+                    },
+                ) {
+                    if (right) {
+                        Icon(if (o.isCompleted) Icons.Default.Refresh else Icons.Default.Check, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (o.isCompleted) "Przywróć" else "Zrealizowane", style = MaterialTheme.typography.labelLarge)
+                    } else {
+                        Text("Edytuj", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Default.Edit, null)
+                    }
                 }
             }
         }
-    ) {
-        OrderCard(o, listName, onClick, onToggle, onCall, onCancel, onDelete, onStar, startExpanded)
+        Box(
+            Modifier
+                .offset { androidx.compose.ui.unit.IntOffset(offset.value.roundToInt(), 0) }
+                .draggable(
+                    orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
+                    state = androidx.compose.foundation.gestures.rememberDraggableState { d ->
+                        val nv = (offset.value + d).coerceIn(-width.toFloat(), width.toFloat())
+                        scope.launch { offset.snapTo(nv) }
+                        val nowArmed = kotlin.math.abs(nv) >= threshold
+                        if (nowArmed != armed) {
+                            armed = nowArmed
+                            if (nowArmed) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        }
+                    },
+                    onDragStopped = { _ -> // prędkość celowo pomijana
+                        val end = offset.value
+                        armed = false
+                        when {
+                            end >= threshold -> onToggle()
+                            end <= -threshold -> onClick() // w lewo = edycja
+                        }
+                        offset.animateTo(0f, androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+                    },
+                ),
+        ) {
+            OrderCard(o, listName, onClick, onToggle, onCall, onCancel, onDelete, onStar, startExpanded)
+        }
     }
+}
+
+/** Próg przesunięcia karty (część szerokości). */
+const val SWIPE_THRESHOLD = 0.6f
+
+/** Snackbar "Cofnij" przez ok. 5 s po oznaczeniu jako zrealizowane. */
+suspend fun showUndo(snack: SnackbarHostState, text: String, onUndo: () -> Unit) {
+    snack.currentSnackbarData?.dismiss()
+    val r = kotlinx.coroutines.withTimeoutOrNull(5_000) {
+        snack.showSnackbar(text, actionLabel = "Cofnij", duration = androidx.compose.material3.SnackbarDuration.Indefinite)
+    }
+    if (r == null) snack.currentSnackbarData?.dismiss()
+    if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndo()
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -471,7 +571,10 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
         onClick = toggleExpand,
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.elevatedCardColors(
-            containerColor = if (o.isCompleted) MaterialTheme.colorScheme.surfaceContainer
+            // jasny: biała karta; ciemny: antracyt (wyraźnie jaśniejszy od czarnego tła)
+            containerColor = if (isDarkTheme()) {
+                if (o.isCompleted) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+            } else if (o.isCompleted) MaterialTheme.colorScheme.surfaceContainer
             else MaterialTheme.colorScheme.surfaceContainerLowest
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (o.isCompleted) 0.dp else 2.dp),
@@ -493,11 +596,20 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         maxLines = if (expanded) Int.MAX_VALUE else 2,
                         overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.size(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatusBadge(o.isCompleted, cancelled = o.isCancelled)
-                        if (o.dirty) Text("• oczekuje na sync", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary)
+                    // "Do realizacji" pomijamy (oczywiste) – plakietka tylko dla zrealizowanych / rezygnacji
+                    val payLater = o.isPayLater && !o.isCancelled
+                    if (o.isCompleted || o.dirty || payLater) {
+                        Spacer(Modifier.size(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (o.isCompleted) StatusBadge(true, cancelled = o.isCancelled)
+                            if (payLater) PayLaterBadge()
+                            if (o.dirty) Row(verticalAlignment = Alignment.CenterVertically) {
+                                // lokalne zmiany jeszcze nie wysłane do Google
+                                Icon(Icons.Default.Refresh, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.secondary)
+                                Spacer(Modifier.width(3.dp))
+                                Text("niezsynchronizowane", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
                     }
                 }
                 StarButton(o.starred, onStar)
@@ -514,6 +626,11 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         if (onHistory != null && o.phones.isNotBlank()) androidx.compose.material3.DropdownMenuItem(
                             text = { Text("Historia klienta") }, leadingIcon = { Icon(Icons.Default.AccountCircle, null) },
                             onClick = { menu = false; onHistory(o) })
+                        val onPay = LocalOnPayLater.current
+                        if (onPay != null && !o.isCancelled) androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (o.isPayLater) "Zapłacono" else "Zapłaci później") },
+                            leadingIcon = { Icon(if (o.isPayLater) Icons.Default.Check else Icons.Default.DateRange, null) },
+                            onClick = { menu = false; onPay(o) })
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text(if (o.starred) "Usuń gwiazdkę" else "Dodaj gwiazdkę") },
                             leadingIcon = { StarIcon(o.starred) },
@@ -590,6 +707,8 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                     created?.let { DetailLine("Dodano", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
                     DetailLine("Termin", Format.due(o.due) ?: "brak")
                     doneAt?.let { DetailLine(if (o.isCancelled) "Rezygnacja" else "Zrealizowano", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
+                    if (o.isPayLater) DetailLine("Płatność", "zapłaci później")
+                    else pl.motak.zamowienia.data.NotesFields.paidAt(o.notes)?.let { DetailLine("Zapłacono", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
                 }
             }
         }
@@ -619,21 +738,18 @@ private fun DetailLine(label: String, value: String) {
 
 /** Wiersz "Zrealizowane (N) ›" na końcu listy – otwiera osobny ekran. */
 @Composable
-private fun DoneRow(count: Int, mp: String, onClick: () -> Unit) {
+private fun DoneRow(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        // prawy margines na zwinięty przycisk "+" (72 dp), żeby nic nie było zasłonięte
+        Row(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 80.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Zrealizowane ($count)", style = MaterialTheme.typography.titleMedium)
-                if (mp.isNotEmpty()) Text(mp.removePrefix(" • "), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text("Zrealizowane", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -651,6 +767,19 @@ internal fun GroupHeader(title: String, overdue: Boolean, count: Int, mp: String
             )
             Spacer(Modifier.width(8.dp))
             Text("$count$mp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+object SyncAgo {
+    /** "przed chwilą" (<1 min), "5 min temu", "2 godz. temu", "3 dni temu". */
+    fun label(ms: Long): String {
+        val min = (ms / 60_000).coerceAtLeast(0)
+        return when {
+            min < 1 -> "przed chwilą"
+            min < 60 -> "$min min temu"
+            min < 24 * 60 -> "${min / 60} godz. temu"
+            else -> (min / (24 * 60)).let { d -> if (d == 1L) "1 dzień temu" else "$d dni temu" }
         }
     }
 }

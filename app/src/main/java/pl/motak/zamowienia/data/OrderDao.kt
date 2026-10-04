@@ -12,6 +12,10 @@ interface OrderDao {
     @Query("SELECT * FROM orders WHERE deleted = 0 ORDER BY CASE WHEN starred = 1 AND status = 'needsAction' THEN 0 ELSE 1 END, status ASC, CASE WHEN due IS NULL THEN 1 ELSE 0 END, due ASC, localUpdatedAt DESC")
     fun observeAll(): Flow<List<Order>>
 
+    /** Główna lista: tylko do realizacji (zrealizowane mają osobny ekran). */
+    @Query("SELECT * FROM orders WHERE deleted = 0 AND status = 'needsAction' ORDER BY CASE WHEN starred = 1 THEN 0 ELSE 1 END, CASE WHEN due IS NULL THEN 1 ELSE 0 END, due ASC, localUpdatedAt DESC")
+    fun observeOpen(): Flow<List<Order>>
+
     @Query("SELECT * FROM orders WHERE localId = :id")
     suspend fun byId(id: Long): Order?
 
@@ -23,6 +27,16 @@ interface OrderDao {
 
     @Query("SELECT * FROM orders WHERE deleted = 0")
     suspend fun all(): List<Order>
+
+    /** Zrealizowane od :since (ISO, UTC); null = wszystkie. Najnowsze najpierw. */
+    @Query("SELECT * FROM orders WHERE deleted = 0 AND status = 'completed' AND (:since IS NULL OR completedAt >= :since) ORDER BY completedAt DESC")
+    fun observeDone(since: String?): Flow<List<Order>>
+
+    @Query("SELECT COUNT(*) FROM orders WHERE deleted = 0 AND status = 'completed' AND (:since IS NULL OR completedAt >= :since)")
+    fun countDone(since: String?): Flow<Int>
+
+    @Query("SELECT * FROM orders WHERE deleted = 0 AND status = 'completed' AND notes LIKE '%później%' ORDER BY completedAt DESC")
+    fun observeUnpaidCandidates(): Flow<List<Order>>
 
     @Query("SELECT * FROM orders WHERE dirty = 1")
     suspend fun dirty(): List<Order>

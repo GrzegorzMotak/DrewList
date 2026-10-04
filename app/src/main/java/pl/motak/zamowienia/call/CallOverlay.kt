@@ -48,7 +48,7 @@ import pl.motak.zamowienia.data.TitleParts
 object CallOverlay {
     private var root: View? = null
     private var params: WindowManager.LayoutParams? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + pl.motak.zamowienia.diag.DiagLog.handler)
 
     val isShowing: Boolean get() = root != null
 
@@ -69,7 +69,8 @@ object CallOverlay {
         val app = context.applicationContext
         hide(app)
         val ctx = ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_DayNight)
-        val view = buildView(ctx, number, orders, afterCall, history = history)
+        // nazwa z kontaktów pobrana wcześniej w tle (bez zapytań na wątku UI)
+        val view = buildView(ctx, number, orders, afterCall, nameOverride = cachedName(number), history = history)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -114,30 +115,53 @@ object CallOverlay {
     }
 
     /** Kolory nakładki (jasny / ciemny). */
-    private class Pal(dark: Boolean) {
-        val surface = if (dark) Color.parseColor("#231C17") else Color.parseColor("#FFFBF7")
-        val card = if (dark) Color.parseColor("#332A25") else Color.parseColor("#FFF1E6")
-        val cardDone = if (dark) Color.parseColor("#28201B") else Color.parseColor("#F1ECE8")
-        val text = if (dark) Color.parseColor("#F0DFD5") else Color.parseColor("#221A15")
-        val sub = if (dark) Color.parseColor("#D7C3B5") else Color.parseColor("#52443A")
-        val primary = if (dark) Color.parseColor("#FFB77C") else Color.parseColor("#7A4B26")
-        val onPrimary = if (dark) Color.parseColor("#4A2800") else Color.WHITE
-        val tonal = if (dark) Color.parseColor("#5F3A16") else Color.parseColor("#FFDCC2")
-        val onTonal = if (dark) Color.parseColor("#FFDCC2") else Color.parseColor("#2E1500")
-        val openBg = if (dark) Color.parseColor("#5A3D00") else Color.parseColor("#FFE0B2")
-        val openFg = if (dark) Color.parseColor("#FFDDB0") else Color.parseColor("#6A4500")
-        val doneBg = if (dark) Color.parseColor("#1E4D27") else Color.parseColor("#C8E6C9")
-        val doneFg = if (dark) Color.parseColor("#B2F1B8") else Color.parseColor("#1B5E20")
-        val input = if (dark) Color.parseColor("#3E352F") else Color.WHITE
-        val outline = if (dark) Color.parseColor("#52443A") else Color.parseColor("#D7C3B5")
-        val headerStart = Color.parseColor("#3E2723")
-        val headerEnd = Color.parseColor("#8B5A2B")
+    /**
+     * Kolory nakładki wg motywu aplikacji (Jasny / Ciemny / Systemowy), w stylu "Google Tasks":
+     * ciemny – antracytowe powierzchnie, jasnoszary tekst; jasny – biel i jasne szarości, ciemnoszary tekst.
+     * Zaokrąglone karty, minimum akcentów (pomarańcz tylko w etykiecie nagłówka).
+     */
+    private class Pal(private val dark: Boolean) {
+        private fun c(d: String, l: String) = Color.parseColor(if (dark) d else l)
+        val surface = c("#1F1F1F", "#FFFFFF")
+        val card = c("#2A2A2A", "#F3F3F3")
+        val cardDone = c("#252525", "#F7F7F7")
+        val text = c("#E3E3E3", "#1F1F1F")
+        val sub = c("#A8A8A8", "#5F5F5F")
+        val primary = c("#E3E3E3", "#2B2B2B")      // główny przycisk: kontrastowy szary
+        val onPrimary = c("#1F1F1F", "#FFFFFF")
+        val tonal = c("#353535", "#E6E6E6")
+        val onTonal = c("#E3E3E3", "#1F1F1F")
+        val openBg = c("#3A3A3A", "#E8E8E8")
+        val openFg = c("#D6D6D6", "#3C3C3C")
+        val doneBg = c("#1E3A2B", "#DDF1E3")
+        val doneFg = c("#A6D8B5", "#1E5B33")
+        val input = c("#2A2A2A", "#FFFFFF")
+        val outline = c("#444444", "#D0D0D0")
+        val headerStart = c("#262626", "#F1F1F1")
+        val headerEnd = c("#262626", "#F1F1F1")
+        val headerLabel = c("#FFB074", "#B4581B")
+        val headerSub = c("#B8B8B8", "#5F5F5F")
+        val headerText = c("#FFFFFF", "#1F1F1F")
+        val headerButton = if (dark) Color.parseColor("#22FFFFFF") else Color.parseColor("#14000000")
     }
 
+    /** Motyw nakładki = ustawienie motywu aplikacji (Systemowy → tryb nocny telefonu). */
     private fun isDark(ctx: Context) = pl.motak.zamowienia.data.Prefs(ctx).isDark(
         (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
 
     /** Nazwa z kontaktów (jeśli jest uprawnienie READ_CONTACTS). */
+    @Volatile private var nameCache: Pair<String, String?>? = null
+
+    /** Wywoływać w tle (Dispatchers.IO) przed show(). */
+    fun resolveName(ctx: Context, number: String) {
+        val n = PhoneUtils.normalize(number) ?: return
+        if (nameCache?.first == n) return
+        nameCache = n to contactName(ctx, number)
+    }
+
+    private fun cachedName(number: String): String? =
+        nameCache?.takeIf { it.first == PhoneUtils.normalize(number) }?.second
+
     fun contactName(ctx: Context, number: String): String? = try {
         if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) null
         else ctx.contentResolver.query(
@@ -193,25 +217,25 @@ object CallOverlay {
             text = "📞"
             textSize = 20f
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#33FFFFFF")) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(pal.headerButton) }
         }
         header.addView(avatar, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 44)))
         val texts = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(ctx, 12), 0, 0, 0)
         }
-        val name = nameOverride ?: contactName(ctx, number)
+        val name = nameOverride
         texts.addView(TextView(ctx).apply {
             text = ctx.getString(pl.motak.zamowienia.R.string.app_name).uppercase() + " • " + (if (afterCall) "PO ROZMOWIE" else "POŁĄCZENIE PRZYCHODZĄCE")
             textSize = 11f
             letterSpacing = 0.08f
-            setTextColor(Color.parseColor("#FFE0B2"))
+            setTextColor(pal.headerLabel)
         })
         texts.addView(TextView(ctx).apply {
             text = name ?: PhoneUtils.pretty(number)
             textSize = 20f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            setTextColor(pal.headerText)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
@@ -224,15 +248,15 @@ object CallOverlay {
             }
             text = (if (name != null) PhoneUtils.pretty(number) + " • " else "") + count
             textSize = 13f
-            setTextColor(Color.parseColor("#F3E5D3"))
+            setTextColor(pal.headerSub)
         })
         header.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val close = TextView(ctx).apply {
             text = "✕"
             textSize = 20f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#22FFFFFF")) }
+            setTextColor(pal.headerText)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(pal.headerButton) }
             setOnClickListener { hide(ctx) }
         }
         header.addView(close, LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)))
@@ -279,6 +303,8 @@ object CallOverlay {
                                 OverlayAction.CANCEL -> repo.setCancelled(o, true)
                                 OverlayAction.UNCANCEL -> repo.setCancelled(o, false)
                                 OverlayAction.DELETE -> repo.delete(o)
+                                OverlayAction.PAY_LATER -> repo.setPayLater(o, true)
+                                OverlayAction.PAID -> repo.setPayLater(o, false)
                             }
                         }
                         val updated = withContext(Dispatchers.IO) { repo.findByPhone(number) }
@@ -578,6 +604,15 @@ object CallOverlay {
                 setTextColor(pal.sub)
                 setPadding(0, dp(ctx, 2), 0, 0)
             })
+            h.unpaidLabel()?.let { u ->
+                box.addView(TextView(ctx).apply {
+                    text = "💰 $u"
+                    textSize = 14f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(if (isDark(ctx)) 0xFFFFD36E.toInt() else 0xFF7A5200.toInt())
+                    setPadding(0, dp(ctx, 2), 0, 0)
+                })
+            }
             h.lastLabel()?.let { l ->
                 box.addView(TextView(ctx).apply {
                     text = l
@@ -595,7 +630,9 @@ object CallOverlay {
                 list.addView(TextView(ctx).apply {
                     val mark = when (e.kind) { HistoryEntry.Kind.DONE -> "✓"; HistoryEntry.Kind.CANCELLED -> "✕"; HistoryEntry.Kind.OPEN -> "●" }
                     text = "$mark  " + (e.date?.let { ClientHistory.fmt(it) + "  " } ?: "") + e.title.ifBlank { "(bez tytułu)" } +
-                        (if (e.kind == HistoryEntry.Kind.CANCELLED) " (rezygnacja)" else "")
+                        (if (e.kind == HistoryEntry.Kind.CANCELLED) " (rezygnacja)" else "") +
+                        (if (e.payLater && e.kind != HistoryEntry.Kind.CANCELLED) " – do zapłaty" else "") +
+                        (e.paidDate?.let { " – zapłacono " + ClientHistory.fmt(it) } ?: "")
                     textSize = 14f
                     setTextColor(if (e.kind == HistoryEntry.Kind.CANCELLED) pal.sub else pal.text)
                     setPadding(0, dp(ctx, 3), 0, dp(ctx, 3))
@@ -648,12 +685,12 @@ object CallOverlay {
         setPadding(dp(ctx, 10), dp(ctx, 3), dp(ctx, 10), dp(ctx, 3))
     }
 
-    internal enum class OverlayAction { COMPLETE, REOPEN, CANCEL, UNCANCEL, DELETE }
+    internal enum class OverlayAction { COMPLETE, REOPEN, CANCEL, UNCANCEL, DELETE, PAY_LATER, PAID }
 
     private fun orderView(ctx: Context, o: Order, pal: Pal, onAction: (OverlayAction) -> Unit): View {
         val cancelled = o.isCancelled
         val dark = isDark(ctx)
-        val errBg = if (dark) 0xFF93000A.toInt() else 0xFFFFDAD6.toInt()
+        val errBg = if (dark) 0xFF5C1A17.toInt() else 0xFFFFDAD6.toInt()
         val errFg = if (dark) 0xFFFFDAD6.toInt() else 0xFF93000A.toInt()
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -688,6 +725,10 @@ object CallOverlay {
             else if (o.isCompleted) badge(ctx, "✓ Zrealizowane", pal.doneBg, pal.doneFg)
             else badge(ctx, "● Do realizacji", pal.openBg, pal.openFg)
         )
+        val payLater = NotesFields.isPayLater(o.notes) && !cancelled
+        if (payLater) meta.addView(badge(ctx, "💰 Zapłaci później", if (isDark(ctx)) 0xFF4A3500.toInt() else 0xFFFFE08A.toInt(),
+            if (isDark(ctx)) 0xFFFFD36E.toInt() else 0xFF5A4000.toInt()).apply { (layoutParams as? LinearLayout.LayoutParams) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(ctx, 6) })
         Format.due(o.due)?.let { d ->
             meta.addView(TextView(ctx).apply {
                 text = "📅 $d"
@@ -779,6 +820,12 @@ object CallOverlay {
             if (o.isCompleted) pal.tonal else pal.doneBg, if (o.isCompleted) pal.onTonal else pal.doneFg).apply {
             setOnClickListener { isEnabled = false; alpha = 0.5f; onAction(if (o.isCompleted) OverlayAction.REOPEN else OverlayAction.COMPLETE) }
         }, full())
+        if (!cancelled) {
+            val later = NotesFields.isPayLater(o.notes)
+            menu.addView(pill(ctx, if (later) "💰  Zapłacono" else "💰  Zapłaci później", pal.tonal, pal.onTonal).apply {
+                setOnClickListener { isEnabled = false; alpha = 0.5f; onAction(if (later) OverlayAction.PAID else OverlayAction.PAY_LATER) }
+            }, full())
+        }
         if (cancelled) {
             menu.addView(pill(ctx, "↺  Cofnij rezygnację", pal.tonal, pal.onTonal).apply {
                 setOnClickListener { isEnabled = false; alpha = 0.5f; onAction(OverlayAction.UNCANCEL) }

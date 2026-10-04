@@ -14,12 +14,28 @@ data class HistoryEntry(
     val mp: Double,
     val address: String?,
     val orderLocalId: Long?,
+    /** Zapłaci później (nieopłacone). */
+    val payLater: Boolean = false,
+    /** Data zapłaty (po "Zapłacono"). */
+    val paidDate: LocalDate? = null,
 ) {
     enum class Kind { OPEN, DONE, CANCELLED }
 }
 
 /** Historia klienta: wszystkie listy, także zrealizowane i usunięte w Google (statystyki). */
-data class ClientHistory(val phone: String, val entries: List<HistoryEntry>) {
+data class ClientHistory(val phone: String, val entries: List<HistoryEntry>, val prices: Prices? = null) {
+    private val unpaid get() = entries.filter { it.payLater && it.kind != HistoryEntry.Kind.CANCELLED }
+    val unpaidCount: Int get() = unpaid.size
+    val unpaidMp: Double get() = unpaid.sumOf { it.mp }
+    /** Kwota do zapłaty wg bieżących cen (null, gdy brak cen). */
+    val unpaidAmount: Double? get() = prices?.let { p -> unpaid.sumOf { e -> e.mp * (p.forTitle(e.title) ?: 0.0) } }
+
+    /** "Do zapłaty: 2 zam. • 15 mp • 4 500,00 zł" albo null. */
+    fun unpaidLabel(): String? = if (unpaidCount == 0) null else
+        "Do zapłaty: " + plural(unpaidCount, "zamówienie", "zamówienia", "zamówień") +
+            (if (unpaidMp > 0) " • " + Stats.fmtMp(unpaidMp) else "") +
+            (unpaidAmount?.takeIf { it > 0 }?.let { " • " + Stats.fmtMoney(it) } ?: "")
+
     val doneCount: Int get() = entries.count { it.kind == HistoryEntry.Kind.DONE }
     val openCount: Int get() = entries.count { it.kind == HistoryEntry.Kind.OPEN }
     val cancelledCount: Int get() = entries.count { it.kind == HistoryEntry.Kind.CANCELLED }
@@ -53,7 +69,7 @@ data class ClientHistory(val phone: String, val entries: List<HistoryEntry>) {
         private fun parseInstant(s: String?): Instant? = s?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
         /** Czysta funkcja (testowalna): łączy zamówienia z bazy i wpisy statystyk bez zamówienia. */
-        fun build(phone: String, orders: List<Order>, deliveries: List<Delivery>, zone: ZoneId = ZoneId.systemDefault()): ClientHistory {
+        fun build(phone: String, orders: List<Order>, deliveries: List<Delivery>, zone: ZoneId = ZoneId.systemDefault(), prices: Prices? = null): ClientHistory {
             val fromOrders = orders.filter { !it.deleted }.map { o ->
                 val kind = when {
                     o.isCancelled -> HistoryEntry.Kind.CANCELLED
@@ -63,7 +79,8 @@ data class ClientHistory(val phone: String, val entries: List<HistoryEntry>) {
                 val date = if (o.isCompleted) DeliveryLog.completionDate(o, zone)
                 else (NotesFields.created(o.notes, zone) ?: parseInstant(o.createdAt))?.atZone(zone)?.toLocalDate()
                     ?: o.due?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
-                HistoryEntry(o.title, date, kind, Stats.mp(o.title), NotesFields.address(o.notes), o.localId)
+                HistoryEntry(o.title, date, kind, Stats.mp(o.title), NotesFields.address(o.notes), o.localId, NotesFields.isPayLater(o.notes),
+                    NotesFields.paidAt(o.notes, zone)?.atZone(zone)?.toLocalDate())
             }
             val known = orders.map { it.localId }.toSet()
             val knownRemote = orders.mapNotNull { it.remoteId }.toSet()
@@ -74,19 +91,20 @@ data class ClientHistory(val phone: String, val entries: List<HistoryEntry>) {
             val all = (fromOrders + fromStats).sortedWith(
                 compareByDescending<HistoryEntry> { it.date ?: LocalDate.MAX }
             )
-            return ClientHistory(phone, all)
+            return ClientHistory(phone, all, prices)
         }
     }
 }
 
 class ClientHistoryRepo(context: Context) {
     private val db = AppDatabase.get(context)
+    private val prefs = Prefs(context)
 
     /** Historia dla numeru (null, gdy numer nieprawidłowy). Wywoływać poza wątkiem UI. */
     suspend fun forPhone(raw: String?, excludeLocalId: Long? = null): ClientHistory? {
         val n = PhoneUtils.normalize(raw) ?: return null
         val orders = db.orders().byPhone(n).filter { it.localId != excludeLocalId }
         val deliveries = db.deliveries().byPhone(n).filter { it.orderLocalId != excludeLocalId }
-        return ClientHistory.build(n, orders, deliveries)
+        return ClientHistory.build(n, orders, deliveries, prices = Prices.from(prefs))
     }
 }

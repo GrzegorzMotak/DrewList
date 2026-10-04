@@ -72,6 +72,11 @@ class OrderRepository(private val context: Context) {
         )
     }
 
+    /** "Zapłaci później" / "Zapłacono" (linia w notatkach, synchronizowana z Google). */
+    suspend fun setPayLater(order: Order, payLater: Boolean) {
+        save(order.copy(notes = NotesFields.applyPay(order.notes, order.notes, payLater)))
+    }
+
     suspend fun setStarred(order: Order, starred: Boolean) {
         save(order.copy(starred = starred))
     }

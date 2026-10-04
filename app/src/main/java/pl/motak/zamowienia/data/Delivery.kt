@@ -94,6 +94,28 @@ class DeliveryLog(context: Context) {
         }
     }
 
+    /**
+     * Jednorazowo (v1.10): usuwa duplikaty w rejestrze – wpisy bez id zadania Google, których zamówienie
+     * już nie istnieje, a jest drugi wpis z tym samym tytułem, datą i numerem (powstawały po ponownym imporcie).
+     * Zwraca liczbę usuniętych.
+     */
+    suspend fun removeDuplicates(orders: OrderDao): Int {
+        val all = dao.all()
+        var removed = 0
+        val groups = all.groupBy { Triple(it.title.trim().lowercase(), it.completedDate, it.phones) }
+        for ((_, list) in groups) {
+            if (list.size < 2) continue
+            val keep = list.firstOrNull { it.remoteId != null } ?: list.maxBy { it.id }
+            for (d in list) {
+                if (d.id == keep.id) continue
+                val orphan = d.remoteId == null && orders.byId(d.orderLocalId) == null
+                val sameTask = d.remoteId != null && d.remoteId == keep.remoteId
+                if (orphan || sameTask) { dao.delete(d.id); removed++ }
+            }
+        }
+        return removed
+    }
+
     /** Jednorazowo (v1.8): uzupełnia numer i adres w starych wpisach statystyk z zamówień w bazie. */
     suspend fun backfillClientData(orders: OrderDao) {
         for (d in dao.missingClientData()) {
