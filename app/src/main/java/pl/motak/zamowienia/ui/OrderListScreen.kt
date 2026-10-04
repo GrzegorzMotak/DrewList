@@ -91,7 +91,7 @@ fun OrderListScreen(vm: MainViewModel) {
         onAdd = { vm.screen.value = Screen.Edit(null) },
         onOpen = { vm.screen.value = Screen.Edit(it.localId) },
         onToggleDone = { vm.toggleDone(it) },
-        onCall = { n -> ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$n"))) },
+        onCall = { n -> pl.motak.zamowienia.call.Actions.dial(ctx, n) },
     )
 }
 
@@ -349,9 +349,13 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 )
             }
             val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }
-            if (phone != null || due != null || listName != null) {
+            val address = pl.motak.zamowienia.data.NotesFields.address(o.notes)
+            if (phone != null || address != null) {
+                Spacer(Modifier.size(10.dp))
+                ContactRow(phone, address, Modifier.padding(end = 8.dp))
+            }
+            if (due != null || listName != null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    phone?.let { PhoneChip(it) { onCall(it) } }
                     if (due != null) DueChip(Format.due(o.due)!!, overdue, onClick)
                     listName?.let {
                         androidx.compose.material3.SuggestionChip(onClick = onClick, label = { Text(it) })

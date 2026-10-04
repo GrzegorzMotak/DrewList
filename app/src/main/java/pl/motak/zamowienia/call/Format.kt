@@ -1,6 +1,7 @@
 package pl.motak.zamowienia.call
 
 import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.NotesFields
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -15,11 +16,8 @@ object Format {
 
     fun dueToRfc(date: LocalDate?): String? = date?.let { "${it}T00:00:00.000Z" }
 
-    private val phoneLine = Regex("""^\s*(tel\.?|telefon|nr)?\s*:?\s*\+?[\d][\d\s\-.()]{7,}\s*$""", RegexOption.IGNORE_CASE)
-
-    /** Notatki bez linii zawierających wyłącznie numer telefonu (numer jest pokazany osobno). */
-    fun notesPreview(notes: String): String =
-        notes.lineSequence().filterNot { phoneLine.matches(it) }.joinToString("\n").trim()
+    /** Notatki bez linii z telefonem / adresem (są pokazane jako przyciski). */
+    fun notesPreview(notes: String): String = NotesFields.preview(notes)
 
     fun status(o: Order): String = if (o.isCompleted) "Zrealizowane" else "Do realizacji"
 

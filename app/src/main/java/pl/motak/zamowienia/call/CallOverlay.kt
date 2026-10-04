@@ -34,6 +34,8 @@ import pl.motak.zamowienia.MainActivity
 import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.OrderRepository
 import pl.motak.zamowienia.data.PhoneUtils
+import pl.motak.zamowienia.data.NotesFields
+import pl.motak.zamowienia.data.TitleParts
 
 /**
  * Okno nakładki (TYPE_APPLICATION_OVERLAY) nad ekranem połączenia przychodzącego.
@@ -247,7 +249,7 @@ object CallOverlay {
                 if (orders.size > 2) maxH else ViewGroup.LayoutParams.WRAP_CONTENT))
         } else {
             body.addView(TextView(ctx).apply {
-                text = "Brak zamówień dla tego numeru.\nZapisz nowe jednym dotknięciem:"
+                text = "Brak zamówień dla tego numeru.\nSzybkie zamówienie:"
                 textSize = 15f
                 setTextColor(pal.sub)
                 setPadding(dp(ctx, 2), 0, 0, dp(ctx, 10))
@@ -256,13 +258,39 @@ object CallOverlay {
 
         // ---- szybkie dodawanie
         val quick = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             visibility = if (orders.isEmpty()) View.VISIBLE else View.GONE
             setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
         }
+        // przyciski wyboru: ilość i długość
+        var amountSel = ""
+        var lengthSel = ""
+        fun toggleRow(options: List<String>, get: () -> String, set: (String) -> Unit): LinearLayout {
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
+            val pills = mutableListOf<TextView>()
+            fun refresh() = pills.forEachIndexed { i, v ->
+                val sel = options[i] == get()
+                v.background = rounded(ctx, if (sel) pal.primary else pal.tonal, 14)
+                v.setTextColor(if (sel) pal.onPrimary else pal.onTonal)
+            }
+            options.forEachIndexed { i, opt ->
+                val v = pill(ctx, opt, pal.tonal, pal.onTonal).apply {
+                    setOnClickListener { set(if (get() == opt) "" else opt); refresh() }
+                }
+                pills += v
+                row.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { if (i > 0) leftMargin = dp(ctx, 8) })
+            }
+            refresh()
+            return row
+        }
+        quick.addView(toggleRow(TitleParts.AMOUNTS, { amountSel }, { amountSel = it }))
+        quick.addView(toggleRow(TitleParts.LENGTHS, { lengthSel }, { lengthSel = it }))
+        val inputRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val input = EditText(ctx).apply {
-            hint = "np. 10mp 25cm"
+            hint = "Inne, np. 7mp 40cm"
             setHintTextColor(pal.sub)
             setTextColor(pal.text)
             textSize = 16f
@@ -273,10 +301,11 @@ object CallOverlay {
             setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
         }
         val save = pill(ctx, "Zapisz", pal.primary, pal.onPrimary)
-        quick.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        quick.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        inputRow.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 48)).apply {
             leftMargin = dp(ctx, 8)
         })
+        quick.addView(inputRow)
         body.addView(quick)
 
         input.setOnTouchListener { v, e ->
@@ -289,9 +318,9 @@ object CallOverlay {
         }
 
         val doSave = {
-            val t = input.text.toString().trim()
+            val t = listOf(amountSel, input.text.toString().trim(), lengthSel).filter { it.isNotBlank() }.joinToString(" ")
             if (t.isEmpty()) {
-                input.error = "Wpisz tytuł"
+                input.error = "Wybierz ilość / długość lub wpisz"
             } else {
                 save.isEnabled = false
                 save.alpha = 0.5f
@@ -335,6 +364,20 @@ object CallOverlay {
         return outer
     }
 
+    private fun actionPill(ctx: Context, label: String, bg: Int, fg: Int) = TextView(ctx).apply {
+        text = label
+        textSize = 15f
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(fg)
+        gravity = Gravity.CENTER_VERTICAL
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        background = rounded(ctx, bg, 14)
+        setPadding(dp(ctx, 14), 0, dp(ctx, 14), 0)
+        isClickable = true
+        isFocusable = true
+    }
+
     private fun badge(ctx: Context, label: String, bg: Int, fg: Int) = TextView(ctx).apply {
         text = label
         textSize = 12f
@@ -374,6 +417,27 @@ object CallOverlay {
             })
         }
         box.addView(meta)
+        // ---- szybkie akcje: dzwoń + nawiguj
+        val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }
+        val address = NotesFields.address(o.notes)
+        if (phone != null || address != null) {
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(ctx, 10), 0, 0)
+            }
+            if (phone != null) {
+                row.addView(actionPill(ctx, "📞 " + PhoneUtils.short(phone), pal.doneBg, pal.doneFg).apply {
+                    setOnClickListener { Actions.dial(ctx, phone) }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 48)))
+            }
+            if (address != null) {
+                row.addView(actionPill(ctx, "📍 $address", pal.tonal, pal.onTonal).apply {
+                    setOnClickListener { hide(ctx); Actions.navigate(ctx, address) }
+                }, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { if (phone != null) leftMargin = dp(ctx, 8) })
+            }
+            box.addView(row)
+        }
         val preview = Format.notesPreview(o.notes)
         if (preview.isNotBlank()) {
             box.addView(TextView(ctx).apply {

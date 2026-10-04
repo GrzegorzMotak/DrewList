@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ElevatedCard
@@ -133,5 +135,81 @@ fun EmptyState(title: String, subtitle: String, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(6.dp))
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** Duży przycisk-kafel (min. 52 dp) – wygodny w trasie. */
+@Composable
+fun ActionTile(
+    icon: ImageVector, text: String, container: androidx.compose.ui.graphics.Color,
+    content: androidx.compose.ui.graphics.Color, onClick: () -> Unit, modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = container,
+        contentColor = content,
+        modifier = modifier.height(52.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription, Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Wiersz: telefon (dzwoń) + adres (nawiguj). */
+@Composable
+fun ContactRow(phone: String?, address: String?, modifier: Modifier = Modifier) {
+    if (phone.isNullOrBlank() && address.isNullOrBlank()) return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!phone.isNullOrBlank()) {
+            ActionTile(
+                Icons.Default.Phone, PhoneUtils.short(phone),
+                MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer,
+                onClick = { pl.motak.zamowienia.call.Actions.dial(ctx, phone) },
+                contentDescription = "Zadzwoń",
+            )
+        }
+        if (!address.isNullOrBlank()) {
+            ActionTile(
+                Icons.Default.LocationOn, address,
+                MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
+                onClick = { pl.motak.zamowienia.call.Actions.navigate(ctx, address) },
+                contentDescription = "Nawiguj",
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** Rząd dużych przycisków wyboru (np. 5mp | 10mp | Inne) – wygodny jedną ręką. */
+@Composable
+fun ChoiceRow(options: List<String>, selected: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { opt ->
+            val sel = opt == selected
+            val bg by animateColorAsState(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, label = "choiceBg")
+            val fg by animateColorAsState(if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, label = "choiceFg")
+            Surface(
+                onClick = { onSelect(opt) },
+                shape = RoundedCornerShape(16.dp),
+                color = bg, contentColor = fg,
+                modifier = Modifier.weight(1f).height(56.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (sel) { Icon(Icons.Default.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)) }
+                        Text(opt, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
     }
 }

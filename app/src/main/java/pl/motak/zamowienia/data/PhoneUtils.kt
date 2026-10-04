@@ -38,6 +38,9 @@ object PhoneUtils {
         return cc + n.chunked(3).joinToString(" ")
     }
 
+    /** Krótki format krajowy: 600 123 456 (dla przycisków). */
+    fun short(raw: String?): String = normalize(raw)?.chunked(3)?.joinToString(" ") ?: raw.orEmpty()
+
     /** Wszystkie numery znalezione w dowolnym tekście (np. w notatkach). */
     fun extractAll(text: String?): List<String> {
         if (text.isNullOrBlank()) return emptyList()

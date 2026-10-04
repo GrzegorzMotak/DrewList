@@ -244,6 +244,10 @@ fun SettingsScreen(vm: MainViewModel) {
                             permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
                         }
                     }
+                    PermRow("Bezpośrednie dzwonienie (opcjonalne)", "Przycisk telefonu od razu łączy, bez ekranu wybierania",
+                        granted(ctx, Manifest.permission.CALL_PHONE)) {
+                        permLauncher.launch(arrayOf(Manifest.permission.CALL_PHONE))
+                    }
                     val pm = ctx.getSystemService(PowerManager::class.java)
                     PermRow("Bateria bez ograniczeń", "Zalecane na Samsungu", pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
                         try {
