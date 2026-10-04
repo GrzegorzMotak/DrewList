@@ -115,6 +115,12 @@ object Onboarding {
                 granted(ctx, Manifest.permission.POST_NOTIFICATIONS), true))
             add(Perm("battery", "Bateria bez ograniczeń", "Synchronizacja i rozpoznawanie połączeń działają także w tle (ważne na Samsungu).",
                 pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true, true))
+            if (Build.VERSION.SDK_INT >= 34) {
+                val full = Prefs(ctx).lockDisplay == "fullscreen"
+                add(Perm("fsi", "Pełny ekran przy blokadzie" + if (full) "" else " (opcjonalnie)",
+                    "Karta klienta nad ekranem blokady podczas połączenia. Bez tej zgody – powiadomienie.",
+                    pl.motak.zamowienia.call.LockCall.canFullScreen(ctx), full))
+            }
             add(Perm("contacts", "Kontakty (opcjonalnie)", "Nazwa klienta z kontaktów zamiast samego numeru.",
                 granted(ctx, Manifest.permission.READ_CONTACTS), false))
         }
@@ -168,6 +174,7 @@ fun OnboardingScreen(vm: MainViewModel, startStep: Int, onFinish: () -> Unit) {
             "phone" -> permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG))
             "contacts" -> permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
             "notif" -> if (Build.VERSION.SDK_INT >= 33) permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            "fsi" -> runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.fullScreenSettingsIntent(ctx)) }
             "overlay" -> runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }
             "battery" -> try {
                 @Suppress("BatteryLife")

@@ -15,12 +15,24 @@ import pl.motak.zamowienia.data.PhoneUtils
 object Notifications {
     const val CHANNEL_CALLS = "calls"
     private const val ID_CALL = 1001
+    private const val ID_LOCK = 1002
+    /** Kanał dla ekranu blokady: wysoka ważność, treść publiczna, bez dźwięku (dzwoni telefon). */
+    const val CHANNEL_LOCK = "calls_lock"
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_CALLS, context.getString(pl.motak.zamowienia.R.string.app_name) + ": informacje o dzwoniących", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Zamówienia klienta przy połączeniu przychodzącym"
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_LOCK, "Dzwoniący klient (ekran blokady)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Klient, zamówienie i adres na ekranie blokady podczas połączenia"
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
             }
         )
     }
@@ -61,6 +73,67 @@ object Notifications {
             .build()
         try { nmc.notify(ID_CALL, n) } catch (_: SecurityException) { }
     }
+
+    /** Treść powiadomienia na ekran blokady (także do testów/zrzutów). */
+    data class LockContent(val title: String, val line1: String, val line2: String?, val phone: String?, val address: String?)
+
+    fun lockContent(number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?, name: String?, afterCall: Boolean): LockContent {
+        val who = name ?: PhoneUtils.pretty(number)
+        val o = LockCall.mainOrder(orders)
+        val title = (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + who
+        val address = o?.let { pl.motak.zamowienia.data.NotesFields.address(it.notes) }
+        val line1 = when {
+            o != null -> {
+                val mp = pl.motak.zamowienia.data.Stats.mp(o.title)
+                o.title.ifBlank { "(bez tytułu)" } +
+                    (if (mp > 0 && !o.title.contains("mp")) " • " + pl.motak.zamowienia.data.Stats.fmtMp(mp) else "") +
+                    (if (o.isCompleted) " • zrealizowane" else "") +
+                    (if (orders.size > 1) "  (+${orders.size - 1})" else "")
+            }
+            history != null && !history.isEmpty -> history.summary()
+            else -> "Brak zamówień"
+        }
+        return LockContent(title, line1, address, o?.phones?.trim(',')?.split(',')?.firstOrNull { it.isNotBlank() } ?: number, address)
+    }
+
+    /** Ekran blokady: kategoria „połączenie”, widoczność publiczna, akcje Zadzwoń / Nawiguj / Otwórz. */
+    fun showLockCall(context: Context, number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?,
+                     name: String?, afterCall: Boolean, fullScreen: Boolean) {
+        val nmc = NotificationManagerCompat.from(context)
+        if (!nmc.areNotificationsEnabled()) return
+        val c = lockContent(number, orders, history, name, afterCall)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val open = PendingIntent.getActivity(context, 11, MainActivity.intent(context, number, newOrder = orders.isEmpty()), flags)
+        val card = PendingIntent.getActivity(context, 14, LockCallActivity.intent(context, number), flags)
+        val dial = PendingIntent.getActivity(context, 12,
+            Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + android.net.Uri.encode(PhoneUtils.toE164(c.phone) ?: c.phone))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+        val nav = c.address?.let {
+            PendingIntent.getActivity(context, 13,
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=" + android.net.Uri.encode(it))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+        }
+        val big = listOfNotNull(c.line1, c.line2?.let { "📍 $it" }).joinToString("\n")
+        val b = NotificationCompat.Builder(context, CHANNEL_LOCK)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(c.title)
+            .setContentText(c.line1 + (c.line2?.let { " • $it" } ?: ""))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(big))
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(pl.motak.zamowienia.ui.AppPalettes.get(pl.motak.zamowienia.data.Prefs(context).colorStyle, true).accent.toInt())
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setOngoing(!afterCall)
+            .setTimeoutAfter(if (afterCall) 10 * 60 * 1000L else 5 * 60 * 1000L)
+            .setContentIntent(if (afterCall) open else card)
+            .addAction(0, "Zadzwoń", dial)
+        if (nav != null) b.addAction(0, "Nawiguj", nav)
+        b.addAction(0, "Otwórz", open)
+        if (fullScreen) b.setFullScreenIntent(card, true)
+        try { nmc.notify(ID_LOCK, b.build()) } catch (_: SecurityException) { }
+    }
+
+    fun cancelLockCall(context: Context) = NotificationManagerCompat.from(context).cancel(ID_LOCK)
 
     fun cancelCallInfo(context: Context) = NotificationManagerCompat.from(context).cancel(ID_CALL)
 }

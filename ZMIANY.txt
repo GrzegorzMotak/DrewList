@@ -1,6 +1,18 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.14 (versionCode 15) – 2026-10-04
+- Informacja o dzwoniącym przy zablokowanym telefonie. Ustawienia › Połączenia › „Przy zablokowanym telefonie”:
+  • Powiadomienie (domyślnie) – na ekranie blokady (kategoria „połączenie”, wysoki priorytet, treść publiczna):
+    klient, zamówienie z mp, adres; przyciski Zadzwoń / Nawiguj / Otwórz (mogą wymagać odblokowania);
+  • Pełny ekran – karta klienta w stylu aplikacji od dołu ekranu nad ekranem blokady (włącza ekran);
+    górna część zostaje dla ekranu połączenia. Android 14+: wymaga zgody „Powiadomienia pełnoekranowe”
+    (przycisk w Ustawieniach, w Zgodach i w przewodniku); bez zgody – powiadomienie;
+  • Nic.
+- Po odblokowaniu działa dotychczasowa nakładka. Powiadomienie i karta znikają po zakończeniu rozmowy.
+- Nowy kanał powiadomień „Dzwoniący klient (ekran blokady)” – wysoka ważność, widoczny na ekranie blokady, bez dźwięku.
+- Zgody: wskazówka dla Samsunga (One UI) – włącz „Pokaż zawartość” powiadomień na ekranie blokady.
+
 v1.13 (versionCode 14) – 2026-10-04
 - Spokojniejsze przyciski telefonu i adresu (projekt M3): zamiast pełnego pomarańczowego wypełnienia
   obrys ok. 1,5 dp i delikatne wypełnienie (7%). Telefon w kolorze akcentu (zgodnie z wyborem w Ustawieniach,

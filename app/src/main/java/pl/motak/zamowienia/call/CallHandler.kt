@@ -63,6 +63,7 @@ object CallHandler {
         prefs.lastCallNumber = null
         scope.launch {
             CallOverlay.hide(ctx)
+            LockCall.dismiss(ctx)
             if (number != null && prefs.showAfterCall &&
                 System.currentTimeMillis() - prefs.lastCallShownAt < 3 * 60 * 60 * 1000L
             ) {
@@ -88,6 +89,12 @@ object CallHandler {
             val unknown = orders.isEmpty() && (history == null || history.isEmpty)
             if (unknown && !prefs.showForUnknown) return
         }
+        // zablokowany telefon: nakładka nie jest widoczna nad ekranem blokady → powiadomienie / pełny ekran;
+        // nakładka i tak startuje (pokaże się po odblokowaniu w trakcie rozmowy)
+        val locked = LockCall.isLocked(ctx)
+        val lockShown = locked && LockCall.present(ctx, number, orders, history, afterCall)
+        if (locked && afterCall && lockShown) return
+        if (mode == "notification" && lockShown) return
         if (mode != "notification" && Settings.canDrawOverlays(ctx)) {
             try {
                 CallOverlay.show(ctx, number, orders, afterCall, history, modeOverride = if (mode == "off") CallOverlay.MODE_SHEET else null)

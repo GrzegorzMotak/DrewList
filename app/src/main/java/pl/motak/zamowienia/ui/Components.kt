@@ -328,21 +328,22 @@ fun FitText(text: String, style: androidx.compose.ui.text.TextStyle, modifier: M
 
 /** Duże przyciski na całą szerokość: telefon (akcent, cały numer) | adres (antracyt, do 2 linii). */
 @Composable
-fun ContactRow(phone: String?, address: String?, modifier: Modifier = Modifier) {
+fun ContactRow(phone: String?, address: String?, modifier: Modifier = Modifier,
+               onDial: ((String) -> Unit)? = null, onNavigate: ((String) -> Unit)? = null) {
     if (phone.isNullOrBlank() && address.isNullOrBlank()) return
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val p = LocalAppPalette.current
     Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!phone.isNullOrBlank()) ActionTile(
             Icons.Default.Phone, PhoneUtils.short(phone), pc(p.phoneFill), MaterialTheme.colorScheme.onSurface,
-            onClick = { pl.motak.zamowienia.call.Actions.dial(ctx, phone) },
+            onClick = { onDial?.invoke(phone) ?: pl.motak.zamowienia.call.Actions.dial(ctx, phone) },
             modifier = Modifier.weight(1f).fillMaxHeight(), contentDescription = "Zadzwoń",
             iconTint = pc(p.phoneLine), border = pc(p.phoneLine), borderWidth = 1.5.dp,
             shrinkToFit = true,
         )
         if (!address.isNullOrBlank()) ActionTile(
             Icons.Default.LocationOn, address, pc(p.addrFill), MaterialTheme.colorScheme.onSurface,
-            onClick = { pl.motak.zamowienia.call.Actions.navigate(ctx, address) },
+            onClick = { onNavigate?.invoke(address) ?: pl.motak.zamowienia.call.Actions.navigate(ctx, address) },
             modifier = Modifier.weight(1f).fillMaxHeight(), contentDescription = "Nawiguj",
             iconTint = pc(p.addrLine), border = pc(p.addrLine), borderWidth = 1.5.dp, maxLines = 2,
         )

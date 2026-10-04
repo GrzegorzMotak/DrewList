@@ -275,12 +275,20 @@ fun SettingsScreen(vm: MainViewModel) {
 
             // ---- połączenia
             CollapsibleSectionCard("Połączenia",
-                callDisplayLabel(p.callDisplay) + (if (p.showAfterCall && p.callDisplay != "off") " • info po rozmowie" else ""),
+                callDisplayLabel(p.callDisplay) + (if (p.showAfterCall && p.callDisplay != "off") " • info po rozmowie" else "") +
+                    " • blokada: " + lockDisplayLabel(p.lockDisplay).lowercase(),
                 Icons.Default.Phone, iconColor = SectionColors.Pink) {
                 SectionLabel("Wyświetlanie przy połączeniu")
                 CallDisplayPicker(p.callDisplay) { vm.prefs.callDisplay = it }
                 SwitchRow("Informacja po zakończeniu rozmowy", p.showAfterCall) { vm.prefs.showAfterCall = it }
                 SwitchRow("Pokaż także dla nieznanych numerów", p.showForUnknown) { vm.prefs.showForUnknown = it }
+                SectionLabel("Przy zablokowanym telefonie")
+                key(tick) {
+                    LockDisplayOptions(p.lockDisplay, pl.motak.zamowienia.call.LockCall.canFullScreen(ctx),
+                        onSelect = { vm.prefs.lockDisplay = it },
+                        onGrantFullScreen = { runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.fullScreenSettingsIntent(ctx)) } },
+                        onNotificationSettings = { runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.lockNotificationSettingsIntent(ctx)) } })
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 var testNumber by remember { mutableStateOf("600 123 456") }
                 OutlinedTextField(testNumber, { testNumber = it }, label = { Text("Numer testowy") }, singleLine = true,
@@ -322,7 +330,8 @@ fun SettingsScreen(vm: MainViewModel) {
                 val okCall = granted(ctx, Manifest.permission.CALL_PHONE)
                 val okBattery = pm.isIgnoringBatteryOptimizations(ctx.packageName)
                 // wymagane (opcjonalne: kontakty, bezpośrednie dzwonienie)
-                val missing = listOf(okScreening, okOverlay, okPhone, okNotif, okBattery).count { !it }
+                val okFsi = p.lockDisplay != "fullscreen" || pl.motak.zamowienia.call.LockCall.canFullScreen(ctx)
+                val missing = listOf(okScreening, okOverlay, okPhone, okNotif, okBattery, okFsi).count { !it }
                 PermissionsSection(missing) {
                     PermRow("Identyfikacja połączeń", "Numer przed odebraniem (nie blokuje połączeń)", okScreening) {
                         roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
@@ -346,6 +355,14 @@ fun SettingsScreen(vm: MainViewModel) {
                             ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                         }
                     }
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        PermRow("Pełny ekran przy blokadzie" + if (p.lockDisplay == "fullscreen") "" else " (opcjonalne)",
+                            "Karta klienta nad ekranem blokady (Połączenia › Pełny ekran)", pl.motak.zamowienia.call.LockCall.canFullScreen(ctx)) {
+                            runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.fullScreenSettingsIntent(ctx)) }
+                        }
+                    }
+                    Text("Samsung S21 (One UI): aby widzieć klienta przy zablokowanym telefonie, włącz Ustawienia › Ekran blokady › Powiadomienia › „Pokaż zawartość” (oraz „Pokaż ikony i treść”).",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     PermRow("Kontakty (opcjonalne)", "Nazwa klienta z kontaktów na ekranie połączenia", okContacts) {
                         permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
                     }
@@ -426,6 +443,40 @@ fun ColorStylePicker(selected: String, onSelect: (String) -> Unit) {
                 }
             }
         }
+    }
+}
+
+internal fun lockDisplayLabel(m: String) = when (m) {
+    "fullscreen" -> "Pełny ekran"
+    "off" -> "Nic"
+    else -> "Powiadomienie"
+}
+
+/** Połączenia › Przy zablokowanym telefonie (+ zgoda na pełny ekran, wskazówka Samsung). */
+@Composable
+fun LockDisplayOptions(mode: String, canFullScreen: Boolean, onSelect: (String) -> Unit,
+                       onGrantFullScreen: () -> Unit, onNotificationSettings: () -> Unit) {
+    val pal = LocalAppPalette.current
+    RadioCards(listOf(
+        Triple("notification", "Powiadomienie", "Na ekranie blokady: klient, zamówienie, mp i adres; przyciski Zadzwoń / Nawiguj / Otwórz."),
+        Triple("fullscreen", "Pełny ekran", "Karta klienta od dołu ekranu nad ekranem blokady (górna część zostaje dla połączenia)."),
+        Triple("off", "Nic", "Przy zablokowanym telefonie nic nie pokazuj."),
+    ), mode, onSelect)
+    if (mode == "fullscreen" && !canFullScreen) {
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
+        Column(Modifier.fillMaxWidth().clip(shape).background(pc(pal.errorBg)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Brak zgody „Powiadomienia pełnoekranowe” (Android 14+) – zamiast karty pokaże się powiadomienie.",
+                style = MaterialTheme.typography.bodySmall, color = pc(pal.error))
+            androidx.compose.foundation.layout.Box(Modifier.clip(shape).background(pc(pal.accent)).clickable(onClick = onGrantFullScreen).padding(horizontal = 14.dp, vertical = 9.dp)) {
+                Text("Zezwól na pełny ekran", style = MaterialTheme.typography.labelLarge, color = pc(pal.onAccent))
+            }
+        }
+    }
+    if (mode != "off") {
+        Text("Samsung (One UI): włącz treść powiadomień na ekranie blokady – Ustawienia › Ekran blokady › Powiadomienia › „Pokaż zawartość”.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Ustawienia powiadomień aplikacji ›", style = MaterialTheme.typography.labelLarge, color = pc(pal.accentText),
+            modifier = Modifier.clickable(onClick = onNotificationSettings).padding(vertical = 4.dp))
     }
 }
 

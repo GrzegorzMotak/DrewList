@@ -52,6 +52,11 @@ class Prefs(context: Context) {
         get() = sp.getString("call_display", null)?.takeIf { it in CALL_DISPLAYS } ?: if (overlayEnabled) "sheet" else "off"
         set(v) { sp.edit().putString("call_display", v).putBoolean("overlay_enabled", v != "off").apply() }
 
+    /** Przy zablokowanym telefonie: "notification" (domyślnie), "fullscreen" (pełny ekran), "off". */
+    var lockDisplay: String
+        get() = sp.getString("lock_display", "notification")?.takeIf { it in listOf("notification", "fullscreen", "off") } ?: "notification"
+        set(v) = sp.edit().putString("lock_display", v).apply()
+
     /** Wibracja przy oznaczaniu jako zrealizowane i przy „Cofnij”. */
     var haptics: Boolean
         get() = sp.getBoolean("haptics", true)
