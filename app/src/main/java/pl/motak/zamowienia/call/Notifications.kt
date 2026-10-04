@@ -19,7 +19,7 @@ object Notifications {
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_CALLS, "Informacje o dzwoniących", NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(CHANNEL_CALLS, context.getString(pl.motak.zamowienia.R.string.app_name) + ": informacje o dzwoniących", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Zamówienia klienta przy połączeniu przychodzącym"
             }
         )
@@ -45,7 +45,7 @@ object Notifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val n = NotificationCompat.Builder(context, CHANNEL_CALLS)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text.lineSequence().first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

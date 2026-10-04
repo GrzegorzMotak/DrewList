@@ -75,10 +75,28 @@ class Prefs(context: Context) {
         get() = sp.getString("price33", "") ?: ""
         set(v) = sp.edit().putString("price33", v).apply()
 
+    /** Motyw: "system" (domyślnie), "light", "dark". */
+    var theme: String
+        get() = sp.getString("theme", THEME_SYSTEM) ?: THEME_SYSTEM
+        set(v) = sp.edit().putString("theme", v).apply()
+
+    /** Czy użyć ciemnego motywu (dla nakładki – poza Compose). */
+    fun isDark(systemDark: Boolean): Boolean = when (theme) {
+        THEME_LIGHT -> false
+        THEME_DARK -> true
+        else -> systemDark
+    }
+
     fun changes(): Flow<Unit> = callbackFlow {
         val l = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(Unit) }
         sp.registerOnSharedPreferenceChangeListener(l)
         trySend(Unit)
         awaitClose { sp.unregisterOnSharedPreferenceChangeListener(l) }
+    }
+
+    companion object {
+        const val THEME_SYSTEM = "system"
+        const val THEME_LIGHT = "light"
+        const val THEME_DARK = "dark"
     }
 }

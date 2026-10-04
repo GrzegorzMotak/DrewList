@@ -115,8 +115,8 @@ object CallOverlay {
         val headerEnd = Color.parseColor("#8B5A2B")
     }
 
-    private fun isDark(ctx: Context) =
-        (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private fun isDark(ctx: Context) = pl.motak.zamowienia.data.Prefs(ctx).isDark(
+        (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
 
     /** Nazwa z kontaktów (jeśli jest uprawnienie READ_CONTACTS). */
     private fun contactName(ctx: Context, number: String): String? = try {
@@ -183,7 +183,7 @@ object CallOverlay {
         }
         val name = nameOverride ?: contactName(ctx, number)
         texts.addView(TextView(ctx).apply {
-            text = if (afterCall) "PO ROZMOWIE" else "POŁĄCZENIE PRZYCHODZĄCE"
+            text = ctx.getString(pl.motak.zamowienia.R.string.app_name).uppercase() + " • " + (if (afterCall) "PO ROZMOWIE" else "POŁĄCZENIE PRZYCHODZĄCE")
             textSize = 11f
             letterSpacing = 0.08f
             setTextColor(Color.parseColor("#FFE0B2"))

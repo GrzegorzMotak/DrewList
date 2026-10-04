@@ -129,7 +129,7 @@ object MinuteSync {
 
     fun ensureChannel(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(MinuteSyncService.CHANNEL, "Synchronizacja w tle", NotificationManager.IMPORTANCE_MIN).apply {
+            NotificationChannel(MinuteSyncService.CHANNEL, ctx.getString(pl.motak.zamowienia.R.string.app_name) + ": synchronizacja w tle", NotificationManager.IMPORTANCE_MIN).apply {
                 description = "Stałe powiadomienie trybu synchronizacji co minutę"
                 setShowBadge(false)
             }
@@ -203,7 +203,7 @@ class MinuteSyncService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Synchronizacja co minutę")
             .setContentText("Zamówienia są odświeżane z Google Tasks")
             .setPriority(NotificationCompat.PRIORITY_MIN)

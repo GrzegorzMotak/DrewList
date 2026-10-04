@@ -1,4 +1,4 @@
-# Zamówienia Dzwonek
+# DrewList (dawniej „Zamówienia Dzwonek”)
 
 Aplikacja Android (Kotlin, Compose) pokazująca zamówienia (Google Tasks) klienta nad ekranem połączenia przychodzącego.
 
@@ -8,7 +8,7 @@ Pakiet: `pl.motak.zamowienia` · minSdk 29 · targetSdk 35
 1. https://console.cloud.google.com → wybierz projekt (u góry) → **Nowy projekt**, nazwa np. `ZamowieniaDzwonek` → Utwórz.
 2. **Interfejsy API i usługi → Biblioteka** → wyszukaj **Google Tasks API** → **Włącz**.
 3. **Interfejsy API i usługi → Ekran zgody OAuth** (Google Auth Platform) → Rozpocznij:
-   nazwa aplikacji `Zamówienia Dzwonek`, e-mail pomocy = Twój Gmail, Odbiorcy: **Zewnętrzni**, kontakt = Twój Gmail → Utwórz.
+   nazwa aplikacji `DrewList`, e-mail pomocy = Twój Gmail, Odbiorcy: **Zewnętrzni**, kontakt = Twój Gmail → Utwórz.
 4. **Odbiorcy (Audience) → Użytkownicy testowi → Dodaj użytkowników** → wpisz swój Gmail (konto, na którym są zadania) → Zapisz.
 5. (Opcjonalnie) **Dostęp do danych → Dodaj zakresy** → `.../auth/tasks`.
 6. **Klienci (Clients) / Dane logowania → Utwórz klienta OAuth** → typ **Android**:

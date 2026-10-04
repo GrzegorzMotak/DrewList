@@ -1,5 +1,5 @@
-Zamówienia Dzwonek – historia zmian
-===================================
+DrewList (dawniej Zamówienia Dzwonek) – historia zmian
+======================================================
 
 v1.4 (versionCode 5) – 2026-10-04
 - Ekran dodawania/edycji zamówienia kompaktowy – nowe zamówienie mieści się na jednym ekranie:
@@ -14,6 +14,17 @@ v1.4 (versionCode 5) – 2026-10-04
   linia „Gwiazdka: tak” (synchronizuje się między urządzeniami, ale NIE jest tą samą
   gwiazdką co w aplikacji Google Tasks). Na ekranie połączenia: „★” przed tytułem.
 - Baza danych v4 (kolumna gwiazdki, dane zachowane).
+- Nowa nazwa: DrewList (ikona na telefonie, kanały powiadomień, nakładka). Pakiet
+  pl.motak.zamowienia i klucz podpisu bez zmian – aktualizuje się na miejscu, logowanie
+  Google działa dalej. Nazwę zmienia się w jednym miejscu: res/values/strings.xml.
+- Nowa ikona: czarne koło, płonące polano narysowane pomarańczowym konturem
+  (ikona adaptacyjna + wersja jednobarwna + PNG); nowa mała ikona powiadomień.
+- Ustawienia → Wygląd → Motyw: Jasny / Ciemny / Systemowy (domyślnie), od razu w aplikacji
+  i na ekranie połączenia.
+- Ustawienia → „Zgody”: wszystkie uprawnienia w zwijanej sekcji (domyślnie zwinięta);
+  czerwonawa „Brakuje N zgód” lub zielona „Wszystko OK”, odświeżane po powrocie do aplikacji.
+- Archiwum: od v1.4 pliki nazywają się DrewList_vX.Y.apk / DrewList_vX.Y_src.zip
+  (wcześniejsze wersje zostają jako ZamowieniaDzwonek_vX.Y).
 
 v1.3 (versionCode 4) – 2026-10-04
 - Gesty na kartach: przesunięcie w LEWO otwiera edycję zamówienia (karta wraca na miejsce),

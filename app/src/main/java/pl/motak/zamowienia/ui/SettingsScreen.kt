@@ -70,6 +70,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.input.KeyboardType
@@ -240,41 +244,61 @@ fun SettingsScreen(vm: MainViewModel) {
                 }
             }
 
-            // ---- uprawnienia
+            // ---- wygląd
+            SectionCard("Wygląd", Icons.Default.Settings) {
+                Text("Motyw", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        pl.motak.zamowienia.data.Prefs.THEME_LIGHT to "Jasny",
+                        pl.motak.zamowienia.data.Prefs.THEME_DARK to "Ciemny",
+                        pl.motak.zamowienia.data.Prefs.THEME_SYSTEM to "Systemowy",
+                    ).forEach { (k, label) ->
+                        FilterChip(p.theme == k, { vm.prefs.theme = k }, label = { Text(label) })
+                    }
+                }
+            }
+
+            // ---- zgody (zwinięte; kolor zależny od braków)
             key(tick) {
-                SectionCard("Uprawnienia", Icons.Default.Lock) {
-                    val rm = ctx.getSystemService(RoleManager::class.java)
-                    PermRow("Identyfikacja połączeń", "Numer przed odebraniem (nie blokuje połączeń)",
-                        rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+                val rm = ctx.getSystemService(RoleManager::class.java)
+                val pm = ctx.getSystemService(PowerManager::class.java)
+                val okScreening = rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+                val okOverlay = Settings.canDrawOverlays(ctx)
+                val okContacts = granted(ctx, Manifest.permission.READ_CONTACTS)
+                val okPhone = granted(ctx, Manifest.permission.READ_PHONE_STATE) && granted(ctx, Manifest.permission.READ_CALL_LOG)
+                val okNotif = Build.VERSION.SDK_INT < 33 || granted(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                val okCall = granted(ctx, Manifest.permission.CALL_PHONE)
+                val okBattery = pm.isIgnoringBatteryOptimizations(ctx.packageName)
+                // wymagane (opcjonalne: kontakty, bezpośrednie dzwonienie)
+                val missing = listOf(okScreening, okOverlay, okPhone, okNotif, okBattery).count { !it }
+                PermissionsSection(missing) {
+                    PermRow("Identyfikacja połączeń", "Numer przed odebraniem (nie blokuje połączeń)", okScreening) {
                         roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
                     }
-                    PermRow("Wyświetlanie nad aplikacjami", "Okienko nad ekranem połączenia", Settings.canDrawOverlays(ctx)) {
+                    PermRow("Wyświetlanie nad aplikacjami", "Okienko nad ekranem połączenia", okOverlay) {
                         ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
                     }
-                    PermRow("Kontakty", "Działa też dla numerów zapisanych w kontaktach", granted(ctx, Manifest.permission.READ_CONTACTS)) {
-                        permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
-                    }
-                    PermRow("Telefon i rejestr połączeń", "Zapasowe wykrywanie i info po rozmowie",
-                        granted(ctx, Manifest.permission.READ_PHONE_STATE) && granted(ctx, Manifest.permission.READ_CALL_LOG)) {
+                    PermRow("Telefon i rejestr połączeń", "Zapasowe wykrywanie i info po rozmowie", okPhone) {
                         permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG))
                     }
                     if (Build.VERSION.SDK_INT >= 33) {
-                        PermRow("Powiadomienia", "Gdy nakładka jest niedostępna", granted(ctx, Manifest.permission.POST_NOTIFICATIONS)) {
+                        PermRow("Powiadomienia", "Gdy nakładka jest niedostępna", okNotif) {
                             permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
                         }
                     }
-                    PermRow("Bezpośrednie dzwonienie (opcjonalne)", "Przycisk telefonu od razu łączy, bez ekranu wybierania",
-                        granted(ctx, Manifest.permission.CALL_PHONE)) {
-                        permLauncher.launch(arrayOf(Manifest.permission.CALL_PHONE))
-                    }
-                    val pm = ctx.getSystemService(PowerManager::class.java)
-                    PermRow("Bateria bez ograniczeń", "Zalecane na Samsungu", pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
+                    PermRow("Bateria bez ograniczeń", "Zalecane na Samsungu", okBattery) {
                         try {
                             @Suppress("BatteryLife")
                             ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
                         } catch (e: Exception) {
                             ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                         }
+                    }
+                    PermRow("Kontakty (opcjonalne)", "Nazwa klienta z kontaktów na ekranie połączenia", okContacts) {
+                        permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+                    }
+                    PermRow("Bezpośrednie dzwonienie (opcjonalne)", "Przycisk telefonu od razu łączy, bez ekranu wybierania", okCall) {
+                        permLauncher.launch(arrayOf(Manifest.permission.CALL_PHONE))
                     }
                 }
             }
@@ -335,3 +359,39 @@ private fun SwitchRow(label: String, value: Boolean, onChange: (Boolean) -> Unit
         Switch(value, onChange)
     }
 }
+
+/** Zwijana sekcja „Zgody”: czerwonawa z ostrzeżeniem gdy brakuje, zielonkawa gdy wszystko OK. */
+@Composable
+fun PermissionsSection(missing: Int, content: @Composable () -> Unit) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val ok = missing == 0
+    val st = LocalStatusColors.current
+    val bg = if (ok) st.doneBg.copy(alpha = 0.55f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+    val fg = if (ok) st.doneFg else MaterialTheme.colorScheme.onErrorContainer
+    Surface(shape = MaterialTheme.shapes.large, color = bg, contentColor = fg, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Icon(if (ok) Icons.Default.CheckCircle else Icons.Default.Warning, null, Modifier.size(26.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Zgody", style = MaterialTheme.typography.titleMedium)
+                    Text(if (ok) "Wszystko OK" else "Brakuje ${zgod(missing)}", style = MaterialTheme.typography.bodyMedium)
+                }
+                Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, if (open) "Zwiń" else "Rozwiń")
+            }
+            androidx.compose.animation.AnimatedVisibility(visible = open,
+                enter = androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.shrinkVertically()) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(6.dp)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+                }
+            }
+        }
+    }
+}
+
+/** 1 zgody, 2-4 zgód… (Brakuje 1 zgody / 2 zgód / 5 zgód) */
+private fun zgod(n: Int) = if (n == 1) "1 zgody" else "$n zgód"

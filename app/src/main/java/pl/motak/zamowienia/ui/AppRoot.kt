@@ -11,7 +11,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun AppRoot(vm: MainViewModel) {
-    ZamowieniaTheme {
+    val p by vm.prefsState.collectAsStateWithLifecycle()
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = when (p.theme) {
+        pl.motak.zamowienia.data.Prefs.THEME_LIGHT -> false
+        pl.motak.zamowienia.data.Prefs.THEME_DARK -> true
+        else -> systemDark
+    }
+    ZamowieniaTheme(dark = dark) {
         val screen by vm.screen.collectAsStateWithLifecycle()
         BackHandler(enabled = screen != Screen.List) { vm.screen.value = Screen.List }
         AnimatedContent(

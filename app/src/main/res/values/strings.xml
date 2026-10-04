@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Zamówienia Dzwonek</string>
+    <!-- Nazwa aplikacji (ikona na telefonie, kanały powiadomień, nakładka). Zmiana tylko tutaj. -->
+    <string name="app_name">DrewList</string>
 </resources>
