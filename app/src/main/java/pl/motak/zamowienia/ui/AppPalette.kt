@@ -1,80 +1,106 @@
 package pl.motak.zamowienia.ui
 
 /**
- * Palety kolorów w stylu Google Tasks (v1.11). Czysty Kotlin (ARGB jako Long) – używane przez Compose
- * (Theme.kt) i przez nakładkę przy połączeniu (Android View).
+ * Palety kolorów w stylu „glass” (v1.12): czarne tło (ciemny) / jasnoszare tło (jasny), półprzezroczyste
+ * szare panele z delikatną ramką, pomarańczowy (domyślnie) akcent. Czysty Kotlin (ARGB jako Long) –
+ * używane przez Compose (Theme.kt) i przez nakładkę przy połączeniu (Android View).
  *
- * Styl ("Kolor" w Ustawieniach → Wygląd) jest niezależny od motywu Jasny/Ciemny/Systemowy.
+ * Akcent („Kolor akcentu” w Ustawieniach → Wygląd) jest niezależny od motywu Jasny/Ciemny/Systemowy.
  */
 data class AppPalette(
-    val bg: Long, val s1: Long, val s2: Long, val s3: Long,
+    val dark: Boolean,
+    /** Tło ekranu. */
+    val bg: Long,
+    /** Półprzezroczysty panel („szkło”) i jego ramka. */
+    val glass: Long, val glassBorder: Long,
+    /** Ciemniejsze wnętrze kafelków statystyk w nagłówku. */
+    val tile: Long,
+    /** Nieprzezroczyste powierzchnie (menu, dialogi, panel nakładki). */
+    val s1: Long, val s2: Long, val s3: Long,
     val text: Long, val sub: Long, val sub2: Long,
     val line: Long, val line2: Long,
-    val accent: Long, val onAccent: Long,
+    /** Akcent: wypełnienie (przyciski), tekst na akcencie, akcent jako kolor tekstu/ikony na tle. */
+    val accent: Long, val onAccent: Long, val accentText: Long,
+    /** Akcent tonalny (tło + ramka), np. wybrana zakładka, „+ Nowe”. */
+    val accentSoft: Long, val accentBorder: Long,
+    /** Przycisk adresu: antracyt z ikoną w kolorze akcentu. */
+    val anth: Long, val onAnth: Long,
     val error: Long, val errorBg: Long,
-    val payFg: Long, val payBorder: Long,
+    val payFg: Long, val payBg: Long,
     val okFg: Long, val okBg: Long,
+    val infoFg: Long, val infoBg: Long,
     val inverse: Long, val onInverse: Long,
-    /** A4: grupy dni w zaokrąglonych kontenerach. */
-    val grouped: Boolean = false,
-    /** A3: nieco wyższe wiersze i większy tekst. */
-    val large: Boolean = false,
-    /** A4: przycisk "+" wypełniony akcentem. */
-    val fabFilled: Boolean = false,
-)
+) {
+    /** Zgodność ze starszym kodem nakładki (obrys plakietki „Zapłaci później”). */
+    val payBorder: Long get() = payFg
+}
 
 object AppPalettes {
-    const val A1 = "a1"; const val A2 = "a2"; const val A3 = "a3"; const val A4 = "a4"
-    val ids = listOf(A1, A2, A3, A4)
+    const val ORANGE = "orange"; const val BLUE = "blue"; const val TEAL = "teal"; const val AMBER = "amber"
+    val ids = listOf(ORANGE, BLUE, TEAL, AMBER)
 
-    fun label(id: String) = when (id) {
-        A2 -> "Antracyt + morski"
-        A3 -> "Czerń + bursztyn"
-        A4 -> "Grafit + karty"
-        else -> "Czerń + niebieski"
+    /** Stare wartości (v1.11: a1…a4) i nieznane → pomarańcz. */
+    fun norm(id: String?) = if (id in ids) id!! else ORANGE
+
+    fun label(id: String?) = when (norm(id)) {
+        BLUE -> "Niebieski"
+        TEAL -> "Morski"
+        AMBER -> "Bursztyn"
+        else -> "Pomarańcz"
     }
 
-    private val baseDark = AppPalette(
-        bg = 0xFF000000, s1 = 0xFF1E1F20, s2 = 0xFF28292A, s3 = 0xFF333537,
-        text = 0xFFE3E3E3, sub = 0xFF9AA0A6, sub2 = 0xFFC4C7C5,
-        line = 0xFF2A2A2A, line2 = 0xFF1C1C1C,
-        accent = 0xFF8AB4F8, onAccent = 0xFF062E6F,
-        error = 0xFFF28B82, errorBg = 0xFF3C1F1E,
-        payFg = 0xFFFDD663, payBorder = 0xFF5F4B1E,
-        okFg = 0xFF81C995, okBg = 0xFF1E3A2B,
-        inverse = 0xFFE3E3E3, onInverse = 0xFF1F1F1F,
+    /** Kolor próbki w wyborze akcentu. */
+    fun swatch(id: String, dark: Boolean): Long = get(id, dark).accent
+
+    private val darkBase = AppPalette(
+        dark = true,
+        bg = 0xFF000000,
+        glass = 0x14FFFFFF, glassBorder = 0x1CFFFFFF, tile = 0x59000000,
+        s1 = 0xFF161618, s2 = 0xFF1F1F22, s3 = 0xFF2A2A2E,
+        text = 0xFFF2F2F2, sub = 0xFFA6A6A6, sub2 = 0xFFD0D0D0,
+        line = 0x24FFFFFF, line2 = 0x14FFFFFF,
+        accent = 0xFFFF9F1C, onAccent = 0xFF140C00, accentText = 0xFFFFB547,
+        accentSoft = 0x29FF9F1C, accentBorder = 0x8CFF9F1C,
+        anth = 0xFF2B2E33, onAnth = 0xFFF2F2F2,
+        error = 0xFFFF8A80, errorBg = 0x2EFF5252,
+        payFg = 0xFFFFD54F, payBg = 0x2EFFCA28,
+        okFg = 0xFF7EE0A2, okBg = 0x2E4CC878,
+        infoFg = 0xFF9EC2FF, infoBg = 0x2E64A0FF,
+        inverse = 0xFFE8E8E8, onInverse = 0xFF1A1A1A,
     )
-    private val baseLight = AppPalette(
-        bg = 0xFFFFFFFF, s1 = 0xFFF0F4F9, s2 = 0xFFE9EEF6, s3 = 0xFFDDE3EA,
-        text = 0xFF1F1F1F, sub = 0xFF5F6368, sub2 = 0xFF444746,
-        line = 0xFFE3E3E3, line2 = 0xFFEEEEEE,
-        accent = 0xFF0B57D0, onAccent = 0xFFFFFFFF,
-        error = 0xFFB3261E, errorBg = 0xFFF9DEDC,
-        payFg = 0xFF7A5900, payBorder = 0xFFE8C46A,
-        okFg = 0xFF146C2E, okBg = 0xFFC4EED0,
-        inverse = 0xFF303030, onInverse = 0xFFF2F2F2,
+    private val lightBase = AppPalette(
+        dark = false,
+        bg = 0xFFEEEFF3,
+        glass = 0xF2FFFFFF, glassBorder = 0x14000000, tile = 0xFFF3F4F7,
+        s1 = 0xFFFFFFFF, s2 = 0xFFF6F7F9, s3 = 0xFFE6E8EC,
+        text = 0xFF1B1B1D, sub = 0xFF63666C, sub2 = 0xFF3F4146,
+        line = 0x1F000000, line2 = 0x12000000,
+        accent = 0xFFFF9F1C, onAccent = 0xFF1F1300, accentText = 0xFFB35F00,
+        accentSoft = 0x24FF9F1C, accentBorder = 0x99E08300,
+        anth = 0xFF2B2E33, onAnth = 0xFFF5F5F5,
+        error = 0xFFC62828, errorBg = 0x1FE53935,
+        payFg = 0xFF8A6100, payBg = 0x33FFC107,
+        okFg = 0xFF1E7B3E, okBg = 0x264CAF50,
+        infoFg = 0xFF1F5FBF, infoBg = 0x1F2979FF,
+        inverse = 0xFF303033, onInverse = 0xFFF2F2F2,
     )
 
-    fun get(id: String?, dark: Boolean): AppPalette = when (id) {
-        A2 -> if (dark) baseDark.copy(
-            bg = 0xFF1E1F22, s1 = 0xFF2B2D31, s2 = 0xFF313338, s3 = 0xFF3A3C42,
-            line = 0xFF34363B, line2 = 0xFF292B2F, sub = 0xFF9BA1A6,
-            accent = 0xFF5ED3B8, onAccent = 0xFF00382E,
-        ) else baseLight.copy(
-            bg = 0xFFF6F8F7, s1 = 0xFFE8EEEC, s2 = 0xFFDFE7E4, s3 = 0xFFD3DDD9,
-            accent = 0xFF00796B, onAccent = 0xFFFFFFFF,
+    private fun accent(p: AppPalette, fill: Long, on: Long, text: Long): AppPalette {
+        val rgb = fill and 0xFFFFFF
+        return p.copy(
+            accent = fill, onAccent = on, accentText = text,
+            accentSoft = (if (p.dark) 0x29000000L else 0x24000000L) or rgb,
+            accentBorder = (if (p.dark) 0x8C000000L else 0x99000000L) or rgb,
         )
-        A3 -> (if (dark) baseDark.copy(accent = 0xFFFFB74D, onAccent = 0xFF3E2600, payFg = 0xFFFFD54F)
-        else baseLight.copy(accent = 0xFFA15C00, onAccent = 0xFFFFFFFF)).copy(large = true)
-        A4 -> (if (dark) baseDark.copy(
-            bg = 0xFF17181A, s1 = 0xFF26272A, s2 = 0xFF2F3033, s3 = 0xFF3A3B3F,
-            line = 0xFF333438, line2 = 0xFF2E2F33,
-            accent = 0xFFF1F1F1, onAccent = 0xFF17181A,
-        ) else baseLight.copy(
-            bg = 0xFFF1F3F4, s1 = 0xFFFFFFFF, s2 = 0xFFFFFFFF, s3 = 0xFFE3E5E8,
-            line = 0xFFE0E2E5, line2 = 0xFFECEEF0,
-            accent = 0xFF1F1F1F, onAccent = 0xFFFFFFFF,
-        )).copy(grouped = true, fabFilled = true)
-        else -> if (dark) baseDark else baseLight
+    }
+
+    fun get(id: String?, dark: Boolean): AppPalette {
+        val b = if (dark) darkBase else lightBase
+        return when (norm(id)) {
+            BLUE -> if (dark) accent(b, 0xFF5B9BFF, 0xFF001A40, 0xFF8AB8FF) else accent(b, 0xFF1A73E8, 0xFFFFFFFF, 0xFF1557B0)
+            TEAL -> if (dark) accent(b, 0xFF3FC6D8, 0xFF00262B, 0xFF6FDDEA) else accent(b, 0xFF00939F, 0xFFFFFFFF, 0xFF00707A)
+            AMBER -> if (dark) accent(b, 0xFFFFCA28, 0xFF2A1F00, 0xFFFFD75E) else accent(b, 0xFFFFC107, 0xFF2A1F00, 0xFF8A6300)
+            else -> b
+        }
     }
 }

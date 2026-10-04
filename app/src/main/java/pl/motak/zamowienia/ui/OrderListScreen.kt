@@ -19,6 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -186,8 +191,8 @@ fun OrderListContent(
     cancelTarget?.let { t ->
         CancelDialog(t.title, onConfirm = { cancelTarget = null; onCancel(t, true) }, onDismiss = { cancelTarget = null })
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize)) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics) {
+    val buzzUndo = rememberBuzz(undo = true)
     // obliczenia list zapamiętane – nie powtarzane przy każdej rekompozycji
     val pageSplit = remember(orders, pages) { List(pageCount) { ordersOf(it) } }
     val doneSplit = remember(doneOrders, pages) { List(pageCount) { doneOfPage(it) } }
@@ -197,11 +202,21 @@ fun OrderListContent(
     val (open, openMp) = tabInfo.getOrElse(pager.currentPage.coerceIn(0, pageCount - 1)) { 0 to "" }
     val title = pages.getOrNull(pager.currentPage)?.second ?: "DrewList"
     val swipeThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+    val overdueN = remember(pageSplit, pager.currentPage) {
+        val today = LocalDate.now()
+        pageSplit.getOrElse(pager.currentPage.coerceIn(0, pageCount - 1)) { emptyList() }
+            .count { o -> !o.isCompleted && Format.dueDate(o.due)?.isBefore(today) == true }
+    }
+    // stan przewijania każdej strony – nagłówek zwija kafelki statystyk po przewinięciu listy
+    val listStates = remember(pageCount) { List(pageCount) { androidx.compose.foundation.lazy.LazyListState() } }
+    val curList = listStates[pager.currentPage.coerceIn(0, pageCount - 1)]
+    val collapsed by remember(curList) { androidx.compose.runtime.derivedStateOf { curList.firstVisibleItemIndex > 0 || curList.firstVisibleItemScrollOffset > 60 } }
+    val pal = LocalAppPalette.current
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column(
-                Modifier.background(MaterialTheme.colorScheme.surface)
+                Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()
                     // przesunięcie palcem w poziomie po nagłówku (tytuł, karty list, wyszukiwarka) = zmiana listy
                     .pointerInput(pageCount) {
                         awaitPointerEventScope {
@@ -225,103 +240,80 @@ fun OrderListContent(
                         }
                     }
             ) {
-                LargeTopAppBar(
-                    title = {
-                        Column {
-                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (scroll.state.collapsedFraction < 0.5f) {
-                                // jeden wskaźnik synchronizacji pod nazwą listy (dotknięcie = synchronizuj teraz)
+                // nagłówek: panel "szkło" – nazwa listy, synchronizacja, statystyki/ustawienia, kafelki liczb
+                GlassPanel(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp).animateContentSize(), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(start = 16.dp, end = 12.dp, top = if (collapsed) 8.dp else 12.dp, bottom = if (collapsed) 8.dp else 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = if (collapsed) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
                                 SyncIndicator(prefs, syncing, onSync)
-                                Text(
-                                    "$open do realizacji$openMp",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            }
+                            GlassIconButton(onStats, "Statystyki") { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), "Statystyki", Modifier.size(20.dp)) }
+                            Spacer(Modifier.width(8.dp))
+                            GlassIconButton(onSettings, "Ustawienia") { Icon(Icons.Default.Settings, "Ustawienia", Modifier.size(20.dp)) }
+                        }
+                        if (!collapsed) {
+                            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StatTile("$open", "do realizacji", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                                StatTile(openMp.removePrefix(" • ").removeSuffix(" mp").ifBlank { "0" }, "mp", pc(pal.accentText), Modifier.weight(1f))
+                                StatTile("$overdueN", "zaległe", if (overdueN > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
                             }
                         }
-                    },
-                    actions = {
-                        if (scroll.state.collapsedFraction >= 0.5f) {
-                            if (syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else if (prefs.lastError != null) IconButton(onClick = onSync) { Icon(Icons.Default.Warning, "Błąd synchronizacji", tint = MaterialTheme.colorScheme.error) }
-                        }
-                        IconButton(onClick = onStats) { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), "Statystyki") }
-                        IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Ustawienia") }
-                    },
-                    expandedHeight = 140.dp,
-                    scrollBehavior = scroll,
-                    colors = TopAppBarDefaults.largeTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
-                        actionIconContentColor = MaterialTheme.colorScheme.secondary,
-                    ),
-                )
+                    }
+                }
                 if (pages.size > 1) {
-                    androidx.compose.material3.PrimaryScrollableTabRow(
-                        selectedTabIndex = pager.currentPage,
-                        edgePadding = 4.dp,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        divider = { androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
+                    val tabScroll = androidx.compose.foundation.rememberScrollState()
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(tabScroll).padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         pages.forEachIndexed { i, (_, name) ->
-                            val (openN, openMpI) = tabInfo.getOrElse(i) { 0 to "" }
-                            // mp w zakładce tylko gdy jest miejsce (do 3 list), inaczej sama liczba
-                            val n = "$openN" + if (pages.size <= 3) openMpI else ""
-                            androidx.compose.material3.Tab(
-                                selected = pager.currentPage == i,
-                                onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                                selectedContentColor = MaterialTheme.colorScheme.primary,
-                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                text = {
-                                    Row(verticalAlignment = Alignment.Bottom) {
-                                        Text(name, maxLines = 1, style = MaterialTheme.typography.titleSmall)
-                                        Spacer(Modifier.width(5.dp))
-                                        Text(n, maxLines = 1, style = MaterialTheme.typography.labelMedium,
-                                            color = androidx.compose.ui.graphics.Color.Unspecified.takeIf { pager.currentPage == i } ?: MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                },
-                            )
+                            val (openN, _) = tabInfo.getOrElse(i) { 0 to "" }
+                            ListTab(name, openN, pager.currentPage == i) { scope.launch { pager.animateScrollToPage(i) } }
                         }
                     }
                 }
                 TextField(
                     value = query,
                     onValueChange = onQuery,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp).border(1.dp, pc(pal.glassBorder), RoundedCornerShape(14.dp)),
                     placeholder = { Text("Szukaj: tytuł, notatka, telefon") },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Clear, "Wyczyść") }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(14.dp),
                     colors = TextFieldDefaults.colors(
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        focusedContainerColor = pc(pal.glass),
+                        unfocusedContainerColor = pc(pal.glass),
                         unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 )
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                if (!collapsed) Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    androidx.compose.material3.TextButton(onClick = onToggleShowDone) { Text("Zrealizowane ›") }
-                    androidx.compose.material3.TextButton(onClick = onUnpaid) { Text("Niezapłacone ›") }
+                    GlassPill("Zrealizowane ›", pc(pal.okFg), Icons.Default.Check, onToggleShowDone)
+                    GlassPill("Niezapłacone ›", pc(pal.payFg), androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), onUnpaid)
                 }
             }
         },
         floatingActionButton = {
-            val pal = LocalAppPalette.current
-            androidx.compose.material3.FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = { onAdd(currentId) },
-                shape = RoundedCornerShape(16.dp),
-                containerColor = if (pal.fabFilled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = if (pal.fabFilled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-            ) { Icon(Icons.Default.Add, "Nowe zamówienie", Modifier.size(28.dp)) }
+                shape = RoundedCornerShape(20.dp),
+                containerColor = pc(pal.accent),
+                contentColor = pc(pal.onAccent),
+                icon = { Icon(Icons.Default.Add, null, Modifier.size(26.dp)) },
+                text = { Text("Nowe", style = MaterialTheme.typography.titleMedium) },
+                modifier = Modifier.semantics { contentDescription = "Nowe zamówienie" },
+            )
         },
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
@@ -338,11 +330,11 @@ fun OrderListContent(
                 val pageOrders = pageSplit.getOrElse(page) { emptyList() }
                 val pageDone = doneSplit.getOrElse(page) { emptyList() }
                 val groups = remember(pageOrders) { OrderGroups.group(pageOrders) }
-                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val listState = listStates[page.coerceIn(0, listStates.size - 1)]
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = listPadding(104.dp),
+                    contentPadding = listPadding(104.dp, top = 4.dp),
                 ) {
                     if (!prefs.signedIn) {
                         item(key = "signin") { SignInBanner(onSettings) }
@@ -363,7 +355,7 @@ fun OrderListContent(
                             onClick = { onOpen(o) },
                             onToggle = {
                                 onToggleDone(o)
-                                scope.launch { showUndo(snack, (if (o.isCompleted) "Przywrócono: " else "Zrealizowano: ") + o.title.ifBlank { "zamówienie" }) { onUndo(o) } }
+                                scope.launch { showUndo(snack, onHaptic = buzzUndo, text = (if (o.isCompleted) "Przywrócono: " else "Zrealizowano: ") + o.title.ifBlank { "zamówienie" }) { onUndo(o) } }
                             },
                             onCall = onCall,
                             onCancel = { c -> if (c) cancelTarget = o else onCancel(o, false) },
@@ -415,10 +407,66 @@ private fun SyncIndicator(p: PrefsState, syncing: Boolean, onSync: () -> Unit) {
     }
 }
 
-/** Odstępy listy: płaskie wiersze od krawędzi do krawędzi, w stylu A4 grupy z marginesem. */
+/** Odstępy listy (karty mają własne marginesy poziome). */
+internal fun listPadding(bottom: androidx.compose.ui.unit.Dp, top: androidx.compose.ui.unit.Dp = 0.dp) = PaddingValues(0.dp, top, 0.dp, bottom)
+
+/** Okrągło-kwadratowy przycisk ikony na panelu „szkło” (statystyki, ustawienia). */
 @Composable
-internal fun listPadding(bottom: androidx.compose.ui.unit.Dp) =
-    if (LocalAppPalette.current.grouped) PaddingValues(12.dp, 0.dp, 12.dp, bottom) else PaddingValues(0.dp, 0.dp, 0.dp, bottom)
+internal fun GlassIconButton(onClick: () -> Unit, label: String, icon: @Composable () -> Unit) {
+    val p = LocalAppPalette.current
+    Box(
+        Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(pc(p.glass)).border(1.dp, pc(p.glassBorder), RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) { icon() } }
+}
+
+/** Kafelek liczby w nagłówku (np. 5 / do realizacji). */
+@Composable
+internal fun StatTile(value: String, label: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    val p = LocalAppPalette.current
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp)).background(pc(p.tile)).border(1.dp, pc(p.glassBorder), RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+/** Zakładka listy jako osobny zaokrąglony panel (wybrana: akcent tonalny z ramką). */
+@Composable
+internal fun ListTab(name: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+    val p = LocalAppPalette.current
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.clip(shape).background(pc(if (selected) p.accentSoft else p.glass))
+            .border(1.dp, pc(if (selected) p.accentBorder else p.glassBorder), shape)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+            color = if (selected) pc(p.accentText) else MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.width(6.dp))
+        Text("$count", style = MaterialTheme.typography.labelMedium,
+            color = if (selected) pc(p.accentText) else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Mała kolorowa „pigułka” na panelu szkła (Zrealizowane ›, Niezapłacone ›). */
+@Composable
+internal fun GlassPill(text: String, color: androidx.compose.ui.graphics.Color, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
+    val p = LocalAppPalette.current
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.clip(shape).background(pc(p.glass)).border(1.dp, pc(p.glassBorder), shape).clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(15.dp), tint = color); Spacer(Modifier.width(5.dp)) }
+        Text(text, style = MaterialTheme.typography.labelLarge, color = color)
+    }
+}
 
 @Composable
 private fun SyncStatusChip(p: PrefsState, syncing: Boolean, onSync: () -> Unit) {
@@ -450,7 +498,7 @@ private fun SignInBanner(onClick: () -> Unit) {
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = if (LocalAppPalette.current.grouped) 0.dp else 16.dp, vertical = 8.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.AccountCircle, null, Modifier.size(32.dp))
@@ -477,16 +525,20 @@ internal fun SwipeableOrderCard(
     var width by remember { androidx.compose.runtime.mutableIntStateOf(1) }
     var armed by remember { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val hapticsOn = LocalHaptics.current
+    val swipeDone = LocalDoneMode.current != "circle" // tryb "Kółko": przesunięcie w prawo wyłączone (w lewo = edycja zostaje)
+    val buzz = rememberBuzz()
+    val toggle = { buzz(); onToggle() }
     val threshold = width * SWIPE_THRESHOLD
     val c = LocalStatusColors.current
     val shape = rowShape(first, last)
-    Box(modifier.clip(shape).onSizeChanged { width = it.width.coerceAtLeast(1) }) {
+    Box(modifier.padding(horizontal = 12.dp, vertical = 4.dp).clip(shape).onSizeChanged { width = it.width.coerceAtLeast(1) }) {
         val v = offset.value
         if (v != 0f) {
             val progress = (kotlin.math.abs(v) / threshold).coerceIn(0f, 1f)
             val right = v > 0
             val bg = when {
-                !armed -> MaterialTheme.colorScheme.surfaceContainer
+                !armed -> MaterialTheme.colorScheme.surfaceContainerHigh
                 right -> if (o.isCompleted) c.openBg else c.doneBg
                 else -> MaterialTheme.colorScheme.secondaryContainer
             }
@@ -520,26 +572,26 @@ internal fun SwipeableOrderCard(
                 .draggable(
                     orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
                     state = androidx.compose.foundation.gestures.rememberDraggableState { d ->
-                        val nv = (offset.value + d).coerceIn(-width.toFloat(), width.toFloat())
+                        val nv = (offset.value + d).coerceIn(-width.toFloat(), if (swipeDone) width.toFloat() else 0f)
                         scope.launch { offset.snapTo(nv) }
                         val nowArmed = kotlin.math.abs(nv) >= threshold
                         if (nowArmed != armed) {
                             armed = nowArmed
-                            if (nowArmed) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            if (nowArmed && hapticsOn) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         }
                     },
                     onDragStopped = { _ -> // prędkość celowo pomijana
                         val end = offset.value
                         armed = false
                         when {
-                            end >= threshold -> onToggle()
+                            end >= threshold -> toggle()
                             end <= -threshold -> onClick() // w lewo = edycja
                         }
                         offset.animateTo(0f, androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
                     },
                 ),
         ) {
-            OrderCard(o, listName, onClick, onToggle, onCall, onCancel, onDelete, onStar, startExpanded, last = last)
+            OrderCard(o, listName, onClick, toggle, onCall, onCancel, onDelete, onStar, startExpanded, last = last)
         }
     }
 }
@@ -548,29 +600,26 @@ internal fun SwipeableOrderCard(
 const val SWIPE_THRESHOLD = 0.6f
 
 /** Snackbar "Cofnij" przez ok. 5 s po oznaczeniu jako zrealizowane. */
-suspend fun showUndo(snack: SnackbarHostState, text: String, onUndo: () -> Unit) {
+suspend fun showUndo(snack: SnackbarHostState, text: String, onHaptic: (() -> Unit)? = null, onUndo: () -> Unit) {
     snack.currentSnackbarData?.dismiss()
     val r = kotlinx.coroutines.withTimeoutOrNull(5_000) {
         snack.showSnackbar(text, actionLabel = "Cofnij", duration = androidx.compose.material3.SnackbarDuration.Indefinite)
     }
     if (r == null) snack.currentSnackbarData?.dismiss()
-    if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndo()
+    if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) { onHaptic?.invoke(); onUndo() }
 }
 
-/** Kształt wiersza: płaski (A1–A3) albo część zaokrąglonej grupy (A4). */
-@Composable
-internal fun rowShape(first: Boolean, last: Boolean): androidx.compose.ui.graphics.Shape {
-    if (!LocalAppPalette.current.grouped) return androidx.compose.ui.graphics.RectangleShape
-    val r = 16.dp
-    return RoundedCornerShape(if (first) r else 0.dp, if (first) r else 0.dp, if (last) r else 0.dp, if (last) r else 0.dp)
-}
+/** Kształt karty zamówienia (zaokrąglony panel). */
+@Suppress("UNUSED_PARAMETER")
+internal fun rowShape(first: Boolean, last: Boolean): androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp)
 
 /** Kółko jak w Google Tasks: puste = do realizacji, wypełnione ✓ = zrealizowane, ✕ = rezygnacja. Dotknięcie = przełącz. */
 @Composable
 internal fun CheckCircle(o: Order, onToggle: () -> Unit) {
-    val big = LocalAppPalette.current.large || LocalTileSize.current == TileSize.LARGE
-    val d = if (big) 24.dp else 20.dp
-    val primary = MaterialTheme.colorScheme.primary
+    // tryb "Przesunięcie": bez kółka (oznaczanie tylko przesunięciem / menu ⋮)
+    if (LocalDoneMode.current == "swipe") { Spacer(Modifier.width(14.dp)); return }
+    val big = LocalTileSize.current == TileSize.LARGE
+    val d = if (big) 26.dp else 22.dp
     Box(
         Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
             .clickable(onClickLabel = if (o.isCompleted) "Przywróć" else "Oznacz jako zrealizowane", onClick = onToggle),
@@ -580,8 +629,8 @@ internal fun CheckCircle(o: Order, onToggle: () -> Unit) {
             o.isCancelled -> Box(Modifier.size(d).border(2.dp, MaterialTheme.colorScheme.error, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Close, null, Modifier.size(d * 0.7f), tint = MaterialTheme.colorScheme.error)
             }
-            o.isCompleted -> Box(Modifier.size(d).background(primary, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Check, null, Modifier.size(d * 0.75f), tint = MaterialTheme.colorScheme.onPrimary)
+            o.isCompleted -> Box(Modifier.size(d).background(pc(LocalAppPalette.current.okFg), androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Check, null, Modifier.size(d * 0.75f), tint = MaterialTheme.colorScheme.background)
             }
             else -> Box(Modifier.size(d).border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, androidx.compose.foundation.shape.CircleShape))
         }
@@ -598,20 +647,19 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
     val overdue = due != null && !o.isCompleted && due.isBefore(LocalDate.now())
     val pal = LocalAppPalette.current
     val ts = LocalTileSize.current
-    val big = pal.large
-    val rowBg = if (pal.grouped) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.background
-    Column(Modifier.fillMaxWidth().background(rowBg).clickable(onClick = toggleExpand)) {
-        val vpad = when (ts) { TileSize.COMPACT -> 0.dp; TileSize.NORMAL -> 4.dp; TileSize.LARGE -> 10.dp } + if (big) 4.dp else 0.dp
+    val big = false
+    // karta "szkło"; tło nieprzezroczyste pod spodem, żeby przy przesuwaniu nie prześwitywał kolor akcji
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).glass(RoundedCornerShape(20.dp)).clickable(onClick = toggleExpand)) {
+        val vpad = when (ts) { TileSize.COMPACT -> 0.dp; TileSize.NORMAL -> 2.dp; TileSize.LARGE -> 6.dp }
         Row(Modifier.animateContentSize().padding(start = 2.dp, top = vpad, bottom = vpad), verticalAlignment = Alignment.Top) {
             CheckCircle(o, onToggle)
-            Column(Modifier.weight(1f).padding(top = 12.dp, bottom = if (ts == TileSize.COMPACT) 8.dp else 10.dp)) {
+            Column(Modifier.weight(1f).padding(top = 12.dp, bottom = if (ts == TileSize.COMPACT) 10.dp else 13.dp)) {
                 Text(
                     o.title.ifBlank { "(bez tytułu)" },
-                    style = when {
-                        ts == TileSize.LARGE -> MaterialTheme.typography.titleLarge
-                        ts == TileSize.COMPACT && !big -> MaterialTheme.typography.bodyLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp))
-                        big -> MaterialTheme.typography.bodyLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp))
-                        else -> MaterialTheme.typography.bodyLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(16.5f, androidx.compose.ui.unit.TextUnitType.Sp))
+                    style = when (ts) {
+                        TileSize.LARGE -> MaterialTheme.typography.titleLarge
+                        TileSize.COMPACT -> MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        else -> MaterialTheme.typography.titleMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(17f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     },
                     color = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
@@ -632,20 +680,20 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }
                 val address = pl.motak.zamowienia.data.NotesFields.address(o.notes)
                 if (phone != null || address != null) {
-                    ContactRow(phone, address, Modifier.padding(top = if (ts == TileSize.COMPACT) 2.dp else 4.dp))
+                    ContactRow(phone, address, Modifier.padding(top = if (ts == TileSize.COMPACT) 6.dp else 10.dp, end = 12.dp))
                 }
                 // plakietki: bez "Do realizacji" (oczywiste)
                 val payLater = o.isPayLater && !o.isCancelled
                 val doneAt = if (o.isCompleted) (pl.motak.zamowienia.data.NotesFields.completed(o.notes)
                     ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }) else null
                 if (payLater || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
-                    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (overdue) OutlineChip(Format.due(o.due)!!, MaterialTheme.colorScheme.error, icon = Icons.Default.DateRange)
+                    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
                         if (o.isCancelled) StatusBadge(true, cancelled = true)
-                        else doneAt?.let { OutlineChip("✓ " + pl.motak.zamowienia.data.NotesFields.formatStamp(it), MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.outlineVariant) }
+                        else doneAt?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.formatStamp(it), pc(pal.okFg), pc(pal.okBg), Icons.Default.Check) }
                         if (payLater) PayLaterBadge()
-                        if (o.dirty) OutlineChip("niezsynchronizowane", MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.outlineVariant, icon = Icons.Default.Refresh)
-                        listName?.let { OutlineChip(it, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.outlineVariant) }
+                        if (o.dirty) TonalChip("niezsynchronizowane", MaterialTheme.colorScheme.onSurfaceVariant, pc(pal.glass), Icons.Default.Refresh)
+                        listName?.let { TonalChip(it, pc(pal.infoFg), pc(pal.infoBg)) }
                     }
                 }
                 if (expanded) {
@@ -668,8 +716,6 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
             StarButton(o.starred, onStar)
             OrderMenu(o, onClick, onToggle, onCancel, onDelete, onStar)
         }
-        if (!pal.grouped || !last) androidx.compose.material3.HorizontalDivider(
-            Modifier.padding(start = if (pal.grouped) 50.dp else 0.dp), color = pc(pal.line2))
     }
 }
 
@@ -740,29 +786,26 @@ private fun DetailLine(label: String, value: String) {
 /** Link "Zrealizowane ›" na końcu listy – otwiera osobny ekran. */
 @Composable
 private fun DoneRow(onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 88.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Zrealizowane ›", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 88.dp)) {
+        GlassPill("Zrealizowane ›", pc(LocalAppPalette.current.okFg), Icons.Default.Check, onClick)
     }
 }
 
-/** Nagłówek grupy dnia (przyklejony u góry przy przewijaniu): nazwa po lewej, liczba • mp po prawej. */
+/** Nagłówek grupy dnia (przyklejony u góry przy przewijaniu): nazwa (wersaliki) po lewej, liczba • mp po prawej. */
 @Composable
 internal fun GroupHeader(title: String, overdue: Boolean, count: Int, mp: String = "") {
-    val pal = LocalAppPalette.current
+    val ls = androidx.compose.ui.unit.TextUnit(0.8f, androidx.compose.ui.unit.TextUnitType.Sp)
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.padding(top = if (pal.large) 20.dp else 16.dp, bottom = 6.dp, start = if (pal.grouped) 12.dp else 16.dp, end = if (pal.grouped) 12.dp else 16.dp),
+            Modifier.padding(top = 12.dp, bottom = 5.dp, start = 18.dp, end = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                title, style = if (pal.large) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
+                title.uppercase(), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = ls, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
                 color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.weight(1f),
             )
-            Text("$count$mp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(("$count$mp").uppercase(), style = MaterialTheme.typography.labelMedium.copy(letterSpacing = ls), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -776,6 +819,29 @@ object SyncAgo {
             min < 60 -> "$min min temu"
             min < 24 * 60 -> "${min / 60} godz. temu"
             else -> (min / (24 * 60)).let { d -> if (d == 1L) "1 dzień temu" else "$d dni temu" }
+        }
+    }
+}
+
+/** Sposób oznaczania jako zrealizowane: "both", "circle", "swipe" (Ustawienia → Lista). */
+val LocalDoneMode = androidx.compose.runtime.staticCompositionLocalOf { "both" }
+
+/** Wibracje włączone (Ustawienia → Lista → Wibracje). */
+val LocalHaptics = androidx.compose.runtime.staticCompositionLocalOf { true }
+
+/** Krótka wibracja (potwierdzenie) – przy zrealizowaniu; [undo] = inna (odrzucenie) przy „Cofnij”. */
+@Composable
+fun rememberBuzz(undo: Boolean = false): () -> Unit {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val on = LocalHaptics.current
+    return remember(view, on, undo) {
+        {
+            if (on) {
+                val c = if (android.os.Build.VERSION.SDK_INT >= 30)
+                    (if (undo) android.view.HapticFeedbackConstants.REJECT else android.view.HapticFeedbackConstants.CONFIRM)
+                else android.view.HapticFeedbackConstants.LONG_PRESS
+                view.performHapticFeedback(c)
+            }
         }
     }
 }

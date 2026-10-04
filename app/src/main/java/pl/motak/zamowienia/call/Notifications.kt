@@ -26,11 +26,12 @@ object Notifications {
     }
 
     /** Fallback, gdy brak zgody na wyświetlanie nad innymi aplikacjami. */
-    fun showCallInfo(context: Context, number: String, orders: List<Order>, afterCall: Boolean) {
+    fun showCallInfo(context: Context, number: String, orders: List<Order>, afterCall: Boolean, name: String? = null) {
         val nmc = NotificationManagerCompat.from(context)
         if (!nmc.areNotificationsEnabled()) return
-        val pretty = PhoneUtils.pretty(number)
-        val title = (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + pretty
+        val pretty = name ?: PhoneUtils.pretty(number)
+        val title = (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + pretty +
+            if (orders.isNotEmpty()) " • " + pl.motak.zamowienia.data.ClientHistory.plural(orders.size, "zamówienie", "zamówienia", "zamówień") else ""
         val text = if (orders.isEmpty()) "Brak zamówień – dotknij, aby dodać nowe"
         else orders.joinToString("\n") { Format.summary(it) + if (it.notes.isNotBlank()) "\n   " + it.notes.replace("\n", " ").take(80) else "" }
 
@@ -51,6 +52,7 @@ object Notifications {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setColor(pl.motak.zamowienia.ui.AppPalettes.get(pl.motak.zamowienia.data.Prefs(context).colorStyle, true).accent.toInt())
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setTimeoutAfter(10 * 60 * 1000L)

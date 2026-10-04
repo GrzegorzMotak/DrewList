@@ -1,6 +1,29 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.12 (versionCode 13) – 2026-10-04
+- Nowy wygląd „szkło” (projekt V1): czarne tło, szklany nagłówek z kafelkami (do realizacji, mp, zaległe),
+  zakładki list jako zaokrąglone przyciski, szklana wyszukiwarka, przyciski „Zrealizowane” / „Niezapłacone”,
+  zamówienia na szklanych kartach z dużym przyciskiem telefonu (kolor akcentu) i adresu (antracyt),
+  kolorowe plakietki, przycisk „+ Nowe”. Ten sam styl w Zrealizowanych, Niezapłaconych, formularzu i statystykach.
+- Jasny motyw: białe panele na jasnoszarym tle.
+- Ustawienia › Wygląd › „Kolor akcentu”: Pomarańcz (domyślny), Niebieski, Morski, Bursztyn
+  (zastępuje warianty „Kolor” z v1.11). Akcent i motyw obowiązują też w nakładce przy połączeniu.
+- Kolorowe, przebudowane Ustawienia (sekcje z ikonami).
+- Nowa sekcja „Połączenia”: „Wyświetlanie przy połączeniu” – Panel od dołu (domyślnie), Okienko na środku,
+  Pasek u góry (mały; dotknięcie rozwija pełny panel), Tylko powiadomienie, Wyłączone;
+  przełącznik „Pokaż także dla nieznanych numerów”; informacja po zakończeniu rozmowy; test nakładki.
+- Nowa nakładka: szklany nagłówek z klientem i kafelkami historii, duże przyciski telefon / adres,
+  „+ Nowe” i „Otwórz aplikację”.
+- Przewodnik przy pierwszym uruchomieniu (lub gdy nie zalogowano): powitanie → logowanie Google →
+  wybór list → zgody po kolei („Zezwól”, ptaszki, „Pomiń”) → ekran główny. Zalogowani użytkownicy
+  widzą tylko brakujące zgody.
+- Ustawienia › „Lista zamówień”: „Sposób oznaczania jako zrealizowane” – Kółko (checklista),
+  Przesunięcie (kółko ukryte), Oba (domyślnie); dotyczy listy, Zrealizowanych, Niezapłaconych i nakładki.
+- Wibracje przy oznaczaniu jako zrealizowane (kółko lub przesunięcie) i przy „Cofnij”;
+  przełącznik „Wibracje” (domyślnie włączony).
+- Bez zmian: synchronizacja, „Cofnij”, próg przesunięcia 60%, statystyki, O aplikacji, log błędów.
+
 v1.11 (versionCode 12) – 2026-10-04
 - Nowy wygląd całej aplikacji w stylu Google Tasks (projekt A1): płaskie wiersze z kółkiem zamiast kart,
   podkreślone zakładki list, telefon i adres jako małe klikalne linki, plakietki jako obrysowane etykiety,

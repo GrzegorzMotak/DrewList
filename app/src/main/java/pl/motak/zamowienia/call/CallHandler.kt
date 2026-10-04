@@ -76,16 +76,26 @@ object CallHandler {
         }
     }
 
-    fun present(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, history: ClientHistory? = null) {
+    /**
+     * Wyświetlenie informacji wg ustawienia „Wyświetlanie przy połączeniu”.
+     * [force] – test z Ustawień (pokazuje także przy „Wyłączone” / dla nieznanych numerów).
+     */
+    fun present(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, history: ClientHistory? = null, force: Boolean = false) {
         val prefs = Prefs(ctx)
-        if (prefs.overlayEnabled && Settings.canDrawOverlays(ctx)) {
+        val mode = prefs.callDisplay
+        if (!force) {
+            if (mode == "off") return
+            val unknown = orders.isEmpty() && (history == null || history.isEmpty)
+            if (unknown && !prefs.showForUnknown) return
+        }
+        if (mode != "notification" && Settings.canDrawOverlays(ctx)) {
             try {
-                CallOverlay.show(ctx, number, orders, afterCall, history)
+                CallOverlay.show(ctx, number, orders, afterCall, history, modeOverride = if (mode == "off") CallOverlay.MODE_SHEET else null)
                 return
             } catch (e: Exception) {
                 Log.w(TAG, "overlay failed", e)
             }
         }
-        Notifications.showCallInfo(ctx, number, orders, afterCall)
+        Notifications.showCallInfo(ctx, number, orders, afterCall, CallOverlay.contactNameCached(number))
     }
 }

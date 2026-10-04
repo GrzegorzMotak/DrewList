@@ -43,6 +43,35 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("overlay_enabled", true)
         set(v) = sp.edit().putBoolean("overlay_enabled", v).apply()
 
+    /**
+     * Wyświetlanie przy połączeniu: "sheet" (panel od dołu, domyślnie), "center" (okienko na środku),
+     * "banner" (pasek u góry), "notification" (tylko powiadomienie), "off" (wyłączone).
+     * Bez zapisanej wartości: wyłączona nakładka z wcześniejszych wersji → "off".
+     */
+    var callDisplay: String
+        get() = sp.getString("call_display", null)?.takeIf { it in CALL_DISPLAYS } ?: if (overlayEnabled) "sheet" else "off"
+        set(v) { sp.edit().putString("call_display", v).putBoolean("overlay_enabled", v != "off").apply() }
+
+    /** Wibracja przy oznaczaniu jako zrealizowane i przy „Cofnij”. */
+    var haptics: Boolean
+        get() = sp.getBoolean("haptics", true)
+        set(v) = sp.edit().putBoolean("haptics", v).apply()
+
+    /** Sposób oznaczania jako zrealizowane: "both" (domyślnie), "circle" (kółko), "swipe" (przesunięcie, bez kółka). */
+    var doneMode: String
+        get() = sp.getString("done_mode", "both")?.takeIf { it in listOf("both", "circle", "swipe") } ?: "both"
+        set(v) = sp.edit().putString("done_mode", v).apply()
+
+    /** Przewodnik pierwszego uruchomienia zakończony (lub pominięty). */
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboarding_done", false)
+        set(v) = sp.edit().putBoolean("onboarding_done", v).apply()
+
+    /** Pokazuj także dla numerów bez zamówień i bez historii (nieznanych). */
+    var showForUnknown: Boolean
+        get() = sp.getBoolean("show_for_unknown", true)
+        set(v) = sp.edit().putBoolean("show_for_unknown", v).apply()
+
     var syncIntervalMinutes: Int
         get() = sp.getInt("sync_interval", 15) // 15 = "Adaptacyjnie" (domyślnie)
         set(v) = sp.edit().putInt("sync_interval", v).apply()
@@ -115,9 +144,10 @@ class Prefs(context: Context) {
         get() = sp.getString("theme", THEME_SYSTEM) ?: THEME_SYSTEM
         set(v) = sp.edit().putString("theme", v).apply()
 
-    /** Kolor (styl) aplikacji: "a1" (domyślnie) … "a4" – patrz ui.AppPalettes. */
+    /** Kolor akcentu: "orange" (domyślnie), "blue", "teal", "amber" – patrz ui.AppPalettes.
+     *  Wartości z v1.11 ("a1"…"a4") → pomarańcz. */
     var colorStyle: String
-        get() = sp.getString("color_style", "a1") ?: "a1"
+        get() = (sp.getString("color_style", "orange") ?: "orange").let { if (it in listOf("orange", "blue", "teal", "amber")) it else "orange" }
         set(v) = sp.edit().putString("color_style", v).apply()
 
     /** Czy użyć ciemnego motywu (dla nakładki – poza Compose). */
@@ -135,6 +165,7 @@ class Prefs(context: Context) {
     }
 
     companion object {
+        val CALL_DISPLAYS = listOf("sheet", "center", "banner", "notification", "off")
         const val THEME_SYSTEM = "system"
         const val THEME_LIGHT = "light"
         const val THEME_DARK = "dark"

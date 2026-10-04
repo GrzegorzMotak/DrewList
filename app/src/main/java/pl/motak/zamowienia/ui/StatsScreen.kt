@@ -68,25 +68,22 @@ fun StatsScreen(vm: MainViewModel) {
 @Composable
 fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, today: LocalDate = LocalDate.now()) {
     Scaffold(topBar = {
-        TopAppBar(
-            title = { Text("Statystyki") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wstecz") } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-        )
+        GlassTopBar("Statystyki", onBack, "Zrealizowane dostawy i zarobek")
     }) { pad ->
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // ---- Dzisiaj (wyróżnione)
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            val pal = LocalAppPalette.current
+            GlassPanel(Modifier.fillMaxWidth(), border = pc(pal.accentBorder).copy(alpha = 0.5f)) {
                 Column(Modifier.padding(20.dp)) {
-                    Text("DZISIAJ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(Stats.fmtMoney(s.today.money), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+                    Text("DZISIAJ", style = MaterialTheme.typography.labelLarge, color = pc(pal.accentText))
+                    Text(Stats.fmtMoney(s.today.money), style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = pc(pal.accentText))
                     Text("${Stats.fmtMp(s.today.mp)} • ${dostawy(s.today.count)} zrealizowanych", style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.secondary)
                     Spacer(Modifier.height(12.dp))
-                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Surface(shape = MaterialTheme.shapes.medium, color = pc(pal.tile), border = androidx.compose.foundation.BorderStroke(1.dp, pc(pal.glassBorder))) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.DateRange, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.width(10.dp))
@@ -101,7 +98,7 @@ fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, tod
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PeriodCard("Ten tydzień", s.week, Modifier.weight(1f))
                 PeriodCard("Ten miesiąc", s.month, Modifier.weight(1f))
             }

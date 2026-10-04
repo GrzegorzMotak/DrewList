@@ -1,5 +1,10 @@
 package pl.motak.zamowienia.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -106,24 +111,16 @@ fun DoneContent(
     var cancelTarget by remember { mutableStateOf<Order?>(null) }
     cancelTarget?.let { t -> CancelDialog(t.title, onConfirm = { cancelTarget = null; onCancel(t, true) }, onDismiss = { cancelTarget = null }) }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics) {
+    val buzzUndo = rememberBuzz(undo = true)
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     val undoScope = androidx.compose.runtime.rememberCoroutineScope()
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Zrealizowane" + (title?.let { " – $it" } ?: ""))
-                        Text(
-                            (if (days != null) "$days dni: " else "Wszystkie: ") + ClientHistoryCount(orders.size) + totalMp,
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wstecz") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            GlassTopBar(
+                "Zrealizowane" + (title?.let { " – $it" } ?: ""), onBack,
+                (if (days != null) "$days dni: " else "Wszystkie: ") + ClientHistoryCount(orders.size) + totalMp,
             )
         },
     ) { pad ->
@@ -134,17 +131,13 @@ fun DoneContent(
             if (pages.size > 1) {
                 item(key = "lists") {
                     // zakładki list jak na ekranie głównym (podkreślenie)
-                    androidx.compose.material3.PrimaryScrollableTabRow(
-                        selectedTabIndex = pages.indexOfFirst { it.first == current }.coerceAtLeast(0),
-                        edgePadding = 4.dp, containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        divider = { androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
+                    // zakładki list jako osobne panele (jak na ekranie głównym)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         pages.forEach { (id, name) ->
-                            androidx.compose.material3.Tab(selected = id == current, onClick = { onSelectList(id) },
-                                selectedContentColor = MaterialTheme.colorScheme.primary,
-                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                text = { Text(name, style = MaterialTheme.typography.titleSmall) })
+                            DoneListTab(name, id == current) { onSelectList(id) }
                         }
                     }
                 }
@@ -162,7 +155,7 @@ fun DoneContent(
                         onClick = { onOpen(o) },
                         onToggle = {
                             onRestore(o)
-                            undoScope.launch { showUndo(snack, (if (o.isCompleted) "Przywrócono: " else "Zrealizowano: ") + o.title.ifBlank { "zamówienie" }) { onUndo(o) } }
+                            undoScope.launch { showUndo(snack, onHaptic = buzzUndo, text = (if (o.isCompleted) "Przywrócono: " else "Zrealizowano: ") + o.title.ifBlank { "zamówienie" }) { onUndo(o) } }
                         },
                         onCall = onCall,
                         onCancel = { c -> if (c) cancelTarget = o else onCancel(o, false) },
@@ -174,7 +167,8 @@ fun DoneContent(
                 }
             }
             if (days != null) item(key = "older") {
-                androidx.compose.material3.OutlinedButton(onClick = onShowOlder, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = onShowOlder, modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, pc(LocalAppPalette.current.accentBorder))) {
                     Text(if (days < 37) "Pokaż starsze (+30 dni)" else "Pokaż wszystkie")
                 }
             }
@@ -184,3 +178,17 @@ fun DoneContent(
 }
 
 private fun ClientHistoryCount(n: Int) = pl.motak.zamowienia.data.ClientHistory.plural(n, "zamówienie", "zamówienia", "zamówień")
+
+@Composable
+private fun DoneListTab(name: String, selected: Boolean, onClick: () -> Unit) {
+    val p = LocalAppPalette.current
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    androidx.compose.foundation.layout.Box(
+        Modifier.clip(shape).background(pc(if (selected) p.accentSoft else p.glass))
+            .border(1.dp, pc(if (selected) p.accentBorder else p.glassBorder), shape)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+    ) {
+        Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+            color = if (selected) pc(p.accentText) else MaterialTheme.colorScheme.onSurface)
+    }
+}

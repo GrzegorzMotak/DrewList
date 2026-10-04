@@ -231,9 +231,8 @@ fun EditOrderContent(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(if (isNew) "Nowe zamówienie" else "Edycja zamówienia", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wstecz") } },
+            GlassTopBar(
+                if (isNew) "Nowe zamówienie" else "Edycja zamówienia", onBack,
                 actions = {
                     StarButton(form.starred) { form.starred = !form.starred }
                     if (canDelete) {
@@ -265,11 +264,10 @@ fun EditOrderContent(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
+            Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 0.dp, shadowElevation = 0.dp) {
                 Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
                     if (!prefs.signedIn) {
                         Text("Zapisze się lokalnie i trafi do Google Tasks po zalogowaniu.",
@@ -281,6 +279,8 @@ fun EditOrderContent(
                         enabled = form.title.isNotBlank(),
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = MaterialTheme.shapes.medium,
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = pc(LocalAppPalette.current.accent), contentColor = pc(LocalAppPalette.current.onAccent)),
                     ) {
                         Icon(Icons.Default.Check, null)
                         Spacer(Modifier.width(8.dp))

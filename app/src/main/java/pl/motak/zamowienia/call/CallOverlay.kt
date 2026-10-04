@@ -65,12 +65,23 @@ object CallOverlay {
     private fun dp(ctx: Context, v: Int) =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics).toInt()
 
-    fun show(context: Context, number: String, orders: List<Order>, afterCall: Boolean, history: ClientHistory? = null) {
+    /** Tryby wyświetlania (Ustawienia → Połączenia → „Wyświetlanie przy połączeniu”). */
+    const val MODE_SHEET = "sheet"
+    const val MODE_CENTER = "center"
+    const val MODE_BANNER = "banner"
+
+    /** Aktualny tryb okna (do przeciągania / przesuwania przy formularzu). */
+    private var mode: String = MODE_SHEET
+
+    fun show(context: Context, number: String, orders: List<Order>, afterCall: Boolean, history: ClientHistory? = null, modeOverride: String? = null) {
         val app = context.applicationContext
         hide(app)
         val ctx = ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_DayNight)
+        val m = modeOverride ?: pl.motak.zamowienia.data.Prefs(app).callDisplay.takeIf { it == MODE_CENTER || it == MODE_BANNER } ?: MODE_SHEET
+        mode = m
         // nazwa z kontaktów pobrana wcześniej w tle (bez zapytań na wątku UI)
-        val view = buildView(ctx, number, orders, afterCall, nameOverride = cachedName(number), history = history)
+        val view = if (m == MODE_BANNER) buildBanner(ctx, number, orders, afterCall, cachedName(number), history)
+        else buildView(ctx, number, orders, afterCall, nameOverride = cachedName(number), history = history, mode = m)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -80,15 +91,22 @@ object CallOverlay {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            // dolny arkusz (bottom sheet) jak w Google Tasks
-            gravity = Gravity.BOTTOM or Gravity.START
+            when (m) {
+                MODE_CENTER -> { gravity = Gravity.CENTER; y = 0 }
+                MODE_BANNER -> { gravity = Gravity.TOP or Gravity.START; y = statusBar(app) + dp(app, 6) }
+                else -> { gravity = Gravity.BOTTOM or Gravity.START; y = 0 } // panel od dołu
+            }
             x = 0
-            y = 0
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
         }
         wm(app).addView(view, lp)
         root = view
         params = lp
+    }
+
+    private fun statusBar(ctx: Context): Int {
+        val id = ctx.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) ctx.resources.getDimensionPixelSize(id) else dp(ctx, 24)
     }
 
     private fun setFocusable(ctx: Context, focusable: Boolean) {
@@ -105,9 +123,10 @@ object CallOverlay {
         val lp = params ?: return
         if (lp.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.TOP) return
         lp.gravity = Gravity.TOP or Gravity.START
-        lp.y = dp(ctx, 24)
+        lp.y = statusBar(ctx) + dp(ctx, 4)
         ((v as? ViewGroup)?.getChildAt(0)?.background as? GradientDrawable)?.cornerRadius = dp(ctx, 28).toFloat()
         (v as? ViewGroup)?.setPadding(dp(ctx, 8), 0, dp(ctx, 8), 0)
+        (v as? ViewGroup)?.getChildAt(0)?.let { it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, dp(ctx, 12)) }
         try { wm(ctx).updateViewLayout(v, lp) } catch (_: Exception) { }
     }
 
@@ -119,33 +138,53 @@ object CallOverlay {
     }
 
     /**
-     * Kolory nakładki = paleta aplikacji (Ustawienia → Wygląd → Kolor) w wersji jasnej / ciemnej
-     * wg motywu (Jasny / Ciemny / Systemowy). Styl Google Tasks: płaskie sekcje, cienkie linie, jeden akcent.
+     * Kolory nakładki = paleta aplikacji (styl „glass”, akcent z Ustawień → Wygląd) w wersji jasnej / ciemnej
+     * wg motywu (Jasny / Ciemny / Systemowy). Półprzezroczyste kolory zmieszane z tłem panelu (nieprzezroczyste).
      */
     private class Pal(val dark: Boolean, style: String) {
         val p = pl.motak.zamowienia.ui.AppPalettes.get(style, dark)
         private fun i(v: Long) = v.toInt()
-        val surface = if (dark) i(p.s1) else 0xFFFFFFFF.toInt()
+        /** Kolor ARGB z kanałem alfa nałożony na nieprzezroczyste tło. */
+        private fun over(fg: Long, bg: Int): Int {
+            val a = ((fg shr 24) and 0xFF).toInt() / 255f
+            fun ch(sh: Int) = (((fg shr sh) and 0xFF).toInt() * a + ((bg shr sh) and 0xFF) * (1 - a)).toInt().coerceIn(0, 255)
+            return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+        }
+        val sheet = i(p.bg)
+        val glass = over(p.glass, sheet)
+        val glassBorder = over(p.glassBorder, sheet)
+        val tile = over(p.tile, glass)
+        val surface = glass
         val text = i(p.text)
         val sub = i(p.sub)
         val sub2 = i(p.sub2)
         val primary = i(p.accent)
         val onPrimary = i(p.onAccent)
-        val tonal = if (dark) i(p.s3) else if (p.s1 == 0xFFFFFFFF) i(p.s3) else i(p.s1)
+        val accentText = i(p.accentText)
+        val accentSoft = over(p.accentSoft, sheet)
+        val accentBorder = over(p.accentBorder, sheet)
+        val anth = i(p.anth)
+        val onAnth = i(p.onAnth)
+        val tonal = over(p.glass, glass)
         val onTonal = i(p.text)
-        val doneBg = i(p.okBg)
+        val doneBg = over(p.okBg, glass)
         val doneFg = i(p.okFg)
-        val input = surface
-        val divider = if (dark) i(p.s3) else i(p.line)
-        val outline = if (dark) i(p.s3) else i(p.line)
+        val input = glass
+        val divider = glassBorder
+        val outline = glassBorder
         val payFg = i(p.payFg)
-        val payBorder = i(p.payBorder)
+        val payBg = over(p.payBg, glass)
+        val payBorder = i(p.payFg)
         val error = i(p.error)
-        val errorBg = i(p.errorBg)
-        val avatarBg = if (dark) i(p.s3) else i(p.s2)
+        val errorBg = over(p.errorBg, glass)
+        val avatarBg = i(p.accent)
     }
 
-    private fun pal(ctx: Context) = Pal(isDark(ctx), pl.motak.zamowienia.data.Prefs(ctx).colorStyle)
+    private fun pal(ctx: Context) = Pal(isDark(ctx), styleForTest ?: pl.motak.zamowienia.data.Prefs(ctx).colorStyle)
+
+    /** Tylko do zrzutów ekranu (Paparazzi nie zapisuje SharedPreferences). */
+    @androidx.annotation.VisibleForTesting internal var styleForTest: String? = null
+    @androidx.annotation.VisibleForTesting internal var darkForTest: Boolean? = null
 
     /** Ikona wektorowa podbarwiona. */
     private fun icon(ctx: Context, res: Int, color: Int, sizeDp: Int = 18) = android.widget.ImageView(ctx).apply {
@@ -159,7 +198,7 @@ object CallOverlay {
     }
 
     /** Motyw nakładki = ustawienie motywu aplikacji (Systemowy → tryb nocny telefonu). */
-    private fun isDark(ctx: Context) = pl.motak.zamowienia.data.Prefs(ctx).isDark(
+    private fun isDark(ctx: Context) = darkForTest ?: pl.motak.zamowienia.data.Prefs(ctx).isDark(
         (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
 
     /** Nazwa z kontaktów (jeśli jest uprawnienie READ_CONTACTS). */
@@ -171,6 +210,8 @@ object CallOverlay {
         if (nameCache?.first == n) return
         nameCache = n to contactName(ctx, number)
     }
+
+    fun contactNameCached(number: String): String? = cachedName(number)
 
     private fun cachedName(number: String): String? =
         nameCache?.takeIf { it.first == PhoneUtils.normalize(number) }?.second
@@ -202,22 +243,24 @@ object CallOverlay {
     }
 
     @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
-    internal fun buildView(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null, history: ClientHistory? = null): View {
+    internal fun buildView(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null, history: ClientHistory? = null, mode: String = MODE_SHEET): View {
         val pal = pal(ctx)
         val pad = dp(ctx, 16)
+        val center = mode == MODE_CENTER
         val outer = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, 0)
+            if (center) setPadding(dp(ctx, 12), 0, dp(ctx, 12), 0) else setPadding(0, 0, 0, 0)
         }
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(pal.surface)
-                cornerRadii = FloatArray(8) { i -> if (i < 4) dp(ctx, 28).toFloat() else 0f }
+                setColor(pal.sheet)
+                cornerRadii = FloatArray(8) { i -> if (i < 4 || center) dp(ctx, 28).toFloat() else 0f }
+                setStroke(dp(ctx, 1), pal.glassBorder)
             }
             elevation = dp(ctx, 16).toFloat()
             clipToOutline = true
-            setPadding(0, 0, 0, dp(ctx, 20)) // miejsce nad paskiem nawigacji
+            setPadding(0, 0, 0, dp(ctx, if (center) 12 else 20)) // miejsce nad paskiem nawigacji
         }
         outer.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -226,36 +269,39 @@ object CallOverlay {
         handleWrap.addView(View(ctx).apply { background = rounded(ctx, pal.sub, 2); alpha = 0.5f },
             android.widget.FrameLayout.LayoutParams(dp(ctx, 32), dp(ctx, 4), Gravity.CENTER_HORIZONTAL))
         card.addView(handleWrap)
+        val headPanel = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(ctx, pal.glass, 22, pal.glassBorder)
+            setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 12), dp(ctx, 12))
+        }
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(pad, dp(ctx, 4), dp(ctx, 8), dp(ctx, 12))
         }
         val name = nameOverride
         val initials = name?.split(' ')?.filter { it.isNotBlank() }?.take(2)?.joinToString("") { it.take(1).uppercase() }
-        val avatar = android.widget.FrameLayout(ctx).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(pal.avatarBg) }
-        }
+        val avatar = android.widget.FrameLayout(ctx).apply { background = rounded(ctx, pal.avatarBg, 14) }
         if (!initials.isNullOrBlank()) avatar.addView(TextView(ctx).apply {
-            text = initials; textSize = 16f; gravity = Gravity.CENTER; setTextColor(pal.primary)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            text = initials; textSize = 16f; gravity = Gravity.CENTER; setTextColor(pal.onPrimary)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, pal.primary, 20),
-            android.widget.FrameLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20), Gravity.CENTER))
-        header.addView(avatar, LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)))
+        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, pal.onPrimary, 22),
+            android.widget.FrameLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22), Gravity.CENTER))
+        header.addView(avatar, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 44)))
         val texts = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(ctx, 12), 0, 0, 0)
         }
         texts.addView(TextView(ctx).apply {
-            text = ctx.getString(pl.motak.zamowienia.R.string.app_name).uppercase() + " • " + (if (afterCall) "PO ROZMOWIE" else "POŁĄCZENIE PRZYCHODZĄCE")
-            textSize = 11f
-            letterSpacing = 0.08f
-            setTextColor(pal.sub)
+            text = ctx.getString(pl.motak.zamowienia.R.string.app_name).uppercase() + " • " + (if (afterCall) "PO ROZMOWIE" else "POŁĄCZENIE")
+            textSize = 10.5f
+            letterSpacing = 0.09f
+            setTextColor(pal.accentText)
         })
         texts.addView(TextView(ctx).apply {
             text = name ?: PhoneUtils.pretty(number)
-            textSize = 20f
+            textSize = 19f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(pal.text)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -267,20 +313,40 @@ object CallOverlay {
                 in 2..4 -> "${orders.size} zamówienia"
                 else -> "${orders.size} zamówień"
             }
-            text = (if (name != null) PhoneUtils.pretty(number) + " • " else "") + count
-            textSize = 13f
+            val regular = history != null && history.doneCount > 0
+            text = (if (name != null) PhoneUtils.short(number) + " • " else "") + (if (regular) "stały klient • " else "") + count
+            textSize = 12.5f
             setTextColor(pal.sub)
         })
         header.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val close = android.widget.FrameLayout(ctx).apply {
             contentDescription = "Zamknij"
-            background = rounded(ctx, android.graphics.Color.TRANSPARENT, 20)
+            background = rounded(ctx, pal.tonal, 12, pal.glassBorder)
             setOnClickListener { hide(ctx) }
-            addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_close, pal.sub, 22),
-                android.widget.FrameLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22), Gravity.CENTER))
+            addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_close, pal.text, 20),
+                android.widget.FrameLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20), Gravity.CENTER))
         }
-        header.addView(close, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 44)))
-        card.addView(header)
+        header.addView(close, LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)))
+        headPanel.addView(header)
+        // kafelki: zamówienia / mp łącznie / rezygnacje (z historii klienta)
+        if (history != null && !history.isEmpty) {
+            val tiles = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(ctx, 10), 0, 0) }
+            fun tile(v: String, l: String, c: Int, first: Boolean) = tiles.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(ctx, pal.tile, 14, pal.glassBorder)
+                setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 7))
+                addView(TextView(ctx).apply { text = v; textSize = 18f; typeface = Typeface.create("sans-serif-medium", Typeface.BOLD); setTextColor(c) })
+                addView(TextView(ctx).apply { text = l; textSize = 11f; setTextColor(pal.sub); maxLines = 1 })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (!first) leftMargin = dp(ctx, 8) })
+            tile("${history.doneCount + history.openCount}", "zamówienia", pal.text, true)
+            tile(pl.motak.zamowienia.data.Stats.fmtMp(history.totalMp).removeSuffix(" mp"), "mp łącznie", pal.accentText, false)
+            if (history.unpaidCount > 0) tile("${history.unpaidCount}", "do zapłaty", pal.payFg, false)
+            else tile("${history.cancelledCount}", "rezygnacje", if (history.cancelledCount > 0) pal.error else pal.sub, false)
+            headPanel.addView(tiles)
+        }
+        card.addView(headPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(ctx, 12); rightMargin = dp(ctx, 12); bottomMargin = dp(ctx, 4)
+        })
 
         // przeciąganie arkusza (uchwyt / nagłówek) w pionie
         var downY = 0f
@@ -288,17 +354,19 @@ object CallOverlay {
         val drag = View.OnTouchListener { _, e ->
             val lp = params ?: return@OnTouchListener false
             val bottom = lp.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.BOTTOM
+            val centered = lp.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.CENTER_VERTICAL
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> { downY = e.rawY; startY = lp.y; true }
                 MotionEvent.ACTION_MOVE -> {
                     val dy = (e.rawY - downY).toInt()
-                    lp.y = (if (bottom) startY - dy else startY + dy).coerceAtLeast(0)
+                    lp.y = if (centered) startY + dy else (if (bottom) startY - dy else startY + dy).coerceAtLeast(0)
                     root?.let { try { wm(ctx).updateViewLayout(it, lp) } catch (_: Exception) { } }
                     true
                 }
                 else -> false
             }
         }
+        headPanel.setOnTouchListener(drag)
         header.setOnTouchListener(drag)
         handleWrap.setOnTouchListener(drag)
 
@@ -338,7 +406,6 @@ object CallOverlay {
                     }
                 })
             }
-            list.addView(divider(ctx, pal), 0)
             val scroll = ScrollView(ctx).apply { addView(list) }
             val maxH = (ctx.resources.displayMetrics.heightPixels * 0.40).toInt()
             body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -346,7 +413,7 @@ object CallOverlay {
             ordersBlock = scroll
         } else {
             body.addView(TextView(ctx).apply {
-                text = "Brak zamówień dla tego numeru. Nowe zamówienie:"
+                text = "Brak otwartych zamówień dla tego numeru. Nowe zamówienie:"
                 textSize = 15f
                 setTextColor(pal.sub)
                 setPadding(pad, dp(ctx, 12), pad, dp(ctx, 8))
@@ -581,15 +648,16 @@ object CallOverlay {
         save.setOnClickListener { doSave() }
 
         // ---- przyciski
-        body.addView(divider(ctx, pal))
         val buttons = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
-            setPadding(pad, dp(ctx, 10), pad, 0)
+            setPadding(dp(ctx, 12), dp(ctx, 6), dp(ctx, 12), 0)
         }
-        val btnLp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(ctx, 8) } }
+        var firstBtn = true
+        val btnLp = { w: Float -> LinearLayout.LayoutParams(0, dp(ctx, 48), w).apply { if (!firstBtn) leftMargin = dp(ctx, 8); firstBtn = false } }
         if (orders.isNotEmpty()) {
-            buttons.addView(pill(ctx, "+ Nowe", pal.surface, pal.primary).apply {
+            buttons.addView(pill(ctx, "+  Nowe", pal.accentSoft, pal.accentText).apply {
+                background = rounded(ctx, pal.accentSoft, 14, pal.accentBorder)
                 setOnClickListener {
                     // pełny formularz zamiast listy zamówień
                     formScroll.visibility = View.VISIBLE
@@ -598,16 +666,81 @@ object CallOverlay {
                     visibility = View.GONE
                     moveTop(ctx)
                 }
-            }, btnLp())
+            }, btnLp(1f))
         }
-        buttons.addView(pill(ctx, "Otwórz aplikację", if (orders.isEmpty()) pal.surface else pal.primary,
-            if (orders.isEmpty()) pal.primary else pal.onPrimary).apply {
+        buttons.addView(pill(ctx, "Otwórz aplikację", if (orders.isEmpty()) pal.accentSoft else pal.primary,
+            if (orders.isEmpty()) pal.accentText else pal.onPrimary).apply {
+            background = if (orders.isEmpty()) rounded(ctx, pal.accentSoft, 14, pal.accentBorder) else rounded(ctx, pal.primary, 14)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setOnClickListener {
                 hide(ctx)
                 ctx.startActivity(MainActivity.intent(ctx, number, newOrder = orders.isEmpty()))
             }
-        }, btnLp())
+        }, btnLp(1.4f))
         body.addView(buttons)
+        return outer
+    }
+
+    /**
+     * Pasek u góry (tryb „Pasek u góry”): nazwa, tytuł pierwszego otwartego zamówienia, małe przyciski
+     * telefon / adres. Dotknięcie paska = pełny panel.
+     */
+    @SuppressLint("SetTextI18n")
+    internal fun buildBanner(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null, history: ClientHistory? = null): View {
+        val pal = pal(ctx)
+        val outer = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 10), 0, dp(ctx, 10), 0) }
+        val bar = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(ctx, pal.sheet, 22, pal.glassBorder)
+            elevation = dp(ctx, 12).toFloat()
+            setPadding(dp(ctx, 10), dp(ctx, 10), dp(ctx, 8), dp(ctx, 10))
+            contentDescription = "Rozwiń"
+        }
+        outer.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val name = nameOverride
+        val initials = name?.split(' ')?.filter { it.isNotBlank() }?.take(2)?.joinToString("") { it.take(1).uppercase() }
+        val avatar = android.widget.FrameLayout(ctx).apply { background = rounded(ctx, pal.avatarBg, 12) }
+        if (!initials.isNullOrBlank()) avatar.addView(TextView(ctx).apply {
+            text = initials; textSize = 14f; gravity = Gravity.CENTER; setTextColor(pal.onPrimary)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, pal.onPrimary, 18),
+            android.widget.FrameLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18), Gravity.CENTER))
+        bar.addView(avatar, LinearLayout.LayoutParams(dp(ctx, 38), dp(ctx, 38)))
+        val first = orders.firstOrNull { !it.isCompleted } ?: orders.firstOrNull()
+        val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 10), 0, dp(ctx, 6), 0) }
+        texts.addView(TextView(ctx).apply {
+            text = (name ?: PhoneUtils.short(number)) + if (afterCall) "  • po rozmowie" else ""
+            textSize = 15.5f; setTextColor(pal.text); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        texts.addView(TextView(ctx).apply {
+            text = when {
+                first != null -> first.title.ifBlank { "(bez tytułu)" } + if (orders.size > 1) "  (+${orders.size - 1})" else ""
+                history != null && !history.isEmpty -> history.lastLabel() ?: "Brak otwartych zamówień"
+                else -> "Brak zamówień – dotknij, aby dodać"
+            }
+            textSize = 13f; setTextColor(if (first != null) pal.accentText else pal.sub); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        })
+        bar.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        fun mini(res: Int, desc: String, bg: Int, fg: Int, stroke: Int?, onClick: () -> Unit) = android.widget.FrameLayout(ctx).apply {
+            contentDescription = desc
+            background = rounded(ctx, bg, 12, stroke)
+            addView(icon(ctx, res, fg, 18), android.widget.FrameLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18), Gravity.CENTER))
+            setOnClickListener { onClick() }
+        }
+        val miniLp = { LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)).apply { leftMargin = dp(ctx, 6) } }
+        val phone = first?.phones?.trim(',')?.split(',')?.firstOrNull { it.isNotBlank() }
+        val address = first?.let { NotesFields.address(it.notes) }
+        if (phone != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_phone, "Zadzwoń", pal.primary, pal.onPrimary, null) { Actions.dial(ctx, phone) }, miniLp())
+        if (address != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_pin, "Nawiguj", pal.anth, pal.primary, null) { hide(ctx); Actions.navigate(ctx, address) }, miniLp())
+        bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_close, "Zamknij", pal.tonal, pal.sub, pal.glassBorder) { hide(ctx) }, miniLp())
+        bar.setOnClickListener {
+            val app = ctx.applicationContext
+            show(app, number, orders, afterCall, history, modeOverride = MODE_SHEET)
+            moveTop(app)
+        }
         return outer
     }
 
@@ -615,13 +748,13 @@ object CallOverlay {
     private fun historyView(ctx: Context, h: ClientHistory, pal: Pal): View {
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 16), dp(ctx, 10), dp(ctx, 16), dp(ctx, 10))
+            setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
         }
-        val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        wrap.addView(divider(ctx, pal))
+        val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 12), dp(ctx, 5), dp(ctx, 12), dp(ctx, 4)) }
+        box.background = rounded(ctx, pal.glass, 20, pal.glassBorder)
         wrap.addView(box)
         val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_hist, pal.sub, 16))
+        head.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_hist, pal.accentText, 16))
         val headText = TextView(ctx).apply {
             text = if (h.isEmpty) "Nowy klient – brak historii" else "Historia: " + h.summary()
             textSize = 14f
@@ -668,7 +801,7 @@ object CallOverlay {
             val toggle = TextView(ctx).apply {
                 text = "Ostatnie zamówienia ▾"
                 textSize = 14f
-                setTextColor(pal.primary)
+                setTextColor(pal.accentText)
                 setPadding(dp(ctx, 24), dp(ctx, 6), 0, dp(ctx, 2))
                 setOnClickListener {
                     val open = list.visibility != View.VISIBLE
@@ -703,12 +836,19 @@ object CallOverlay {
     }
 
     /** Mała obrysowana plakietka (styl Google Tasks). */
-    private fun chip(ctx: Context, label: String, fg: Int, border: Int = fg) = TextView(ctx).apply {
+    private fun chip(ctx: Context, label: String, fg: Int, bg: Int) = TextView(ctx).apply {
         text = label
         textSize = 12f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setTextColor(fg)
-        background = rounded(ctx, android.graphics.Color.TRANSPARENT, 6, border)
-        setPadding(dp(ctx, 7), dp(ctx, 1), dp(ctx, 7), dp(ctx, 2))
+        background = rounded(ctx, bg, 8)
+        setPadding(dp(ctx, 8), dp(ctx, 2), dp(ctx, 8), dp(ctx, 3))
+    }
+
+    /** Wibracja (jeśli włączona w Ustawieniach). */
+    private fun buzz(v: View) {
+        if (!pl.motak.zamowienia.data.Prefs(v.context).haptics) return
+        v.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.LONG_PRESS)
     }
 
     internal enum class OverlayAction { COMPLETE, REOPEN, CANCEL, UNCANCEL, DELETE, PAY_LATER, PAID }
@@ -720,17 +860,17 @@ object CallOverlay {
         // wiersz: kółko | treść | gwiazdka ⋮
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(ctx, 4), dp(ctx, 4), dp(ctx, 4), dp(ctx, 10))
+            setPadding(dp(ctx, 4), dp(ctx, 4), dp(ctx, 4), dp(ctx, 14))
         }
         val circle = android.widget.FrameLayout(ctx).apply {
             contentDescription = if (o.isCompleted) "Przywróć" else "Oznacz jako zrealizowane"
-            val d = dp(ctx, 20)
+            val d = dp(ctx, 22)
             val dot = View(ctx).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     when {
                         cancelled -> setStroke(dp(ctx, 2), pal.error)
-                        o.isCompleted -> setColor(pal.primary)
+                        o.isCompleted -> setColor(pal.doneFg)
                         else -> setStroke(dp(ctx, 2), pal.sub)
                     }
                 }
@@ -740,16 +880,18 @@ object CallOverlay {
                 android.widget.FrameLayout.LayoutParams(dp(ctx, 14), dp(ctx, 14), Gravity.CENTER))
             if (cancelled) addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_close, pal.error, 14),
                 android.widget.FrameLayout.LayoutParams(dp(ctx, 14), dp(ctx, 14), Gravity.CENTER))
-            setOnClickListener { isEnabled = false; alpha = 0.5f; onAction(if (o.isCompleted) OverlayAction.REOPEN else OverlayAction.COMPLETE) }
+            setOnClickListener { buzz(this); isEnabled = false; alpha = 0.5f; onAction(if (o.isCompleted) OverlayAction.REOPEN else OverlayAction.COMPLETE) }
         }
-        row.addView(circle, LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48)))
+        // tryb "Przesunięcie": bez kółka (w nakładce oznaczanie przez menu ⋮)
+        if (pl.motak.zamowienia.data.Prefs(ctx).doneMode == "swipe") row.addView(View(ctx), LinearLayout.LayoutParams(dp(ctx, 14), dp(ctx, 48)))
+        else row.addView(circle, LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48)))
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(ctx, 12), 0, 0)
         }
         row.addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (o.starred) row.addView(android.widget.FrameLayout(ctx).apply {
-            addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_star, pal.primary, 20),
+            addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_star, pal.primary, 21),
                 android.widget.FrameLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dp(ctx, 36), dp(ctx, 48)))
         val more = android.widget.FrameLayout(ctx).apply {
@@ -762,6 +904,7 @@ object CallOverlay {
         box.addView(TextView(ctx).apply {
             text = o.title.ifBlank { "(bez tytułu)" }
             textSize = 17f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(if (o.isCompleted) pal.sub else pal.text)
             if (o.isCompleted) paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
         })
@@ -774,30 +917,30 @@ object CallOverlay {
                 setPadding(0, dp(ctx, 2), 0, 0)
             })
         }
-        // ---- telefon / adres: małe szare ikony z tekstem, klikalne (dzwoń / nawiguj)
+        // ---- telefon (wypełniony akcentem) / adres (antracyt, ikona w kolorze akcentu): duże przyciski
         val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }
         val address = NotesFields.address(o.notes)
-        fun link(res: Int, label: String, onClick: () -> Unit) = LinearLayout(ctx).apply {
+        fun bigButton(res: Int, label: String, bg: Int, fg: Int, iconColor: Int, stroke: Int?, onClick: () -> Unit) = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(ctx, 6), dp(ctx, 14), dp(ctx, 6))
-            addView(icon(ctx, res, pal.sub, 16))
+            background = rounded(ctx, bg, 13, stroke)
+            setPadding(dp(ctx, 12), 0, dp(ctx, 10), 0)
+            addView(icon(ctx, res, iconColor, 18))
             addView(TextView(ctx).apply {
-                text = label; textSize = 14f; setTextColor(pal.sub2); setPadding(dp(ctx, 6), 0, 0, 0)
+                text = label; textSize = 14.5f; setTextColor(fg); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(dp(ctx, 8), 0, 0, 0)
             })
             isClickable = true
             setOnClickListener { onClick() }
         }
         if (phone != null || address != null) {
-            val links = android.widget.LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-            val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            if (phone != null) line.addView(link(pl.motak.zamowienia.R.drawable.ic_ov_phone, PhoneUtils.short(phone)) { Actions.dial(ctx, phone) })
-            if (address != null) {
-                // pełny adres – zawijany, bez skracania
-                val a = link(pl.motak.zamowienia.R.drawable.ic_ov_pin, address) { hide(ctx); Actions.navigate(ctx, address) }
-                if (phone != null && address.length > 22) { links.addView(line); links.addView(a) } else { line.addView(a); links.addView(line) }
-            } else links.addView(line)
-            box.addView(links)
+            val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(ctx, 10), dp(ctx, 10), 0) }
+            if (phone != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_phone, PhoneUtils.short(phone), pal.primary, pal.onPrimary, pal.onPrimary, null) { Actions.dial(ctx, phone) },
+                LinearLayout.LayoutParams(0, dp(ctx, 44), 1f))
+            if (address != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_pin, address, pal.anth, pal.onAnth, pal.primary, 0x1AFFFFFF) { hide(ctx); Actions.navigate(ctx, address) },
+                LinearLayout.LayoutParams(0, dp(ctx, 44), if (phone != null) 1.35f else 1f).apply { if (phone != null) leftMargin = dp(ctx, 8) })
+            box.addView(line)
         }
         // ---- plakietki (bez "Do realizacji")
         val chips = LinearLayout(ctx).apply {
@@ -806,15 +949,15 @@ object CallOverlay {
             setPadding(0, dp(ctx, 4), 0, 0)
         }
         fun addChip(v: View) = chips.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(ctx, 6) })
-        Format.due(o.due)?.let { d -> addChip(chip(ctx, "📅 $d", pal.sub2, pal.outline)) }
-        if (cancelled) addChip(chip(ctx, "✕ Rezygnacja", pal.error))
+        Format.due(o.due)?.let { d -> addChip(chip(ctx, "📅 $d", pal.sub2, pal.tonal)) }
+        if (cancelled) addChip(chip(ctx, "✕ Rezygnacja", pal.error, pal.errorBg))
         if (o.isCompleted) {
             (NotesFields.completed(o.notes) ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() })?.let { t ->
                 addChip(chip(ctx, (if (cancelled) "✕ " else "✓ ") + t.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm")),
-                    pal.sub2, pal.outline))
+                    if (cancelled) pal.error else pal.doneFg, if (cancelled) pal.errorBg else pal.doneBg))
             }
         }
-        if (NotesFields.isPayLater(o.notes) && !cancelled) addChip(chip(ctx, "Zapłaci później", pal.payFg, pal.payBorder))
+        if (NotesFields.isPayLater(o.notes) && !cancelled) addChip(chip(ctx, "Zapłaci później", pal.payFg, pal.payBg))
         if (chips.childCount > 0) box.addView(chips)
         // ---- menu ⋮ (rozwijane w karcie – PopupMenu nie działa pewnie w oknie nakładki)
         val menu = LinearLayout(ctx).apply {
@@ -849,7 +992,7 @@ object CallOverlay {
             setOnClickListener { hide(ctx); ctx.startActivity(MainActivity.editIntent(ctx, o.localId)) }
         }, full())
         menu.addView(pill(ctx, if (o.isCompleted) "↺  Przywróć do realizacji" else "✓  Oznacz jako zrealizowane", pal.tonal, pal.onTonal).apply {
-            setOnClickListener { isEnabled = false; alpha = 0.5f; onAction(if (o.isCompleted) OverlayAction.REOPEN else OverlayAction.COMPLETE) }
+            setOnClickListener { buzz(this); isEnabled = false; alpha = 0.5f; onAction(if (o.isCompleted) OverlayAction.REOPEN else OverlayAction.COMPLETE) }
         }, full())
         if (!cancelled) {
             val later = NotesFields.isPayLater(o.notes)
@@ -877,9 +1020,9 @@ object CallOverlay {
         box.addView(menu)
         box.addView(confirm)
 
-        val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4)) }
+        row.background = rounded(ctx, pal.glass, 20, pal.glassBorder)
         wrap.addView(row)
-        wrap.addView(divider(ctx, pal))
         wrap.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         return wrap
     }

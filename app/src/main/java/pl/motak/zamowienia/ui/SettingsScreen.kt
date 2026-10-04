@@ -1,5 +1,8 @@
 package pl.motak.zamowienia.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.res.vectorResource
 import android.Manifest
 import android.app.Activity
 import android.app.role.RoleManager
@@ -152,22 +155,19 @@ fun SettingsScreen(vm: MainViewModel) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Ustawienia") },
-                navigationIcon = { IconButton(onClick = { vm.screen.value = Screen.List }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wstecz") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-            )
+            GlassTopBar("Ustawienia", { vm.screen.value = Screen.List },
+                "DrewList " + appVersionName(androidx.compose.ui.platform.LocalContext.current) +
+                    (p.email?.let { " • $it" } ?: ""))
         },
         snackbarHost = { SnackbarHost(snack) }
     ) { pad ->
         Column(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()),
         ) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             // ---- konto
             CollapsibleSectionCard("Konto Google",
                 if (p.signedIn) (p.email ?: "Zalogowano") else "Niezalogowano – dotknij, aby się zalogować",
-                Icons.Default.AccountCircle, initiallyExpanded = !p.signedIn) {
+                Icons.Default.AccountCircle, initiallyExpanded = !p.signedIn, iconColor = SectionColors.Blue) {
                 if (p.signedIn) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.tertiary)
@@ -204,7 +204,7 @@ fun SettingsScreen(vm: MainViewModel) {
                         0 -> "Brak zaznaczonych list"
                         else -> "${selNames.size} zsynchronizowane: " + selNames.joinToString(", ")
                     },
-                    Icons.AutoMirrored.Filled.List,
+                    Icons.AutoMirrored.Filled.List, iconColor = SectionColors.Green,
                 ) {
                     if (lists.isEmpty()) Text("Ładowanie list…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else Text("Synchronizowane są tylko zaznaczone listy (nowo zaznaczona pobiera się od razu, odznaczona znika z zakładek). ◉ = lista dla nowych zamówień.",
@@ -230,7 +230,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 CollapsibleSectionCard("Synchronizacja",
                     (if (p.syncInterval == 1) "Co 1 min (tryb trasy)" else "Adaptacyjnie") +
                         (if (p.lastSync > 0) " • ostatnio " + SyncAgo.label(System.currentTimeMillis() - p.lastSync) else ""),
-                    Icons.Default.Refresh) {
+                    Icons.Default.Refresh, iconColor = SectionColors.Cyan) {
                     Text("Tryb:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val minute = p.syncInterval == 1
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -255,48 +255,58 @@ fun SettingsScreen(vm: MainViewModel) {
                 }
             }
 
-            // ---- kopia danych
-            BackupSection(vm)
-            DiagSection(vm)
+            // ---- wygląd (tylko istniejące opcje: motyw, kolor akcentu, wielkość wierszy)
+            CollapsibleSectionCard("Wygląd",
+                (when (p.theme) { pl.motak.zamowienia.data.Prefs.THEME_LIGHT -> "Jasny"; pl.motak.zamowienia.data.Prefs.THEME_DARK -> "Ciemny"; else -> "Systemowy" }) +
+                    " • " + AppPalettes.label(p.colorStyle) +
+                    " • " + (when (p.tileSize) { "compact" -> "Kompaktowe"; "large" -> "Duże"; else -> "Normalne" }),
+                androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_palette),
+                iconColor = pc(LocalAppPalette.current.accent)) {
+                AppearanceOptions(p.theme, p.colorStyle, p.tileSize,
+                    onTheme = { vm.prefs.theme = it }, onAccent = { vm.prefs.colorStyle = it }, onTile = { vm.prefs.tileSize = it })
+            }
+
+            // ---- lista: sposób oznaczania, wibracje
+            CollapsibleSectionCard("Lista zamówień",
+                doneModeLabel(p.doneMode) + " • " + (if (p.haptics) "wibracje" else "bez wibracji"),
+                Icons.Default.CheckCircle, iconColor = SectionColors.Green) {
+                ListBehaviorOptions(p.doneMode, p.haptics, onMode = { vm.prefs.doneMode = it }, onHaptics = { vm.prefs.haptics = it })
+            }
+
+            // ---- połączenia
+            CollapsibleSectionCard("Połączenia",
+                callDisplayLabel(p.callDisplay) + (if (p.showAfterCall && p.callDisplay != "off") " • info po rozmowie" else ""),
+                Icons.Default.Phone, iconColor = SectionColors.Pink) {
+                SectionLabel("Wyświetlanie przy połączeniu")
+                CallDisplayPicker(p.callDisplay) { vm.prefs.callDisplay = it }
+                SwitchRow("Informacja po zakończeniu rozmowy", p.showAfterCall) { vm.prefs.showAfterCall = it }
+                SwitchRow("Pokaż także dla nieznanych numerów", p.showForUnknown) { vm.prefs.showForUnknown = it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                var testNumber by remember { mutableStateOf("600 123 456") }
+                OutlinedTextField(testNumber, { testNumber = it }, label = { Text("Numer testowy") }, singleLine = true,
+                    leadingIcon = { Icon(Icons.Default.Phone, null) }, shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        val orders = withContext(Dispatchers.IO) { OrderRepository(ctx).findByPhone(testNumber) }
+                        val history = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.ClientHistoryRepo(ctx).forPhone(testNumber) }
+                        CallHandler.present(ctx.applicationContext, testNumber, orders, afterCall = false, history = history, force = true)
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Pokaż test") }
+            }
 
             // ---- ceny
             CollapsibleSectionCard("Ceny (statystyki)",
                 listOfNotNull(p.price.takeIf { it.isNotBlank() }?.let { "$it zł/mp" },
                     p.price25.takeIf { it.isNotBlank() }?.let { "25cm: $it" }, p.price33.takeIf { it.isNotBlank() }?.let { "33cm: $it" })
                     .joinToString(" • ").ifBlank { "Brak ceny" },
-                Icons.Default.ShoppingCart) {
+                androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_money), iconColor = SectionColors.Yellow) {
                 Text("Zarobek w statystykach = mp × bieżąca cena (dla 25/33 cm, jeśli ustawiona).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 PriceField("Cena za 1 mp (zł)", p.price) { vm.prefs.price = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PriceField("25cm (opcj.)", p.price25, Modifier.weight(1f)) { vm.prefs.price25 = it }
                     PriceField("33cm (opcj.)", p.price33, Modifier.weight(1f)) { vm.prefs.price33 = it }
-                }
-            }
-
-            // ---- wygląd
-            CollapsibleSectionCard("Wygląd",
-                (when (p.theme) { pl.motak.zamowienia.data.Prefs.THEME_LIGHT -> "Jasny"; pl.motak.zamowienia.data.Prefs.THEME_DARK -> "Ciemny"; else -> "Systemowy" }) +
-                    " • " + AppPalettes.label(p.colorStyle) +
-                    " • " + (when (p.tileSize) { "compact" -> "Kompaktowe"; "large" -> "Duże"; else -> "Normalne" }),
-                Icons.Default.Settings) {
-                Text("Motyw", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        pl.motak.zamowienia.data.Prefs.THEME_LIGHT to "Jasny",
-                        pl.motak.zamowienia.data.Prefs.THEME_DARK to "Ciemny",
-                        pl.motak.zamowienia.data.Prefs.THEME_SYSTEM to "Systemowy",
-                    ).forEach { (k, label) ->
-                        FilterChip(p.theme == k, { vm.prefs.theme = k }, label = { Text(label) })
-                    }
-                }
-                Text("Kolor", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ColorStylePicker(p.colorStyle) { vm.prefs.colorStyle = it }
-                Text("Wielkość wierszy (gęstość listy)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("compact" to "Kompaktowe", "normal" to "Normalne", "large" to "Duże").forEach { (k, label) ->
-                        FilterChip(p.tileSize == k, { vm.prefs.tileSize = k }, label = { Text(label) })
-                    }
                 }
             }
 
@@ -345,56 +355,141 @@ fun SettingsScreen(vm: MainViewModel) {
                 }
             }
 
-            // ---- zachowanie
-            CollapsibleSectionCard("Przy połączeniu",
-                listOf(if (p.overlayEnabled) "Nakładka włączona" else "Nakładka wyłączona", if (p.showAfterCall) "info po rozmowie" else "bez info po rozmowie").joinToString(" • "),
-                Icons.Default.Phone) {
-                SwitchRow("Nakładka nad ekranem połączenia", p.overlayEnabled) { vm.prefs.overlayEnabled = it }
-                SwitchRow("Informacja po zakończeniu rozmowy", p.showAfterCall) { vm.prefs.showAfterCall = it }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                var testNumber by remember { mutableStateOf("600 123 456") }
-                OutlinedTextField(testNumber, { testNumber = it }, label = { Text("Numer testowy") }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Default.Phone, null) }, shape = MaterialTheme.shapes.small,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        val orders = withContext(Dispatchers.IO) { OrderRepository(ctx).findByPhone(testNumber) }
-                        CallHandler.present(ctx.applicationContext, testNumber, orders, afterCall = false)
-                    }
-                }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Pokaż test nakładki") }
-            }
+            // ---- kopia danych, diagnostyka
+            BackupSection(vm)
+            DiagSection(vm)
             AboutSection()
             Spacer(Modifier.size(24.dp))
         }
     }
 }
 
-/** Wybór koloru (4 warianty w stylu Google Tasks) – kółka z tłem i akcentem, niezależne od Jasny/Ciemny. */
+/** Wygląd: motyw, kolor akcentu, wielkość wierszy (wspólne dla ekranu i zrzutów). */
+@Composable
+fun AppearanceOptions(theme: String, accent: String, tile: String, onTheme: (String) -> Unit, onAccent: (String) -> Unit, onTile: (String) -> Unit) {
+    SectionLabel("Motyw")
+    SegRow(listOf(
+        pl.motak.zamowienia.data.Prefs.THEME_LIGHT to "Jasny",
+        pl.motak.zamowienia.data.Prefs.THEME_DARK to "Ciemny",
+        pl.motak.zamowienia.data.Prefs.THEME_SYSTEM to "Systemowy",
+    ), theme, onTheme)
+    SectionLabel("Kolor akcentu")
+    ColorStylePicker(accent, onAccent)
+    SectionLabel("Wielkość wierszy")
+    SegRow(listOf("compact" to "Kompaktowe", "normal" to "Normalne", "large" to "Duże"), tile, onTile)
+}
+
+/** Rząd przycisków-segmentów na panelu szkła (wybrany = akcent). */
+@Composable
+fun SegRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    val pal = LocalAppPalette.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { (k, label) ->
+            val sel = k == selected
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp)
+            androidx.compose.foundation.layout.Box(
+                Modifier.weight(1f).height(38.dp).clip(shape).background(pc(if (sel) pal.accent else pal.glass))
+                    .border(1.dp, pc(if (sel) pal.accent else pal.glassBorder), shape).clickable { onSelect(k) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                    color = if (sel) pc(pal.onAccent) else MaterialTheme.colorScheme.onSurface)
+            }
+        }
+    }
+}
+
+/** Wybór koloru akcentu: próbki (kółko) z nazwą; wybrany – ramka w kolorze akcentu. */
 @Composable
 fun ColorStylePicker(selected: String, onSelect: (String) -> Unit) {
     val dark = isDarkTheme()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        AppPalettes.ids.forEach { id ->
-            val pal = AppPalettes.get(id, dark)
-            val sel = id == selected
-            Column(
-                Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable { onSelect(id) }.padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                androidx.compose.foundation.layout.Box(
-                    Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .border(if (sel) 3.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.CircleShape)
-                        .padding(if (sel) 5.dp else 2.dp).clip(androidx.compose.foundation.shape.CircleShape),
-                ) {
-                    Row(Modifier.fillMaxSize()) {
-                        androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxSize().background(pc(if (pal.grouped) pal.s1 else pal.bg)))
-                        androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxSize().background(pc(pal.accent)))
+    val pal = LocalAppPalette.current
+    val sel0 = AppPalettes.norm(selected)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AppPalettes.ids.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { id ->
+                    val c = pc(AppPalettes.swatch(id, dark))
+                    val sel = id == sel0
+                    val shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp)
+                    Row(
+                        Modifier.weight(1f).height(40.dp).clip(shape).background(if (sel) c.copy(alpha = 0.14f) else pc(pal.glass))
+                            .border(if (sel) 2.dp else 1.dp, if (sel) c else pc(pal.glassBorder), shape).clickable { onSelect(id) }
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.foundation.layout.Box(Modifier.size(16.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c))
+                        Spacer(Modifier.width(8.dp))
+                        Text(AppPalettes.label(id), style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                            color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                Spacer(Modifier.size(4.dp))
-                Text(AppPalettes.label(id), style = MaterialTheme.typography.labelSmall, maxLines = 2,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+internal fun doneModeLabel(m: String) = when (m) {
+    "circle" -> "Kółko (checklista)"
+    "swipe" -> "Przesunięcie"
+    else -> "Kółko i przesunięcie"
+}
+
+/** Lista zamówień: sposób oznaczania jako zrealizowane + wibracje. */
+@Composable
+fun ListBehaviorOptions(mode: String, haptics: Boolean, onMode: (String) -> Unit, onHaptics: (Boolean) -> Unit) {
+    SectionLabel("Sposób oznaczania jako zrealizowane")
+    RadioCards(listOf(
+        Triple("circle", "Kółko (checklista)", "Dotknij kółka przy zamówieniu. Przesunięcie w prawo wyłączone."),
+        Triple("swipe", "Przesunięcie", "Przesuń zamówienie w prawo (60% szerokości). Kółko ukryte."),
+        Triple("both", "Oba", "Kółko albo przesunięcie w prawo."),
+    ), mode, onMode)
+    Text("Przesunięcie w lewo zawsze otwiera edycję.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SwitchRow("Wibracje (zrealizowane, Cofnij)", haptics, onHaptics)
+}
+
+internal fun callDisplayLabel(m: String) = when (m) {
+    "center" -> "Okienko na środku"
+    "banner" -> "Pasek u góry"
+    "notification" -> "Tylko powiadomienie"
+    "off" -> "Wyłączone"
+    else -> "Panel od dołu"
+}
+
+/** Wybór sposobu wyświetlania przy połączeniu (lista opcji z opisem). */
+@Composable
+fun CallDisplayPicker(selected: String, onSelect: (String) -> Unit) {
+    val opts = listOf(
+        "sheet" to "Pełny panel z zamówieniami, historią i formularzem",
+        "center" to "To samo, jako karta na środku ekranu",
+        "banner" to "Mały pasek: klient, zamówienie, telefon / adres; dotknij = pełny panel",
+        "notification" to "Powiadomienie z podsumowaniem; dotknięcie otwiera aplikację",
+        "off" to "Nic nie wyświetlaj przy połączeniu",
+    )
+    RadioCards(opts.map { Triple(it.first, callDisplayLabel(it.first), it.second) }, selected, onSelect)
+}
+
+/** Lista wyboru jako karty z radiem: (klucz, tytuł, opis). */
+@Composable
+fun RadioCards(opts: List<Triple<String, String, String>>, selected: String, onSelect: (String) -> Unit) {
+    val pal = LocalAppPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        opts.forEach { (k, title, desc) ->
+            val sel = k == selected
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
+            Row(
+                Modifier.fillMaxWidth().clip(shape).background(pc(if (sel) pal.accentSoft else pal.glass))
+                    .border(1.dp, pc(if (sel) pal.accentBorder else pal.glassBorder), shape).clickable { onSelect(k) }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(sel, { onSelect(k) }, Modifier.size(24.dp),
+                    colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = pc(pal.accent)))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, color = if (sel) pc(pal.accentText) else MaterialTheme.colorScheme.onSurface)
+                    Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -406,7 +501,7 @@ fun AboutSection(initiallyExpanded: Boolean = false, versionOverride: String? = 
     val ctx = LocalContext.current
     val info = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull() }
     val version = versionOverride ?: (info?.versionName ?: "?") + (info?.let { " (" + androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) + ")" } ?: "")
-    CollapsibleSectionCard("O aplikacji", "DrewList $version • Grzegorz Motak", Icons.Default.Info, initiallyExpanded = initiallyExpanded) {
+    CollapsibleSectionCard("O aplikacji", "DrewList $version • Grzegorz Motak", Icons.Default.Info, initiallyExpanded = initiallyExpanded, iconColor = SectionColors.Gray) {
         AboutLine("Wersja", version)
         AboutLine("Autor", "Grzegorz Motak")
         AboutLine("Kontakt", ABOUT_EMAIL, link = true) {
@@ -428,7 +523,7 @@ private fun AboutLine(label: String, value: String, link: Boolean = false, onCli
     ) {
         Text(label, Modifier.width(84.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyMedium,
-            color = if (link) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            color = if (link) pc(LocalAppPalette.current.accentText) else MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -461,10 +556,12 @@ private fun PermRow(title: String, subtitle: String, ok: Boolean, onGrant: () ->
 }
 
 @Composable
-private fun SwitchRow(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(value, onChange)
+        val pal = LocalAppPalette.current
+        Switch(value, onChange, colors = androidx.compose.material3.SwitchDefaults.colors(
+            checkedTrackColor = pc(pal.accent), checkedThumbColor = pc(pal.onAccent), checkedBorderColor = pc(pal.accent)))
     }
 }
 
@@ -475,26 +572,23 @@ fun PermissionsSection(missing: Int, content: @Composable () -> Unit) {
     val ok = missing == 0
     val pal = LocalAppPalette.current
     val fg = if (ok) pc(pal.okFg) else pc(pal.error)
-    val bg = (if (ok) pc(pal.okBg) else pc(pal.errorBg)).copy(alpha = 0.35f)
-    Column(Modifier.fillMaxWidth()) {
+    GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).animateContentSize(),
+        border = if (ok) null else fg.copy(alpha = 0.5f)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().background(bg).clickable { open = !open }.padding(horizontal = 16.dp, vertical = 13.dp),
+            modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            Icon(if (ok) Icons.Default.CheckCircle else Icons.Default.Warning, null, Modifier.size(24.dp), tint = fg)
-            Spacer(Modifier.width(20.dp))
+            IconBubble(if (ok) androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_shield) else Icons.Default.Warning,
+                color = fg)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Zgody", style = MaterialTheme.typography.bodyLarge)
-                Text(if (ok) "Wszystko OK" else "Brakuje ${zgod(missing)}", style = MaterialTheme.typography.bodyMedium, color = fg)
+                Text("Zgody", style = MaterialTheme.typography.titleMedium)
+                Text(if (ok) "Wszystko OK" else "Brakuje ${zgod(missing)}", style = MaterialTheme.typography.bodySmall, color = fg)
             }
             Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, if (open) "Zwiń" else "Rozwiń",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        androidx.compose.animation.AnimatedVisibility(visible = open,
-            enter = androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.shrinkVertically()) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
-        }
-        HorizontalDivider(color = pc(pal.line2))
+        if (open) Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
     }
 }
 
@@ -547,7 +641,7 @@ private fun BackupSection(vm: MainViewModel) {
         "Kopia danych",
         if (last > 0) "Ostatnia kopia: " + java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault())
             .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")) else "Brak kopii",
-        Icons.Default.Info,
+        androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_backup), iconColor = SectionColors.Purple,
     ) {
         Text("Statystyki są tylko w telefonie – zrób kopię (np. na Dysk Google albo do Pobranych).",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -601,7 +695,7 @@ private fun DiagSection(vm: MainViewModel) {
     CollapsibleSectionCard(
         "Diagnostyka",
         if (size > 0) "Log błędów: ${(size + 1023) / 1024} KB" else "Log błędów pusty",
-        Icons.Default.Info,
+        androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_bug), iconColor = SectionColors.Red,
     ) {
         Text("Aplikacja zapisuje w telefonie awarie, błędy synchronizacji i zawieszenia ekranu. " +
             "Gdy coś się zawiesza, wyślij log – pomoże znaleźć przyczynę.",
@@ -617,3 +711,7 @@ private fun DiagSection(vm: MainViewModel) {
         }
     }
 }
+
+/** Nazwa wersji aplikacji (np. "1.12"). */
+internal fun appVersionName(ctx: android.content.Context): String =
+    runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()

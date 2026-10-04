@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
@@ -18,7 +19,14 @@ fun AppRoot(vm: MainViewModel) {
         pl.motak.zamowienia.data.Prefs.THEME_DARK -> true
         else -> systemDark
     }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // przewodnik pierwszego uruchomienia (albo tylko brakujące zgody dla zalogowanych)
+    var onboarding by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(Onboarding.startStep(ctx, vm.prefs) ?: -1) }
     ZamowieniaTheme(dark = dark, style = p.colorStyle) {
+        if (onboarding >= 0) {
+            OnboardingScreen(vm, onboarding) { vm.prefs.onboardingDone = true; onboarding = -1; vm.screen.value = Screen.List }
+            return@ZamowieniaTheme
+        }
         val screen by vm.screen.collectAsStateWithLifecycle()
         BackHandler(enabled = screen != Screen.List) {
             vm.screen.value = if (screen is Screen.Edit) vm.editReturn else Screen.List

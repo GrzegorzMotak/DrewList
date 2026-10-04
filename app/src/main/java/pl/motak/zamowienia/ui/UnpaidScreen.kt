@@ -82,25 +82,17 @@ fun UnpaidContent(
     val groups = remember(unpaid) { OrderGroups.group(unpaid) }
     val mp = remember(unpaid) { unpaid.sumOf { Stats.mp(it.title) } }
     val amount = remember(unpaid, prices) { unpaid.sumOf { Stats.mp(it.title) * (prices.forTitle(it.title) ?: 0.0) } }
-    androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics) {
+    val buzzUndo = rememberBuzz(undo = true)
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     val undoScope = androidx.compose.runtime.rememberCoroutineScope()
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Niezapłacone")
-                        Text(
-                            ClientHistory.plural(unpaid.size, "zamówienie", "zamówienia", "zamówień") +
-                                (if (mp > 0) " • " + Stats.fmtMp(mp) else "") + (if (amount > 0) " • " + Stats.fmtMoney(amount) else ""),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wstecz") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            GlassTopBar(
+                "Niezapłacone", onBack,
+                ClientHistory.plural(unpaid.size, "zamówienie", "zamówienia", "zamówień") +
+                    (if (mp > 0) " • " + Stats.fmtMp(mp) else "") + (if (amount > 0) " • " + Stats.fmtMoney(amount) else ""),
             )
         },
     ) { pad ->
@@ -110,10 +102,10 @@ fun UnpaidContent(
         ) {
             if (unpaid.isEmpty()) item(key = "empty") { EmptyState("Wszystko zapłacone", "Zamówienia oznaczone „Zapłaci później” pojawią się tutaj.") }
             else item(key = "hint") {
-                Column(Modifier.padding(horizontal = if (LocalAppPalette.current.grouped) 0.dp else 16.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                     FlatCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
-                            Text("Do zapłaty", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("DO ZAPŁATY", style = MaterialTheme.typography.labelLarge, color = pc(LocalAppPalette.current.payFg))
                             Text(Stats.fmtMoney(amount), style = MaterialTheme.typography.headlineMedium, color = pc(LocalAppPalette.current.payFg))
                             Text(ClientHistory.plural(unpaid.size, "zamówienie", "zamówienia", "zamówień") + (if (mp > 0) " • " + Stats.fmtMp(mp) else ""),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
@@ -132,7 +124,7 @@ fun UnpaidContent(
                         o, first = i == 0, last = i == g.orders.lastIndex, listName = prefs.listNames[o.listId],
                         onClick = { onOpen(o) }, onToggle = {
                             onRestore(o)
-                            undoScope.launch { showUndo(snack, (if (o.isCompleted) "Przywrócono: " else "Zrealizowano: ") + o.title.ifBlank { "zamówienie" }) { onUndo(o) } }
+                            undoScope.launch { showUndo(snack, onHaptic = buzzUndo, text = (if (o.isCompleted) "Przywrócono: " else "Zrealizowano: ") + o.title.ifBlank { "zamówienie" }) { onUndo(o) } }
                         }, onCall = onCall,
                         onCancel = { c -> onCancel(o, c) }, onDelete = { onDelete(o) }, onStar = { onStar(o) },
                         modifier = Modifier.animateItem(),

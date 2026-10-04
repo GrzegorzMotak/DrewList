@@ -2,6 +2,8 @@ package pl.motak.zamowienia.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,33 +51,58 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pl.motak.zamowienia.data.PhoneUtils
 
-/** Mała obrysowana plakietka w stylu Google Tasks. */
+/** Panel „szkło”: półprzezroczyste szare tło + delikatna ramka, zaokrąglone rogi. */
+@Composable
+fun Modifier.glass(
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp),
+    border: Color? = null, fill: Color? = null,
+): Modifier {
+    val p = LocalAppPalette.current
+    return this.clip(shape).background(fill ?: pc(p.glass), shape)
+        .border(1.dp, border ?: pc(p.glassBorder), shape)
+}
+
+/** Kolumna na panelu „szkło”. */
+@Composable
+fun GlassPanel(
+    modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp),
+    border: Color? = null, fill: Color? = null, onClick: (() -> Unit)? = null,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Column(modifier.glass(shape, border, fill).let { if (onClick != null) it.clickable(onClick = onClick) else it }, content = content)
+}
+
+/** Kolorowa plakietka (tło tonalne). */
+@Composable
+fun TonalChip(text: String, fg: Color, bg: Color, icon: ImageVector? = null, modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(13.dp), tint = fg); Spacer(Modifier.width(4.dp)) }
+        Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1)
+    }
+}
+
+/** Zgodność: plakietka obrysowana → teraz tonalna w kolorze [fg]. */
 @Composable
 fun OutlineChip(text: String, fg: Color, border: Color = fg, icon: ImageVector? = null, modifier: Modifier = Modifier) {
-    Surface(
-        color = Color.Transparent, contentColor = fg, shape = RoundedCornerShape(6.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, border), modifier = modifier,
-    ) {
-        Row(Modifier.padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) { Icon(icon, null, Modifier.size(13.dp)); Spacer(Modifier.width(4.dp)) }
-            Text(text, style = MaterialTheme.typography.labelMedium)
-        }
-    }
+    TonalChip(text, fg, fg.copy(alpha = 0.16f), icon, modifier)
 }
 
 @Composable
 fun PayLaterBadge(modifier: Modifier = Modifier) {
     val p = LocalAppPalette.current
-    OutlineChip("Zapłaci później", pc(p.payFg), pc(p.payBorder), modifier = modifier)
+    TonalChip("Zapłaci później", pc(p.payFg), pc(p.payBg), androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), modifier)
 }
 
 @Composable
 fun StatusBadge(done: Boolean, modifier: Modifier = Modifier, cancelled: Boolean = false) {
     val p = LocalAppPalette.current
     when {
-        cancelled -> OutlineChip("Rezygnacja", pc(p.error), icon = Icons.Default.Close, modifier = modifier)
-        done -> OutlineChip("Zrealizowane", pc(p.okFg), icon = Icons.Default.Check, modifier = modifier)
-        else -> OutlineChip("Do realizacji", pc(p.sub2), pc(p.line), modifier = modifier)
+        cancelled -> TonalChip("Rezygnacja", pc(p.error), pc(p.errorBg), Icons.Default.Close, modifier)
+        done -> TonalChip("Zrealizowane", pc(p.okFg), pc(p.okBg), Icons.Default.Check, modifier)
+        else -> TonalChip("Do realizacji", pc(p.sub2), pc(p.glass), null, modifier)
     }
 }
 
@@ -84,7 +113,7 @@ fun PhoneChip(phone9: String, onClick: () -> Unit) {
         label = { Text(PhoneUtils.pretty(phone9)) },
         leadingIcon = { Icon(Icons.Default.Phone, "Zadzwoń", Modifier.size(AssistChipDefaults.IconSize)) },
         colors = AssistChipDefaults.assistChipColors(
-            leadingIconContentColor = MaterialTheme.colorScheme.tertiary,
+            leadingIconContentColor = MaterialTheme.colorScheme.primary,
         ),
     )
 }
@@ -102,71 +131,87 @@ fun DueChip(text: String, overdue: Boolean, onClick: () -> Unit = {}) {
     )
 }
 
-/** Płaska karta (bez cienia) – tło surfaceContainer. */
+/** Karta = panel „szkło” (bez cienia). */
 @Composable
 fun FlatCard(
     modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
-    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.large,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp),
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
-) {
-    val colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-    if (onClick != null) androidx.compose.material3.Card(onClick = onClick, modifier = modifier, shape = shape, colors = colors, content = content)
-    else androidx.compose.material3.Card(modifier = modifier, shape = shape, colors = colors, content = content)
+) = GlassPanel(modifier, shape, onClick = onClick, content = content)
+
+/** Kolory ikon sekcji ustawień (kolorowe kafelki). */
+object SectionColors {
+    val Blue = Color(0xFF5B9BFF); val Green = Color(0xFF4CC878); val Cyan = Color(0xFF3FC6D8)
+    val Orange = Color(0xFFFF9F1C); val Yellow = Color(0xFFFFCA28); val Purple = Color(0xFFB388FF)
+    val Red = Color(0xFFFF6B5E); val Gray = Color(0xFF9E9E9E); val Pink = Color(0xFFFF7EB6)
 }
 
-/** Sekcja (płaska, jak w Google Tasks): ikona, tytuł, treść, linia pod spodem. */
+/** Sekcja ustawień: panel „szkło” z kolorową ikoną i tytułem. */
 @Composable
-fun SectionCard(title: String, icon: ImageVector, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+fun SectionCard(title: String, icon: ImageVector, modifier: Modifier = Modifier, iconColor: Color = Color.Unspecified, content: @Composable () -> Unit) {
+    GlassPanel(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBubble(icon)
-                Spacer(Modifier.width(20.dp))
-                Text(title, style = MaterialTheme.typography.bodyLarge)
+                IconBubble(icon, color = iconColor)
+                Spacer(Modifier.width(14.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium)
             }
             content()
         }
-        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
-/** Sekcja zwijana (domyślnie zwinięta); pod tytułem jednolinijkowe podsumowanie. Płaska, z linią. */
+/** Sekcja zwijana (domyślnie zwinięta) na panelu „szkło”; pod tytułem jednolinijkowe podsumowanie. */
 @Composable
 fun CollapsibleSectionCard(
     title: String, summary: String, icon: ImageVector, modifier: Modifier = Modifier,
-    initiallyExpanded: Boolean = false, summaryColor: Color = Color.Unspecified, content: @Composable () -> Unit,
+    initiallyExpanded: Boolean = false, summaryColor: Color = Color.Unspecified, iconColor: Color = Color.Unspecified,
+    content: @Composable () -> Unit,
 ) {
     var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(initiallyExpanded) }
-    Column(modifier.fillMaxWidth().animateContentSize()) {
+    val p = LocalAppPalette.current
+    GlassPanel(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).animateContentSize(),
+        border = if (open) pc(p.accentBorder).copy(alpha = 0.55f) else null,
+    ) {
         Row(
-            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 13.dp),
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconBubble(icon)
-            Spacer(Modifier.width(20.dp))
+            IconBubble(icon, color = iconColor)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                Text(summary, style = MaterialTheme.typography.bodyMedium,
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(summary, style = MaterialTheme.typography.bodySmall,
                     color = if (summaryColor != Color.Unspecified) summaryColor else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(
                 if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                if (open) "Zwiń" else "Rozwiń", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (open) "Zwiń" else "Rozwiń", tint = if (open) pc(p.accentText) else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (open) {
-            Column(Modifier.padding(start = 60.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(start = 66.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 content()
             }
         }
-        androidx.compose.material3.HorizontalDivider(color = LocalAppPalette.current.line2.let { pc(it) })
     }
 }
 
-/** Ikona sekcji – zwykła szara ikona (bez kółka), jak w Google Tasks. */
+/** Etykieta w treści sekcji (kolor akcentu, wersaliki). */
 @Composable
-fun IconBubble(icon: ImageVector, size: Int = 24) {
-    Icon(icon, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(size.dp))
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text.uppercase(), style = MaterialTheme.typography.labelMedium.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.6f, androidx.compose.ui.unit.TextUnitType.Sp)),
+        color = pc(LocalAppPalette.current.accentText), modifier = modifier)
+}
+
+/** Ikona sekcji – kolorowy kafelek (38 dp) z ikoną. */
+@Composable
+fun IconBubble(icon: ImageVector, size: Int = 21, color: Color = Color.Unspecified) {
+    val c = if (color != Color.Unspecified) color else pc(LocalAppPalette.current.accent)
+    Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = c, modifier = Modifier.size(size.dp))
+    }
 }
 
 /** Duża "ilustracja" pustego stanu – stos polan narysowany kształtami. */
@@ -211,23 +256,25 @@ val LocalTileSize = androidx.compose.runtime.staticCompositionLocalOf { TileSize
 fun ActionTile(
     icon: ImageVector, text: String, container: androidx.compose.ui.graphics.Color,
     content: androidx.compose.ui.graphics.Color, onClick: () -> Unit, modifier: Modifier = Modifier,
-    contentDescription: String? = null,
+    contentDescription: String? = null, iconTint: Color = Color.Unspecified, border: Color? = null,
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(13.dp),
         color = container,
         contentColor = content,
-        modifier = modifier.height(when (LocalTileSize.current) { TileSize.COMPACT -> 40.dp; TileSize.NORMAL -> 52.dp; TileSize.LARGE -> 64.dp }),
+        border = border?.let { androidx.compose.foundation.BorderStroke(1.dp, it) },
+        modifier = modifier.height(when (LocalTileSize.current) { TileSize.COMPACT -> 38.dp; TileSize.NORMAL -> 44.dp; TileSize.LARGE -> 56.dp }),
     ) {
         val ts = LocalTileSize.current
         Row(Modifier.padding(horizontal = if (ts == TileSize.COMPACT) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription, Modifier.size(when (ts) { TileSize.COMPACT -> 18.dp; TileSize.NORMAL -> 22.dp; TileSize.LARGE -> 28.dp }))
+            Icon(icon, contentDescription, Modifier.size(when (ts) { TileSize.COMPACT -> 17.dp; TileSize.NORMAL -> 19.dp; TileSize.LARGE -> 24.dp }),
+                tint = if (iconTint != Color.Unspecified) iconTint else androidx.compose.material3.LocalContentColor.current)
             Spacer(Modifier.width(8.dp))
             Text(
                 text, style = when (ts) {
                     TileSize.COMPACT -> MaterialTheme.typography.labelMedium
-                    TileSize.NORMAL -> MaterialTheme.typography.labelLarge
+                    TileSize.NORMAL -> MaterialTheme.typography.labelLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(14.5f, androidx.compose.ui.unit.TextUnitType.Sp))
                     TileSize.LARGE -> MaterialTheme.typography.titleMedium
                 }, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -236,32 +283,24 @@ fun ActionTile(
     }
 }
 
-/** Wiersz: telefon (dzwoń) + adres (nawiguj) – małe szare ikony z tekstem (styl Google Tasks), oba klikalne. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** Duże przyciski: telefon (wypełniony akcentem) + adres (antracyt, ikona w kolorze akcentu). */
 @Composable
 fun ContactRow(phone: String?, address: String?, modifier: Modifier = Modifier) {
     if (phone.isNullOrBlank() && address.isNullOrBlank()) return
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val ts = LocalTileSize.current
-    val big = ts == TileSize.LARGE || LocalAppPalette.current.large
-    val style = if (big) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium
-    val iconSize = if (big) 18.dp else 16.dp
-    val vpad = when (ts) { TileSize.COMPACT -> 3.dp; TileSize.NORMAL -> 5.dp; TileSize.LARGE -> 8.dp }
-    androidx.compose.foundation.layout.FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        @Composable
-        fun link(icon: ImageVector, text: String, desc: String, onClick: () -> Unit) {
-            Row(
-                Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = desc, onClick = onClick)
-                    .padding(start = 2.dp, end = 10.dp, top = vpad, bottom = vpad),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(icon, desc, Modifier.size(iconSize), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(6.dp))
-                Text(text, style = style, color = MaterialTheme.colorScheme.secondary)
-            }
-        }
-        if (!phone.isNullOrBlank()) link(Icons.Default.Phone, PhoneUtils.short(phone), "Zadzwoń") { pl.motak.zamowienia.call.Actions.dial(ctx, phone) }
-        if (!address.isNullOrBlank()) link(Icons.Default.LocationOn, address, "Nawiguj") { pl.motak.zamowienia.call.Actions.navigate(ctx, address) }
+    val p = LocalAppPalette.current
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!phone.isNullOrBlank()) ActionTile(
+            Icons.Default.Phone, PhoneUtils.short(phone), pc(p.accent), pc(p.onAccent),
+            onClick = { pl.motak.zamowienia.call.Actions.dial(ctx, phone) },
+            modifier = Modifier.weight(1f), contentDescription = "Zadzwoń", border = pc(p.accent),
+        )
+        if (!address.isNullOrBlank()) ActionTile(
+            Icons.Default.LocationOn, address, pc(p.anth), pc(p.onAnth),
+            onClick = { pl.motak.zamowienia.call.Actions.navigate(ctx, address) },
+            modifier = Modifier.weight(if (phone.isNullOrBlank()) 1f else 1.35f), contentDescription = "Nawiguj",
+            iconTint = pc(p.accent), border = Color.White.copy(alpha = 0.10f),
+        )
     }
 }
 
@@ -271,13 +310,13 @@ fun ChoiceRow(options: List<String>, selected: String?, onSelect: (String) -> Un
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { opt ->
             val sel = opt == selected
-            val bg by animateColorAsState(if (sel) MaterialTheme.colorScheme.primary else Color.Transparent, label = "choiceBg")
-            val fg by animateColorAsState(if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, label = "choiceFg")
+            val bg by animateColorAsState(if (sel) pc(LocalAppPalette.current.accent) else pc(LocalAppPalette.current.glass), label = "choiceBg")
+            val fg by animateColorAsState(if (sel) pc(LocalAppPalette.current.onAccent) else MaterialTheme.colorScheme.onSurface, label = "choiceFg")
             Surface(
                 onClick = { onSelect(opt) },
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(11.dp),
                 color = bg, contentColor = fg,
-                border = if (sel) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = if (sel) null else androidx.compose.foundation.BorderStroke(1.dp, pc(LocalAppPalette.current.glassBorder)),
                 modifier = Modifier.weight(1f).height(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -304,12 +343,12 @@ fun ChoiceRowWithField(
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { opt ->
             val sel = opt == selected && custom.isBlank()
-            val bg by animateColorAsState(if (sel) MaterialTheme.colorScheme.primary else Color.Transparent, label = "choiceBg")
-            val fg by animateColorAsState(if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, label = "choiceFg")
+            val bg by animateColorAsState(if (sel) pc(LocalAppPalette.current.accent) else pc(LocalAppPalette.current.glass), label = "choiceBg")
+            val fg by animateColorAsState(if (sel) pc(LocalAppPalette.current.onAccent) else MaterialTheme.colorScheme.onSurface, label = "choiceFg")
             Surface(
                 onClick = { onSelect(opt) },
-                shape = RoundedCornerShape(8.dp), color = bg, contentColor = fg,
-                border = if (sel) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = RoundedCornerShape(11.dp), color = bg, contentColor = fg,
+                border = if (sel) null else androidx.compose.foundation.BorderStroke(1.dp, pc(LocalAppPalette.current.glassBorder)),
                 modifier = Modifier.weight(1f).height(height),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -321,11 +360,11 @@ fun ChoiceRowWithField(
             }
         }
         val active = custom.isNotBlank()
-        val bg by animateColorAsState(if (active) MaterialTheme.colorScheme.primary else Color.Transparent, label = "fieldBg")
-        val fg = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+        val bg by animateColorAsState(if (active) pc(LocalAppPalette.current.accent) else pc(LocalAppPalette.current.glass), label = "fieldBg")
+        val fg = if (active) pc(LocalAppPalette.current.onAccent) else MaterialTheme.colorScheme.onSurface
         Surface(
-            shape = RoundedCornerShape(8.dp), color = bg, contentColor = fg,
-            border = if (active) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(11.dp), color = bg, contentColor = fg,
+            border = if (active) null else androidx.compose.foundation.BorderStroke(1.dp, pc(LocalAppPalette.current.glassBorder)),
             modifier = Modifier.weight(1f).height(height),
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -352,7 +391,7 @@ fun ChoiceRowWithField(
 /** Gwiazdka jak w Google Tasks (pełna = priorytet). */
 @Composable
 fun StarIcon(starred: Boolean, modifier: Modifier = Modifier) {
-    if (starred) Icon(Icons.Default.Star, "Usuń gwiazdkę", tint = MaterialTheme.colorScheme.primary, modifier = modifier)
+    if (starred) Icon(Icons.Default.Star, "Usuń gwiazdkę", tint = pc(LocalAppPalette.current.accent), modifier = modifier)
     else Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_star_border), "Dodaj gwiazdkę",
         tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
@@ -360,4 +399,33 @@ fun StarIcon(starred: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun StarButton(starred: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick) { StarIcon(starred) }
+}
+
+/** Górny pasek podekranów: panel „szkło” z przyciskiem Wstecz, tytułem i podtytułem. */
+@Composable
+fun GlassTopBar(
+    title: String, onBack: () -> Unit, subtitle: String? = null,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+) {
+    val p = LocalAppPalette.current
+    Column(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+        GlassPanel(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), shape = RoundedCornerShape(22.dp)) {
+            Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(pc(p.glass))
+                        .border(1.dp, pc(p.glassBorder), RoundedCornerShape(12.dp)).clickable(onClickLabel = "Wstecz", onClick = onBack),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, "Wstecz", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    actions()
+                }
+            }
+        }
+    }
 }
