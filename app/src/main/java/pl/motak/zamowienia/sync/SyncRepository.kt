@@ -19,6 +19,7 @@ import retrofit2.HttpException
 class SyncRepository(private val context: Context) {
     private val dao = AppDatabase.get(context).orders()
     private val prefs = Prefs(context)
+    private val deliveryLog = pl.motak.zamowienia.data.DeliveryLog(context)
 
     private suspend fun api(): TasksApi {
         val token = GoogleAuth.tokenSilently(context) ?: throw NotSignedInException()
@@ -117,12 +118,15 @@ class SyncRepository(private val context: Context) {
                     notes = t.notes.orEmpty(),
                     due = t.due,
                     status = t.status ?: Order.STATUS_OPEN,
+                    completedAt = t.completed,
                     remoteUpdated = t.updated,
                     phones = PhoneUtils.phonesColumn(t.title, t.notes),
                     dirty = false,
                     deleted = false,
                 )
-                if (local == null) dao.insert(merged) else if (merged != local) dao.update(merged)
+                val localId = if (local == null) dao.insert(merged) else { if (merged != local) dao.update(merged); local.localId }
+                // lokalne statystyki (nie są wysyłane do Google)
+                deliveryLog.onOrderState(merged.copy(localId = localId))
             }
             // usunięte zdalnie
             for (o in dao.syncedInList(listId)) {

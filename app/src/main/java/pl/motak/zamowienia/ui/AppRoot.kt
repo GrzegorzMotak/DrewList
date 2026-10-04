@@ -23,6 +23,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.List -> OrderListScreen(vm)
                 is Screen.Edit -> EditOrderScreen(vm, s.id, s.phone)
                 Screen.Settings -> SettingsScreen(vm)
+                Screen.Stats -> StatsScreen(vm)
             }
         }
     }

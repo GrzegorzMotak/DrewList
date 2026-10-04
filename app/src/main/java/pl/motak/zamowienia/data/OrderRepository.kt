@@ -33,8 +33,14 @@ class OrderRepository(private val context: Context) {
             phones = PhoneUtils.phonesColumn(order.title, notes),
             dirty = true,
             localUpdatedAt = System.currentTimeMillis(),
+            completedAt = when {
+                !order.isCompleted -> null
+                order.completedAt != null -> order.completedAt
+                else -> java.time.Instant.now().toString()
+            },
         )
         val id = if (o.localId == 0L) dao.insert(o) else { dao.update(o); o.localId }
+        DeliveryLog(context).onOrderState(o.copy(localId = id))
         if (syncNow && prefs.signedIn) SyncWorker.syncNow(context)
         return id
     }

@@ -17,6 +17,8 @@ data class Order(
     /** "needsAction" lub "completed" */
     val status: String = STATUS_OPEN,
     val remoteUpdated: String? = null,
+    /** Data ukończenia z Google Tasks (RFC3339) lub lokalna chwila odhaczenia. */
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val completedAt: String? = null,
     /** Znormalizowane numery (ostatnie 9 cyfr) w postaci ",600123456,500111222," */
     val phones: String = "",
     val dirty: Boolean = false,

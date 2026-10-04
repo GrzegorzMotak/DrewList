@@ -26,6 +26,7 @@ sealed interface Screen {
     data object List : Screen
     data class Edit(val id: Long?, val phone: String? = null) : Screen
     data object Settings : Screen
+    data object Stats : Screen
 }
 
 data class PrefsState(
@@ -39,6 +40,9 @@ data class PrefsState(
     val showAfterCall: Boolean = true,
     val overlayEnabled: Boolean = true,
     val syncInterval: Int = 30,
+    val price: String = "",
+    val price25: String = "",
+    val price33: String = "",
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -59,6 +63,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             prefs.signedIn, prefs.accountEmail, prefs.lastSync, prefs.lastSyncError,
             prefs.selectedLists, prefs.defaultList, prefs.listNames,
             prefs.showAfterCall, prefs.overlayEnabled, prefs.syncIntervalMinutes,
+            prefs.price, prefs.price25, prefs.price33,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState())
 
@@ -76,6 +81,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 (qDigits.length >= 3 && o.phones.contains(qDigits.takeLast(9))))
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val stats: StateFlow<pl.motak.zamowienia.data.StatsResult> = combine(
+        AppDatabase.get(app).deliveries().observeAll(), repo.observeAll(), prefs.changes()
+    ) { deliveries, all, _ ->
+        pl.motak.zamowienia.data.Stats.compute(deliveries, all, pl.motak.zamowienia.data.Prices.from(prefs))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000),
+        pl.motak.zamowienia.data.Stats.compute(emptyList(), emptyList(), pl.motak.zamowienia.data.Prices(null, null, null)))
 
     fun message(m: String?) { _message.value = m }
 

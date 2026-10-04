@@ -5,15 +5,32 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [Order::class], version = 1, exportSchema = false)
+@Database(entities = [Order::class, Delivery::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun orders(): OrderDao
+    abstract fun deliveries(): DeliveryDao
 
     companion object {
+        /** v1 -> v2: kolumna completedAt (dane zachowane). */
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE orders ADD COLUMN completedAt TEXT DEFAULT NULL")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `deliveries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`orderLocalId` INTEGER NOT NULL, `remoteId` TEXT, `title` TEXT NOT NULL, `mp` REAL NOT NULL, " +
+                        "`length` TEXT NOT NULL, `pricePerMp` REAL, `amount` REAL NOT NULL, `completedDate` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_deliveries_orderLocalId` ON `deliveries` (`orderLocalId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_deliveries_remoteId` ON `deliveries` (`remoteId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_deliveries_completedDate` ON `deliveries` (`completedDate`)")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "zamowienia.db")
-                .fallbackToDestructiveMigration()
+                .addMigrations(MIGRATION_1_2)
                 .build().also { instance = it }
         }
     }

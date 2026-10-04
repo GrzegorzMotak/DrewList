@@ -64,6 +64,17 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_call_shown_at", 0)
         set(v) = sp.edit().putLong("last_call_shown_at", v).apply()
 
+    /** Ceny za 1 mp w zł (tekst, np. "250" lub "250,50"); puste = brak. */
+    var price: String
+        get() = sp.getString("price", "") ?: ""
+        set(v) = sp.edit().putString("price", v).apply()
+    var price25: String
+        get() = sp.getString("price25", "") ?: ""
+        set(v) = sp.edit().putString("price25", v).apply()
+    var price33: String
+        get() = sp.getString("price33", "") ?: ""
+        set(v) = sp.edit().putString("price33", v).apply()
+
     fun changes(): Flow<Unit> = callbackFlow {
         val l = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(Unit) }
         sp.registerOnSharedPreferenceChangeListener(l)

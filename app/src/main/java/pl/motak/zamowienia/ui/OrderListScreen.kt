@@ -92,6 +92,7 @@ fun OrderListScreen(vm: MainViewModel) {
         onOpen = { vm.screen.value = Screen.Edit(it.localId) },
         onToggleDone = { vm.toggleDone(it) },
         onCall = { n -> pl.motak.zamowienia.call.Actions.dial(ctx, n) },
+        onStats = { vm.screen.value = Screen.Stats },
     )
 }
 
@@ -102,6 +103,7 @@ fun OrderListContent(
     snack: SnackbarHostState,
     onQuery: (String) -> Unit, onToggleShowDone: () -> Unit, onSync: () -> Unit, onSettings: () -> Unit,
     onAdd: () -> Unit, onOpen: (Order) -> Unit, onToggleDone: (Order) -> Unit, onCall: (String) -> Unit,
+    onStats: () -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val open = orders.count { !it.isCompleted }
@@ -125,6 +127,7 @@ fun OrderListContent(
                     actions = {
                         if (syncing) CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), strokeWidth = 2.dp)
                         else IconButton(onClick = onSync) { Icon(Icons.Default.Refresh, "Synchronizuj") }
+                        IconButton(onClick = onStats) { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), "Statystyki") }
                         IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Ustawienia") }
                     },
                     scrollBehavior = scroll,

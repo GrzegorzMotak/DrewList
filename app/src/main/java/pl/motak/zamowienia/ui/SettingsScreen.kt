@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -221,6 +222,17 @@ fun SettingsScreen(vm: MainViewModel) {
                 }
             }
 
+            // ---- ceny
+            SectionCard("Ceny (statystyki)", Icons.Default.ShoppingCart) {
+                Text("Cena zapisuje się przy każdej realizacji – zmiana nie zmienia historii.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PriceField("Cena za 1 mp (zł)", p.price) { vm.prefs.price = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PriceField("25cm (opcj.)", p.price25, Modifier.weight(1f)) { vm.prefs.price25 = it }
+                    PriceField("33cm (opcj.)", p.price33, Modifier.weight(1f)) { vm.prefs.price33 = it }
+                }
+            }
+
             // ---- uprawnienia
             key(tick) {
                 SectionCard("Uprawnienia", Icons.Default.Lock) {
@@ -279,6 +291,17 @@ fun SettingsScreen(vm: MainViewModel) {
             Spacer(Modifier.size(24.dp))
         }
     }
+}
+
+@Composable
+private fun PriceField(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
+    var text by remember(value) { mutableStateOf(value) }
+    OutlinedTextField(
+        text, { v -> val f = v.filter { it.isDigit() || it == ',' || it == '.' }; text = f; onChange(f) },
+        modifier = modifier, label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.small,
+        suffix = { Text("zł") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
 }
 
 @Composable

@@ -1,0 +1,28 @@
+Zamówienia Dzwonek – historia zmian
+===================================
+
+v1.1 (versionCode 2) – 2026-10-04
+- Telefon i adres jako duże przyciski: dzwonienie (domyślnie ekran wybierania, bezpośrednie
+  połączenie po nadaniu opcjonalnego uprawnienia) i nawigacja Google Maps
+  (na liście zamówień, w okienku przy połączeniu i na ekranie edycji).
+- Nowe pole „Adres” zapisywane w notatkach zadania jako linia „Adres: …”. Dla starych zadań
+  adres jest wykrywany automatycznie z pierwszej linii notatek.
+- Formularz zamówienia: przyciski Ilość (5mp / 10mp / Inne) i Długość polana (25cm / 33cm / Inne);
+  tytuł składany automatycznie („10mp 25cm”), stare tytuły rozpoznawane przy edycji.
+  Kolejność: Ilość, Długość, Klient (telefon, adres), Uwagi, Termin i status.
+- Szybkie zamówienie w okienku przy połączeniu: przyciski 5mp/10mp i 25cm/33cm + pole „Inne”.
+- Statystyki (ikona słupków na górnym pasku): dziś / tydzień (pn–nd) / miesiąc / rok –
+  suma mp i kwota w zł, zaplanowane na dziś, wykres tygodnia i roku.
+- Lokalny rejestr zrealizowanych dostaw (tylko w telefonie, nie wysyłany do Google, zostaje
+  po usunięciu zadania). Cena zapisywana przy realizacji – zmiana ceny nie zmienia historii.
+  Po pierwszej synchronizacji do rejestru trafiają też wcześniej ukończone zadania
+  (z datą ukończenia z Google Tasks i aktualną ceną).
+- Ustawienia: „Cena za 1 mp (zł)” oraz opcjonalnie osobno dla 25cm i 33cm.
+- Baza danych v2 (migracja bez utraty danych).
+
+v1.0 (versionCode 1) – 2026-10-04
+- Nowy wygląd (Material 3, kolory drewna, tryb jasny/ciemny), karty zamówień, przesuwanie
+  w prawo = zrealizowane, pociągnięcie w dół = synchronizacja, statusy, okienko przy
+  połączeniu z gradientem.
+- Synchronizacja z Google Tasks, okienko z zamówieniami przy połączeniu przychodzącym,
+  szybkie dodawanie zamówienia, powiadomienie zapasowe, informacja po rozmowie.
