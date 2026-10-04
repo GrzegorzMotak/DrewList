@@ -1,6 +1,20 @@
 Zamówienia Dzwonek – historia zmian
 ===================================
 
+v1.4 (versionCode 5) – 2026-10-04
+- Ekran dodawania/edycji zamówienia kompaktowy – nowe zamówienie mieści się na jednym ekranie:
+  duży podgląd tytułu (np. „7mp 25cm”), rzędy 5mp/10mp/Inne i 25cm/33cm/Inne, pola Telefon,
+  Adres, Uwagi (tej samej wysokości), termin Dziś/Jutro/kalendarz, przycisk Zapisz.
+  Bez kart sekcji i bez zdublowanych przycisków dzwoń/nawiguj.
+  W edycji: menu ⋮ w górnym pasku (Zrealizowane/Przywróć, Zrezygnował / Cofnij rezygnację,
+  Usuń), plakietka statusu przy tytule, mała linia „Dodano / Zrealizowano”.
+- Gwiazdka (priorytet): ikona na karcie (obok ⋮), w górnym pasku edycji i w menu ⋮.
+  Zamówienia z gwiazdką (do realizacji) są na samej górze listy, potem wg terminu.
+  Google Tasks API nie udostępnia gwiazdki, więc zapisywana jest w notatkach jako ukryta
+  linia „Gwiazdka: tak” (synchronizuje się między urządzeniami, ale NIE jest tą samą
+  gwiazdką co w aplikacji Google Tasks). Na ekranie połączenia: „★” przed tytułem.
+- Baza danych v4 (kolumna gwiazdki, dane zachowane).
+
 v1.3 (versionCode 4) – 2026-10-04
 - Gesty na kartach: przesunięcie w LEWO otwiera edycję zamówienia (karta wraca na miejsce),
   w PRAWO – zrealizowane (na zrealizowanych: przywróć). „Zrezygnował” tylko w menu ⋮

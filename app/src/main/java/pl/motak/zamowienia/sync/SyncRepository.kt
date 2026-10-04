@@ -122,6 +122,7 @@ class SyncRepository(private val context: Context) {
                     due = t.due,
                     status = t.status ?: Order.STATUS_OPEN,
                     completedAt = t.completed,
+                    starred = NotesFields.isStarred(t.notes),
                     createdAt = local?.createdAt ?: NotesFields.created(t.notes)?.toString() ?: t.updated,
                     remoteUpdated = t.updated,
                     phones = PhoneUtils.phonesColumn(t.title, t.notes),

@@ -23,6 +23,21 @@ object NotesFields {
         return if (rest.isEmpty()) CANCELLED_LINE else "$CANCELLED_LINE\n$rest"
     }
 
+    private val starLine = Regex("""^\s*gwiazdka\s*:\s*tak\s*$""", RegexOption.IGNORE_CASE)
+    const val STAR_LINE = "Gwiazdka: tak"
+
+    fun isStarred(notes: String?): Boolean = notes.orEmpty().lineSequence().any { starLine.matches(it) }
+
+    fun withoutStarLine(notes: String): String =
+        notes.lineSequence().filterNot { starLine.matches(it) }.joinToString("\n").trim()
+
+    /** Dodaje / usuwa linię "Gwiazdka: tak" (na początku notatek). */
+    fun withStar(notes: String, starred: Boolean): String {
+        val rest = withoutStarLine(notes)
+        if (!starred) return rest
+        return if (rest.isEmpty()) STAR_LINE else "$STAR_LINE\n$rest"
+    }
+
     private val createdLine = Regex("""^\s*dodano\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
     private val doneLine = Regex("""^\s*zrealizowano\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
     private val stampFmt = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
@@ -74,7 +89,7 @@ object NotesFields {
     /** Linia notatek, z której heurystycznie wzięto adres (dla zadań bez "Adres:"). */
     private fun derivedLine(notes: String?): Pair<String, String>? {
         for (l in notes.orEmpty().lineSequence()) {
-            if (l.isBlank() || phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) || createdLine.matches(l) || doneLine.matches(l)) continue
+            if (l.isBlank() || phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) || createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l)) continue
             val cleaned = l.replace(phoneInText, " ").replace(telPrefix, " ")
                 .replace(Regex("""\s{2,}"""), " ")
                 .trim().trim(',', ';', '-', '–', '/', '.', ' ')
@@ -107,7 +122,7 @@ object NotesFields {
         return notes.lineSequence().filterNot { l ->
             when {
                 phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) ||
-                    createdLine.matches(l) || doneLine.matches(l) -> true
+                    createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l) -> true
                 derived != null && !derivedSkipped && l == derived -> { derivedSkipped = true; true }
                 else -> false
             }

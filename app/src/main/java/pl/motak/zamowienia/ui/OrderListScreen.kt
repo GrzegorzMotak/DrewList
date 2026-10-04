@@ -99,6 +99,7 @@ fun OrderListScreen(vm: MainViewModel) {
         onToggleDone = { vm.toggleDone(it) },
         onCancel = { o, c -> vm.setCancelled(o, c) },
         onDelete = { vm.deleteFromList(it) },
+        onStar = { vm.toggleStar(it) },
         onCall = { n -> pl.motak.zamowienia.call.Actions.dial(ctx, n) },
         onStats = { vm.screen.value = Screen.Stats },
     )
@@ -114,6 +115,7 @@ fun OrderListContent(
     onStats: () -> Unit = {},
     onCancel: (Order, Boolean) -> Unit = { _, _ -> },
     onDelete: (Order) -> Unit = {},
+    onStar: (Order) -> Unit = {},
 ) {
     var cancelTarget by remember { mutableStateOf<Order?>(null) }
     var deleteTarget by remember { mutableStateOf<Order?>(null) }
@@ -233,6 +235,7 @@ fun OrderListContent(
                         onCall = onCall,
                         onCancel = { c -> if (c) cancelTarget = o else onCancel(o, false) },
                         onDelete = { deleteTarget = o },
+                        onStar = { onStar(o) },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -288,7 +291,7 @@ private fun SignInBanner(onClick: () -> Unit) {
 @Composable
 private fun SwipeableOrderCard(
     o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit,
-    onCancel: (Boolean) -> Unit, onDelete: () -> Unit = {}, modifier: Modifier = Modifier,
+    onCancel: (Boolean) -> Unit, onDelete: () -> Unit = {}, onStar: () -> Unit = {}, modifier: Modifier = Modifier,
 ) {
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->
@@ -337,13 +340,13 @@ private fun SwipeableOrderCard(
             }
         }
     ) {
-        OrderCard(o, listName, onClick, onToggle, onCall, onCancel, onDelete)
+        OrderCard(o, listName, onClick, onToggle, onCall, onCancel, onDelete, onStar)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit, onCancel: (Boolean) -> Unit = {}, onDelete: () -> Unit = {}) {
+fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit, onCancel: (Boolean) -> Unit = {}, onDelete: () -> Unit = {}, onStar: () -> Unit = {}) {
     val due = Format.dueDate(o.due)
     val overdue = due != null && !o.isCompleted && due.isBefore(LocalDate.now())
     ElevatedCard(
@@ -372,6 +375,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                             color = MaterialTheme.colorScheme.secondary)
                     }
                 }
+                StarButton(o.starred, onStar)
                 var menu by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menu = true }) {
@@ -381,6 +385,10 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text("Edytuj") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
                             onClick = { menu = false; onClick() })
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (o.starred) "Usuń gwiazdkę" else "Dodaj gwiazdkę") },
+                            leadingIcon = { StarIcon(o.starred) },
+                            onClick = { menu = false; onStar() })
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text(if (o.isCompleted) "Przywróć do realizacji" else "Oznacz jako zrealizowane") },
                             leadingIcon = { Icon(if (o.isCompleted) Icons.Default.Refresh else Icons.Default.Check, null) },

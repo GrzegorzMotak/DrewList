@@ -21,6 +21,8 @@ data class Order(
     @androidx.room.ColumnInfo(defaultValue = "NULL") val completedAt: String? = null,
     /** Chwila dodania (Instant ISO) – z linii "Dodano:" albo z pierwszego importu z Google. */
     @androidx.room.ColumnInfo(defaultValue = "NULL") val createdAt: String? = null,
+    /** Gwiazdka (priorytet) – w Google zapisywana jako linia "Gwiazdka: tak" w notatkach. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val starred: Boolean = false,
     /** Znormalizowane numery (ostatnie 9 cyfr) w postaci ",600123456,500111222," */
     val phones: String = "",
     val dirty: Boolean = false,

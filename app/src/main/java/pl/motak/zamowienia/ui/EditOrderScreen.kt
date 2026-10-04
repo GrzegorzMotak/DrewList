@@ -62,6 +62,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -91,6 +94,7 @@ class EditFormState(
     var listId by mutableStateOf(listId)
     var address by mutableStateOf(address)
     var cancelled by mutableStateOf(false)
+    var starred by mutableStateOf(false)
 
     init { setTitle(title) }
 
@@ -133,7 +137,8 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?) {
                 form.setTitle(o.title)
                 form.address = NotesFields.explicitAddress(o.notes).orEmpty()
                 form.cancelled = o.isCompleted && NotesFields.isCancelled(o.notes)
-                form.notes = NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
+                form.starred = o.starred
+                form.notes = NotesFields.withoutStarLine(NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes)))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
                 form.phone = PhoneUtils.extractAll(o.notes).firstOrNull()?.let { PhoneUtils.pretty(it) } ?: ""
             }
             ready = true
@@ -164,6 +169,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?) {
                     title = form.title.trim(),
                     notes = NotesFields.copyMeta(base.notes, NotesFields.withAddress(form.notes.trim(), form.address)),
                     due = form.due,
+                    starred = form.starred,
                     listId = if (base.remoteId == null) form.listId else base.listId,
                 ).let { o -> form.phone.takeIf { it.isNotBlank() }?.let { o.copy(notes = vm.repo.notesWithPhone(o.notes, it)) } ?: o },
                 c, close = true,
@@ -178,6 +184,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?) {
                         NotesFields.withCancelled(NotesFields.withAddress(form.notes.trim(), form.address), form.cancelled && form.done)),
                     due = form.due,
                     status = if (form.done) Order.STATUS_DONE else Order.STATUS_OPEN,
+                    starred = form.starred,
                     listId = if (base.remoteId == null) form.listId else base.listId,
                 ),
                 form.phone.takeIf { it.isNotBlank() }
@@ -202,11 +209,37 @@ fun EditOrderContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isNew) "Nowe zamówienie" else "Edycja zamówienia") },
+                title = { Text(if (isNew) "Nowe zamówienie" else "Edycja zamówienia", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wstecz") } },
                 actions = {
-                    if (canDelete) IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Default.Delete, "Usuń", tint = MaterialTheme.colorScheme.error)
+                    StarButton(form.starred) { form.starred = !form.starred }
+                    if (canDelete) {
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Więcej") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                if (!(form.cancelled && form.done)) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (form.done) "Przywróć do realizacji" else "Oznacz jako zrealizowane") },
+                                        leadingIcon = { Icon(if (form.done) Icons.Default.Refresh else Icons.Default.Check, null) },
+                                        onClick = { menu = false; form.done = !form.done })
+                                    DropdownMenuItem(
+                                        text = { Text("Zrezygnował", color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = { Icon(Icons.Default.Close, null, tint = MaterialTheme.colorScheme.error) },
+                                        onClick = { menu = false; confirmCancel = true })
+                                } else {
+                                    DropdownMenuItem(
+                                        text = { Text("Cofnij rezygnację") },
+                                        leadingIcon = { Icon(Icons.Default.Refresh, null) },
+                                        onClick = { menu = false; onCancelOrder(false) })
+                                }
+                                androidx.compose.material3.HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Usuń", color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                    onClick = { menu = false; confirmDelete = true })
+                            }
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -214,16 +247,16 @@ fun EditOrderContent(
         },
         bottomBar = {
             Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
-                Column(Modifier.navigationBarsPadding().imePadding().padding(16.dp)) {
+                Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
                     if (!prefs.signedIn) {
                         Text("Zapisze się lokalnie i trafi do Google Tasks po zalogowaniu.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 8.dp))
+                            modifier = Modifier.padding(bottom = 6.dp))
                     }
                     Button(
                         onClick = onSave,
                         enabled = form.title.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = MaterialTheme.shapes.medium,
                     ) {
                         Icon(Icons.Default.Check, null)
@@ -236,132 +269,85 @@ fun EditOrderContent(
     ) { pad ->
         if (!ready) return@Scaffold
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SectionCard("Zamówienie", Icons.Default.ShoppingCart) {
-                Text("Ilość", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ChoiceRowWithField(
-                    TitleParts.AMOUNTS, form.amountChoice, if (form.amountChoice == TitleParts.OTHER) form.amountCustom else "", "mp",
-                    onSelect = { form.amountChoice = it; form.amountCustom = "" },
-                    onCustom = { v -> form.amountCustom = v; form.amountChoice = if (v.isBlank()) "" else TitleParts.OTHER },
+            // podgląd tytułu (na żywo)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    form.title.ifBlank { "Wybierz ilość i długość" },
+                    style = if (form.title.isBlank()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = if (form.title.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(4.dp))
-                Text("Długość polana", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ChoiceRowWithField(
-                    TitleParts.LENGTHS, form.lengthChoice, if (form.lengthChoice == TitleParts.OTHER) form.lengthCustom else "", "cm",
-                    onSelect = { form.lengthChoice = it; form.lengthCustom = "" },
-                    onCustom = { v -> form.lengthCustom = v; form.lengthChoice = if (v.isBlank()) "" else TitleParts.OTHER },
-                )
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tytuł: ", style = MaterialTheme.typography.bodyMedium)
-                        Text(form.title.ifBlank { "wybierz ilość i długość" }, style = MaterialTheme.typography.titleMedium)
-                    }
-                }
+                if (!isNew) StatusBadge(form.done, cancelled = form.cancelled && form.done)
             }
+            ChoiceRowWithField(
+                TitleParts.AMOUNTS, form.amountChoice, if (form.amountChoice == TitleParts.OTHER) form.amountCustom else "", "mp",
+                onSelect = { form.amountChoice = it; form.amountCustom = "" },
+                onCustom = { v -> form.amountCustom = v; form.amountChoice = if (v.isBlank()) "" else TitleParts.OTHER },
+                height = 48.dp,
+            )
+            ChoiceRowWithField(
+                TitleParts.LENGTHS, form.lengthChoice, if (form.lengthChoice == TitleParts.OTHER) form.lengthCustom else "", "cm",
+                onSelect = { form.lengthChoice = it; form.lengthCustom = "" },
+                onCustom = { v -> form.lengthCustom = v; form.lengthChoice = if (v.isBlank()) "" else TitleParts.OTHER },
+                height = 48.dp,
+            )
+            Spacer(Modifier.height(2.dp))
+            OutlinedTextField(
+                form.phone, { form.phone = it }, Modifier.fillMaxWidth(),
+                label = { Text("Telefon") },
+                leadingIcon = { Icon(Icons.Default.Phone, null) },
+                singleLine = true, shape = MaterialTheme.shapes.small,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            )
+            val derived = if (form.address.isBlank()) NotesFields.address(form.notes) else null
+            OutlinedTextField(
+                form.address, { form.address = it }, Modifier.fillMaxWidth(),
+                label = { Text("Adres") },
+                placeholder = derived?.let { d -> { Text("z uwag: $d", maxLines = 1) } },
+                leadingIcon = { Icon(Icons.Default.LocationOn, null) },
+                singleLine = true, shape = MaterialTheme.shapes.small,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            )
+            OutlinedTextField(
+                form.notes, { form.notes = it }, Modifier.fillMaxWidth(),
+                label = { Text("Uwagi") },
+                leadingIcon = { Icon(Icons.Default.Info, null) },
+                minLines = 1, maxLines = 4, shape = MaterialTheme.shapes.small,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+            DueChips(form.due, onSet = { form.due = it }, onPick = { showDate = true })
 
-            SectionCard("Klient", Icons.Default.Person) {
-                OutlinedTextField(
-                    form.phone, { form.phone = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Telefon") }, placeholder = { Text("600 123 456") },
-                    leadingIcon = { Icon(Icons.Default.Phone, null) },
-                    singleLine = true, shape = MaterialTheme.shapes.small,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                )
-                val derived = if (form.address.isBlank()) NotesFields.address(form.notes) else null
-                OutlinedTextField(
-                    form.address, { form.address = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Adres") }, placeholder = { Text("np. Gorlice, ul. Leśna 5") },
-                    leadingIcon = { Icon(Icons.Default.LocationOn, null) },
-                    singleLine = true, shape = MaterialTheme.shapes.small,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                    supportingText = if (derived != null) { { Text("Z uwag: $derived (wpisz, aby ustawić dokładnie)", maxLines = 2) } } else null,
-                )
-                val phone9 = PhoneUtils.normalize(form.phone)
-                ContactRow(phone9?.let { form.phone }, form.address.ifBlank { derived ?: "" }.ifBlank { null })
-            }
-
-            SectionCard("Uwagi", Icons.Default.Info) {
-                OutlinedTextField(
-                    form.notes, { form.notes = it }, Modifier.fillMaxWidth(),
-                    placeholder = { Text("cena, brama, godzina dostawy…") },
-                    minLines = 3, shape = MaterialTheme.shapes.small,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-            }
-
-            SectionCard("Termin i status", Icons.Default.DateRange) {
-                Text("Termin realizacji", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                DueChips(form.due, onSet = { form.due = it }, onPick = { showDate = true })
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (form.cancelled && form.done) StatusBadge(true, cancelled = true)
-                    else FilterChip(
-                        selected = form.done,
-                        onClick = { form.done = !form.done },
-                        label = { Text(if (form.done) "Zrealizowane" else "Do realizacji") },
-                        leadingIcon = { Icon(if (form.done) Icons.Default.CheckCircle else Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = LocalStatusColors.current.doneBg,
-                            selectedLabelColor = LocalStatusColors.current.doneFg,
-                            selectedLeadingIconColor = LocalStatusColors.current.doneFg,
-                        ),
+            val lists = prefs.selectedLists.toList()
+            if (lists.size > 1 && canChooseList) {
+                var expanded by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                    OutlinedTextField(
+                        value = prefs.listNames[form.listId] ?: form.listId, onValueChange = {}, readOnly = true,
+                        label = { Text("Lista Google Tasks") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.List, null) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                        singleLine = true, shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
                     )
+                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        lists.forEach { l ->
+                            DropdownMenuItem(text = { Text(prefs.listNames[l] ?: l) }, onClick = { form.listId = l; expanded = false })
+                        }
+                    }
                 }
+            }
 
-                if (createdText != null || (completedText != null && form.done)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        createdText?.let { Text("Dodano: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        if (form.done) completedText?.let {
-                            Text((if (form.cancelled) "Rezygnacja: " else "Zrealizowano: ") + it, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                if (canDelete) {
-                    if (form.cancelled && form.done) {
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = { onCancelOrder(false) },
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                        ) {
-                            Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Cofnij rezygnację (Do realizacji)")
-                        }
-                    } else {
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = { confirmCancel = true },
-                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                        ) {
-                            Icon(Icons.Default.Close, null); Spacer(Modifier.width(8.dp)); Text("Zrezygnował")
-                        }
-                    }
-                }
-
-                val lists = prefs.selectedLists.toList()
-                if (lists.size > 1 && canChooseList) {
-                    var expanded by remember { mutableStateOf(false) }
-                    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-                        OutlinedTextField(
-                            value = prefs.listNames[form.listId] ?: form.listId, onValueChange = {}, readOnly = true,
-                            label = { Text("Lista Google Tasks") },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.List, null) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        )
-                        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            lists.forEach { l ->
-                                DropdownMenuItem(text = { Text(prefs.listNames[l] ?: l) }, onClick = { form.listId = l; expanded = false })
-                            }
-                        }
-                    }
-                }
+            val info = listOfNotNull(
+                createdText?.let { "Dodano: $it" },
+                if (form.done) completedText?.let { (if (form.cancelled) "Rezygnacja: " else "Zrealizowano: ") + it } else null,
+            )
+            if (info.isNotEmpty()) {
+                Text(info.joinToString("  •  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface OrderDao {
-    @Query("SELECT * FROM orders WHERE deleted = 0 ORDER BY status ASC, CASE WHEN due IS NULL THEN 1 ELSE 0 END, due ASC, localUpdatedAt DESC")
+    @Query("SELECT * FROM orders WHERE deleted = 0 ORDER BY CASE WHEN starred = 1 AND status = 'needsAction' THEN 0 ELSE 1 END, status ASC, CASE WHEN due IS NULL THEN 1 ELSE 0 END, due ASC, localUpdatedAt DESC")
     fun observeAll(): Flow<List<Order>>
 
     @Query("SELECT * FROM orders WHERE localId = :id")

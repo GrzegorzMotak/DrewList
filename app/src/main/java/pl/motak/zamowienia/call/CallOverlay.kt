@@ -438,7 +438,7 @@ object CallOverlay {
         }
         val titleRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         titleRow.addView(TextView(ctx).apply {
-            text = o.title.ifBlank { "(bez tytułu)" }
+            text = (if (o.starred) "★ " else "") + o.title.ifBlank { "(bez tytułu)" }
             textSize = 19f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (o.isCompleted) pal.sub else pal.text)

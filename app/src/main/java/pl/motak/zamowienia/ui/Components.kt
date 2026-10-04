@@ -32,6 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -226,6 +229,7 @@ fun ChoiceRow(options: List<String>, selected: String?, onSelect: (String) -> Un
 fun ChoiceRowWithField(
     options: List<String>, selected: String?, custom: String, unit: String,
     onSelect: (String) -> Unit, onCustom: (String) -> Unit, modifier: Modifier = Modifier,
+    height: androidx.compose.ui.unit.Dp = 56.dp,
 ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { opt ->
@@ -235,7 +239,7 @@ fun ChoiceRowWithField(
             Surface(
                 onClick = { onSelect(opt) },
                 shape = RoundedCornerShape(16.dp), color = bg, contentColor = fg,
-                modifier = Modifier.weight(1f).height(56.dp),
+                modifier = Modifier.weight(1f).height(height),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -251,7 +255,7 @@ fun ChoiceRowWithField(
         Surface(
             shape = RoundedCornerShape(16.dp), color = bg, contentColor = fg,
             border = if (active) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.weight(1f).height(56.dp),
+            modifier = Modifier.weight(1f).height(height),
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
                 if (custom.isEmpty()) {
@@ -272,4 +276,17 @@ fun ChoiceRowWithField(
             }
         }
     }
+}
+
+/** Gwiazdka jak w Google Tasks (pełna = priorytet). */
+@Composable
+fun StarIcon(starred: Boolean, modifier: Modifier = Modifier) {
+    if (starred) Icon(Icons.Default.Star, "Usuń gwiazdkę", tint = Color(0xFFE0A100), modifier = modifier)
+    else Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_star_border), "Dodaj gwiazdkę",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+}
+
+@Composable
+fun StarButton(starred: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick) { StarIcon(starred) }
 }

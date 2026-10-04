@@ -184,6 +184,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun toggleStar(order: Order) {
+        viewModelScope.launch { repo.setStarred(order, !order.starred) }
+    }
+
     fun deleteFromList(order: Order) {
         viewModelScope.launch { repo.delete(order); message("Usunięto zamówienie") }
     }

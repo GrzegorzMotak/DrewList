@@ -35,7 +35,7 @@ class OrderRepository(private val context: Context) {
             NotesFields.completed(base) ?: order.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() } ?: now
         // "Dodano:" tylko gdy już był albo nowe zamówienie; "Zrealizowano:" zawsze przy ukończeniu
         val createdForNotes = if (NotesFields.created(base) != null || order.localId == 0L) created else null
-        val notes = NotesFields.withDates(notesWithPhone(base, phone), createdForNotes, completed)
+        val notes = NotesFields.withStar(NotesFields.withDates(notesWithPhone(base, phone), createdForNotes, completed), order.starred)
         val o = order.copy(
             createdAt = created?.toString(),
             notes = notes,
@@ -67,6 +67,10 @@ class OrderRepository(private val context: Context) {
                 notes = NotesFields.withCancelled(order.notes, cancelled),
             )
         )
+    }
+
+    suspend fun setStarred(order: Order, starred: Boolean) {
+        save(order.copy(starred = starred))
     }
 
     suspend fun delete(order: Order) {
