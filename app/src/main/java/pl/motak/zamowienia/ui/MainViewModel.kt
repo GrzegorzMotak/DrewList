@@ -39,7 +39,7 @@ data class PrefsState(
     val listNames: Map<String, String> = emptyMap(),
     val showAfterCall: Boolean = true,
     val overlayEnabled: Boolean = true,
-    val syncInterval: Int = 30,
+    val syncInterval: Int = 15,
     val price: String = "",
     val price25: String = "",
     val price33: String = "",
@@ -107,8 +107,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         SyncWorker.syncNow(getApplication())
     }
 
+    /** Ustawienia → "Pełna synchronizacja": pobiera całe listy od nowa. */
+    fun fullSync() {
+        if (!prefs.signedIn) { message("Najpierw zaloguj się do Google w Ustawieniach"); return }
+        SyncWorker.syncNow(getApplication(), full = true)
+        message("Pełna synchronizacja…")
+    }
+
     fun onAuthorized() {
         prefs.signedIn = true
+        pl.motak.zamowienia.sync.SyncState(getApplication()).reset() // po zalogowaniu pełna
         viewModelScope.launch {
             try {
                 prefs.accountEmail = sync.fetchEmail()
@@ -125,6 +133,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut() {
         prefs.signedIn = false
         prefs.accountEmail = null
+        pl.motak.zamowienia.sync.SyncState(getApplication()).reset()
         prefs.selectedLists = emptySet()
         prefs.defaultList = null
         _lists.value = emptyList()
@@ -154,7 +163,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (on) s += id else s -= id
         prefs.selectedLists = s
         if (prefs.defaultList !in s) prefs.defaultList = s.firstOrNull()
-        syncNow()
+        // nowa lista nie ma kursora → od razu pełne pobranie tylko tej listy; odznaczona nie jest już pobierana
+        pl.motak.zamowienia.sync.SyncState(getApplication()).resetList(id)
+        if (prefs.signedIn) SyncWorker.syncNow(getApplication())
     }
 
     fun setDefaultList(id: String) {

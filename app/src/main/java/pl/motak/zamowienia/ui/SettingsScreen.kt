@@ -191,9 +191,17 @@ fun SettingsScreen(vm: MainViewModel) {
 
             // ---- listy
             if (p.signedIn) {
-                SectionCard("Listy zadań", Icons.AutoMirrored.Filled.List) {
+                val selNames = p.selectedLists.map { p.listNames[it] ?: lists.firstOrNull { l -> l.id == it }?.title ?: "Lista" }.sorted()
+                CollapsibleSectionCard(
+                    "Listy zadań",
+                    when (selNames.size) {
+                        0 -> "Brak zaznaczonych list"
+                        else -> "${selNames.size} zsynchronizowane: " + selNames.joinToString(", ")
+                    },
+                    Icons.AutoMirrored.Filled.List,
+                ) {
                     if (lists.isEmpty()) Text("Ładowanie list…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else Text("Zaznacz listy z zamówieniami. ◉ = lista dla nowych zamówień.",
+                    else Text("Synchronizowane są tylko zaznaczone listy (nowo zaznaczona pobiera się od razu, odznaczona znika z zakładek). ◉ = lista dla nowych zamówień.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     lists.forEach { l ->
                         Surface(
@@ -214,22 +222,27 @@ fun SettingsScreen(vm: MainViewModel) {
                     }
                 }
                 SectionCard("Synchronizacja", Icons.Default.Refresh) {
-                    Text("Automatycznie co:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Tryb:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val minute = p.syncInterval == 1
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(1, 15, 30, 60, 180).forEach { m ->
-                            FilterChip(p.syncInterval == m, { vm.setInterval(m) }, label = { Text(if (m < 60) "$m min" else "${m / 60} h") })
-                        }
+                        FilterChip(!minute, { vm.setInterval(15) }, label = { Text("Adaptacyjnie") })
+                        FilterChip(minute, { vm.setInterval(1) }, label = { Text("Co 1 min (tryb trasy)") })
                     }
                     Text(
-                        if (p.syncInterval == 1) "Co 1 min: więcej zużycia baterii i danych; w tle widoczne stałe powiadomienie „Synchronizacja co minutę” (można je wyłączyć przyciskiem „Wyłącz”). Android 15 może ograniczyć to do 6 h na dobę – potem synchronizacja co 15 min."
-                        else "Tryb „1 min” zużywa więcej baterii i pokazuje stałe powiadomienie.",
+                        if (minute) "Tryb trasy: odświeżanie co minutę także w tle – więcej zużycia baterii i danych, stałe powiadomienie „Synchronizacja co minutę” (przycisk „Wyłącz”). Android 15 może ograniczyć to do 6 h na dobę – potem co 15 min. Włączaj na czas rozwózki."
+                        else "Adaptacyjnie: przy otwarciu aplikacji i co minutę, gdy jest na ekranie; zmiany wysyłane od razu (bez sieci – ponawiane); przy połączeniu szybkie sprawdzenie zmian; w tle co ~15 min. Oszczędza baterię.",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (p.syncInterval == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FilledTonalButton(onClick = { vm.syncNow() }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Synchronizuj teraz")
                     }
+                    OutlinedButton(onClick = { vm.fullSync() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Pełna synchronizacja")
+                    }
+                    Text("Zwykle pobierane są tylko zmiany. Pełna pobiera całe listy od nowa (automatycznie raz na dobę).",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 

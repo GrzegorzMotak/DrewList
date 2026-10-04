@@ -115,6 +115,16 @@ object NotesFields {
         return if (rest.isEmpty()) "Adres: $a" else "Adres: $a\n$rest"
     }
 
+    /**
+     * Pełna treść uwag (karta rozwinięta / nakładka): bez linii technicznych (Tel:, Adres:, Status, Gwiazdka, daty),
+     * ale z linią, z której zgadnięto adres – nic z opisu nie ginie.
+     */
+    fun fullText(notes: String): String =
+        notes.lineSequence().filterNot { l ->
+            phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) ||
+                createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l)
+        }.joinToString("\n").trim()
+
     /** Podgląd notatek bez linii z telefonem i adresem (pokazywane jako przyciski). */
     fun preview(notes: String): String {
         val derived = if (explicitAddress(notes) == null) derivedLine(notes)?.first else null

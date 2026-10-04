@@ -9,7 +9,9 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Notifications.createChannels(this)
-        if (Prefs(this).signedIn) SyncWorker.schedulePeriodic(this)
+        val prefs = Prefs(this)
+        val migrated = prefs.migrateSyncModeV16()
+        if (prefs.signedIn) SyncWorker.schedulePeriodic(this, replace = migrated)
         pl.motak.zamowienia.sync.MinuteSync.install(this)
     }
 }

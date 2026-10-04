@@ -467,7 +467,8 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                             TileSize.LARGE -> MaterialTheme.typography.headlineSmall
                         },
                         color = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        maxLines = if (expanded) Int.MAX_VALUE else 2,
+                        overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.size(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -508,11 +509,13 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                     }
                 }
             }
-            val preview = Format.notesPreview(o.notes)
+            // rozwinięta: cała treść uwag (także linia, z której zgadnięto adres), bez skracania
+            val preview = if (expanded) pl.motak.zamowienia.data.NotesFields.fullText(o.notes) else Format.notesPreview(o.notes)
             if (preview.isNotBlank() && (ts != TileSize.COMPACT || expanded)) {
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    preview, maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                    preview, maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
                     style = if (ts == TileSize.LARGE) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(end = 8.dp)
@@ -555,7 +558,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 10.dp, bottom = 8.dp, end = 8.dp),
                     color = MaterialTheme.colorScheme.outlineVariant)
                 Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    address?.let { DetailLine("Adres", it) }
+                    address?.let { DetailLine("Adres", it) } // pełny adres (przycisk adresu bywa skrócony)
                     phone?.let { DetailLine("Telefon", pl.motak.zamowienia.data.PhoneUtils.pretty(it)) }
                     created?.let { DetailLine("Dodano", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
                     DetailLine("Termin", Format.due(o.due) ?: "brak")

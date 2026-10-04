@@ -499,18 +499,21 @@ object CallOverlay {
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 48)))
             }
             if (address != null) {
+                // pełny adres – zawijany, bez skracania
                 row.addView(actionPill(ctx, "📍 $address", pal.tonal, pal.onTonal).apply {
+                    maxLines = Int.MAX_VALUE
+                    ellipsize = null
+                    minHeight = dp(ctx, 48)
+                    setPadding(dp(ctx, 14), dp(ctx, 8), dp(ctx, 14), dp(ctx, 8))
                     setOnClickListener { hide(ctx); Actions.navigate(ctx, address) }
-                }, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { if (phone != null) leftMargin = dp(ctx, 8) })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (phone != null) leftMargin = dp(ctx, 8) })
             }
             box.addView(row)
         }
         val preview = Format.notesPreview(o.notes)
         if (preview.isNotBlank()) {
             box.addView(TextView(ctx).apply {
-                text = preview
-                maxLines = 4
-                ellipsize = TextUtils.TruncateAt.END
+                text = preview // całe uwagi (nakładka jest przewijana)
                 textSize = 14f
                 setTextColor(pal.sub)
                 setPadding(0, dp(ctx, 6), 0, 0)

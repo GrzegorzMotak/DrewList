@@ -44,9 +44,13 @@ class SyncRepository(private val context: Context) {
 
     suspend fun fetchEmail(): String? = try { api().userInfo().email } catch (e: Exception) { null }
 
-    suspend fun sync() = syncLock.withLock {
+    /**
+     * @param full wymuś pełną synchronizację (przycisk w Ustawieniach)
+     * @param quick tylko przyrostowo (np. przy połączeniu) – bez pełnej, nawet gdy przypada
+     */
+    suspend fun sync(full: Boolean = false, quick: Boolean = false) = syncLock.withLock {
         try {
-            doSync()
+            doSync(full, quick)
             prefs.lastSync = System.currentTimeMillis()
             prefs.lastSyncError = null
         } catch (e: Exception) {
@@ -60,7 +64,9 @@ class SyncRepository(private val context: Context) {
         }
     }
 
-    private suspend fun doSync() {
+    private suspend fun doSync(forceFull: Boolean, quick: Boolean) {
+        val state = SyncState(context)
+        val fullRun = !quick && (forceFull || SyncState.fullDue(state.lastFull))
         val api = api()
         var selected = prefs.selectedLists
         if (selected.isEmpty()) {
@@ -99,21 +105,33 @@ class SyncRepository(private val context: Context) {
             dao.update((current ?: o).copy(remoteId = t.id, listId = listId, remoteUpdated = t.updated, dirty = stillDirty))
         }
 
-        // 2) pobierz zadania z wybranych list
+        // 2) pobierz zmiany z wybranych list
         for (listId in selected) {
+            val cursor = state.cursor(listId)
+            val full = fullRun || cursor == null
+            if (quick && cursor == null) continue // przy połączeniu nie robimy pełnego pobierania
             val remote = mutableListOf<TaskDto>()
             var page: String? = null
             do {
-                val r = api.tasks(listId, pageToken = page)
+                val r = if (full) api.tasks(listId, pageToken = page)
+                else api.tasks(listId, pageToken = page, showDeleted = true, updatedMin = SyncState.updatedMin(cursor!!))
                 remote += r.items.orEmpty()
                 page = r.nextPageToken
             } while (page != null)
 
             val seen = HashSet<String>()
+            var newest: java.time.Instant? = cursor
             for (t in remote) {
-                if (t.deleted == true) continue
-                seen += t.id
+                t.updated?.let { u -> runCatching { java.time.Instant.parse(u) }.getOrNull() }?.let { u ->
+                    if (newest == null || u.isAfter(newest)) newest = u
+                }
                 val local = dao.byRemoteId(t.id)
+                if (t.deleted == true) {
+                    // usunięte w Google – usuń lokalnie (statystyki zostają), chyba że są lokalne zmiany
+                    if (local != null && !local.dirty) dao.delete(local)
+                    continue
+                }
+                seen += t.id
                 if (local != null && local.dirty) continue
                 val merged = (local ?: Order(remoteId = t.id)).copy(
                     listId = listId,
@@ -129,15 +147,21 @@ class SyncRepository(private val context: Context) {
                     dirty = false,
                     deleted = false,
                 )
-                val localId = if (local == null) dao.insert(merged) else { if (merged != local) dao.update(merged); local.localId }
+                if (local == merged) continue
+                val localId = if (local == null) dao.insert(merged) else { dao.update(merged); local.localId }
                 // lokalne statystyki (nie są wysyłane do Google)
                 deliveryLog.onOrderState(merged.copy(localId = localId))
             }
-            // usunięte zdalnie
-            for (o in dao.syncedInList(listId)) {
-                if (o.remoteId !in seen && !o.dirty) dao.delete(o)
+            if (full) {
+                // usunięte zdalnie (pełna lista – brak = usunięte)
+                for (o in dao.syncedInList(listId)) {
+                    if (o.remoteId !in seen && !o.dirty) dao.delete(o)
+                }
             }
+            newest?.let { state.setCursor(listId, it) }
+            Log.d(TAG, "list ${listId.take(6)}: ${if (full) "full" else "incr"} ${remote.size} tasks")
         }
+        if (fullRun) state.lastFull = System.currentTimeMillis()
         dao.deleteNotInLists(selected.toList())
     }
 

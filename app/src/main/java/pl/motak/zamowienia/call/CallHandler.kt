@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import pl.motak.zamowienia.sync.SyncRepository
 import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.OrderRepository
 import pl.motak.zamowienia.data.PhoneUtils
@@ -31,6 +33,19 @@ object CallHandler {
         scope.launch {
             val orders = withContext(Dispatchers.IO) { OrderRepository(ctx).findByPhone(rawNumber) }
             present(ctx, rawNumber!!, orders, afterCall = false)
+            // szybkie pobranie zmian (max 3 s) i odświeżenie, jeśli coś się zmieniło
+            if (!prefs.signedIn) return@launch
+            val fresh = withTimeoutOrNull(3_000) {
+                withContext(Dispatchers.IO) {
+                    runCatching { SyncRepository(ctx).sync(quick = true) }
+                    OrderRepository(ctx).findByPhone(rawNumber)
+                }
+            } ?: return@launch
+            val stillRinging = PhoneUtils.normalize(prefs.lastCallNumber) == n
+            if (stillRinging && fresh != orders) {
+                Log.d(TAG, "orders changed after quick sync – refresh")
+                present(ctx, rawNumber, fresh, afterCall = false)
+            }
         }
     }
 

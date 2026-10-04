@@ -1,6 +1,23 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.6 (versionCode 7) – 2026-10-04
+- Synchronizacja przyrostowa: z każdej listy pobierane są tylko zmiany od ostatniego razu
+  (kursor z czasu serwera Google minus 3 min zapasu, updatedMin + showDeleted/showHidden/showCompleted,
+  tylko potrzebne pola – fields=). Zadania usunięte w Google znikają lokalnie (statystyki zostają).
+- Pełna synchronizacja: raz na dobę (pierwsza po 03:00 lub po 24 h), po zalogowaniu,
+  oraz przyciskiem „Pełna synchronizacja” w Ustawieniach. Nowo zaznaczona lista pobierana od razu w całości.
+- Zmiany lokalne wysyłane od razu; bez sieci – ponawiane automatycznie z rosnącym odstępem.
+- Synchronizacja przy otwarciu / powrocie do aplikacji i co 60 s tylko, gdy aplikacja jest na ekranie.
+- Połączenie przychodzące: nakładka od razu z danych lokalnych, potem szybkie sprawdzenie zmian
+  (max 3 s) i odświeżenie nakładki, jeśli coś się zmieniło.
+- Tryby synchronizacji: „Adaptacyjnie” (domyślny; w tle co ~15 min) oraz „Co 1 min (tryb trasy)”
+  z usługą w tle i ostrzeżeniem o baterii. Stare ustawienia 30 min / 1 h / 3 h → Adaptacyjnie.
+- Ustawienia: „Listy zadań” jako zwijana sekcja (domyślnie zwinięta, w nagłówku liczba i nazwy list);
+  synchronizowane są tylko zaznaczone listy, odznaczona znika z zakładek i nie jest pobierana.
+- Poprawka: rozwinięta karta pokazuje pełny tytuł, całe uwagi (bez skracania, także linię, z której
+  wzięto adres) i pełny adres w szczegółach. Nakładka przy połączeniu: pełne uwagi i zawijany adres.
+
 v1.5 (versionCode 6) – 2026-10-04
 - Tytuł ekranu głównego = nazwa bieżącej listy Google Tasks.
 - Kilka list (wybór w Ustawieniach): każda lista to osobna strona z kartą u góry

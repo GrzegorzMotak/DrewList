@@ -30,6 +30,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.IconButton
@@ -103,6 +108,39 @@ fun SectionCard(title: String, icon: ImageVector, modifier: Modifier = Modifier,
                 Text(title, style = MaterialTheme.typography.titleMedium)
             }
             content()
+        }
+    }
+}
+
+/** Sekcja zwijana (domyślnie zwinięta); w nagłówku podsumowanie. */
+@Composable
+fun CollapsibleSectionCard(
+    title: String, summary: String, icon: ImageVector, modifier: Modifier = Modifier,
+    initiallyExpanded: Boolean = false, content: @Composable () -> Unit,
+) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(initiallyExpanded) }
+    ElevatedCard(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+        Column(Modifier.animateContentSize()) {
+            Row(
+                Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconBubble(icon)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(
+                    if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    if (open) "Zwiń" else "Rozwiń", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (open) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    content()
+                }
+            }
         }
     }
 }

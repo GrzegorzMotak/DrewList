@@ -32,11 +32,11 @@ import pl.motak.zamowienia.auth.NotSignedInException
 import pl.motak.zamowienia.data.Prefs
 
 /**
- * Tryb "co 1 minutę":
- *  - aplikacja na ekranie: pętla co 60 s w procesie,
- *  - w tle: usługa pierwszoplanowa (dataSync) z cichym powiadomieniem.
- * Zawsze w tle działa też WorkManager co 15 min jako zabezpieczenie
- * (np. po limicie czasu dataSync na Androidzie 15 lub po restarcie telefonu).
+ * Synchronizacja:
+ *  - aplikacja na ekranie (każdy tryb): synchronizacja przy otwarciu/powrocie i pętla co 60 s,
+ *  - w tle "Adaptacyjnie": WorkManager co 15 min (+ natychmiastowe wysłanie zmian, przy połączeniu szybkie pobranie),
+ *  - w tle "Co 1 min (tryb trasy)": usługa pierwszoplanowa (dataSync) z cichym powiadomieniem.
+ * WorkManager działa zawsze jako zabezpieczenie (limit dataSync na Androidzie 15, restart telefonu).
  */
 object MinuteSync {
     private const val TAG = "MinuteSync"
@@ -53,11 +53,11 @@ object MinuteSync {
     fun apply(ctx: Context) {
         val app = ctx.applicationContext
         if (Prefs(app).signedIn) SyncWorker.schedulePeriodic(app, replace = true)
+        val visible = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        if (Prefs(app).signedIn && visible) startForegroundLoop(app) else stopForegroundLoop()
         if (isMinuteMode(app)) {
             startService(app)
-            if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) startForegroundLoop(app)
         } else {
-            stopForegroundLoop()
             app.stopService(Intent(app, MinuteSyncService::class.java))
         }
     }
@@ -67,10 +67,9 @@ object MinuteSync {
         val app = ctx.applicationContext
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                if (isMinuteMode(app)) {
-                    startForegroundLoop(app)
-                    startService(app) // start dozwolony, bo aplikacja jest widoczna
-                }
+                if (!Prefs(app).signedIn) return
+                startForegroundLoop(app) // synchronizacja od razu po otwarciu + co 60 s
+                if (isMinuteMode(app)) startService(app) // start dozwolony, bo aplikacja jest widoczna
             }
             override fun onStop(owner: LifecycleOwner) = stopForegroundLoop()
         })
@@ -87,7 +86,7 @@ object MinuteSync {
 
     private fun startForegroundLoop(app: Context) {
         if (fgLoop?.isActive == true) return
-        fgLoop = scope.launch { loop(app) { true } }
+        fgLoop = scope.launch { loop(app, firstAfterMs = 10_000L) { Prefs(app).signedIn } }
     }
 
     private fun stopForegroundLoop() {
@@ -103,16 +102,17 @@ object MinuteSync {
     }
 
     /** Wspólna pętla: co 60 s, przy błędach wydłuża przerwę (do 15 min). */
-    suspend fun loop(app: Context, shouldRun: () -> Boolean) {
+    suspend fun loop(app: Context, firstAfterMs: Long = 50_000L, shouldRun: () -> Boolean) {
         var backoff = 60_000L
-        while (kotlin.coroutines.coroutineContext.isActive && isMinuteMode(app) && shouldRun()) {
+        var minGap = firstAfterMs
+        while (kotlin.coroutines.coroutineContext.isActive && shouldRun()) {
             val prefs = Prefs(app)
             val sinceLast = System.currentTimeMillis() - prefs.lastSync
             if (!hasNetwork(app)) {
                 delay(60_000L)
                 continue
             }
-            if (sinceLast >= 50_000L) {
+            if (sinceLast >= minGap) {
                 try {
                     SyncRepository(app).sync()
                     backoff = 60_000L
@@ -123,6 +123,7 @@ object MinuteSync {
                     Log.w(TAG, "sync error, backoff ${backoff / 1000}s", e)
                 }
             }
+            minGap = 50_000L
             delay(backoff)
         }
     }
@@ -164,7 +165,7 @@ class MinuteSyncService : Service() {
         if (!MinuteSync.isMinuteMode(this)) { stopSelfSafely(); return START_NOT_STICKY }
         if (loop?.isActive != true) {
             loop = scope.launch {
-                MinuteSync.loop(applicationContext) { true }
+                MinuteSync.loop(applicationContext) { MinuteSync.isMinuteMode(applicationContext) }
                 stopSelfSafely()
             }
         }

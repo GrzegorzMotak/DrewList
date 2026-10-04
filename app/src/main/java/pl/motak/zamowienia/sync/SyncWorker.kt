@@ -1,7 +1,9 @@
 package pl.motak.zamowienia.sync
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.workDataOf
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -20,14 +22,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         if (!Prefs(applicationContext).signedIn) return Result.success()
         return try {
-            SyncRepository(applicationContext).sync()
+            SyncRepository(applicationContext).sync(full = inputData.getBoolean(KEY_FULL, false))
             Result.success()
         } catch (e: NotSignedInException) {
             Result.failure()
         } catch (e: IOException) {
-            if (runAttemptCount < 3) Result.retry() else Result.failure()
+            // brak sieci / zerwane połączenie – ponawiaj z rosnącym odstępem (lokalne zmiany czekają)
+            if (runAttemptCount < 10) Result.retry() else Result.failure()
         } catch (e: HttpException) {
-            if (e.code() >= 500 && runAttemptCount < 3) Result.retry() else Result.failure()
+            if ((e.code() >= 500 || e.code() == 429) && runAttemptCount < 10) Result.retry() else Result.failure()
         } catch (e: Exception) {
             Result.failure()
         }
@@ -36,6 +39,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         private const val PERIODIC = "sync_periodic"
         const val ONE_TIME = "sync_now"
+        private const val KEY_FULL = "full"
         private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
         fun schedulePeriodic(context: Context, replace: Boolean = false) {
@@ -50,8 +54,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             )
         }
 
-        fun syncNow(context: Context) {
-            val req = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(constraints).build()
+        fun syncNow(context: Context, full: Boolean = false) {
+            val req = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+                .setInputData(workDataOf(KEY_FULL to full))
+                .build()
             WorkManager.getInstance(context).enqueueUniqueWork(ONE_TIME, ExistingWorkPolicy.REPLACE, req)
         }
     }

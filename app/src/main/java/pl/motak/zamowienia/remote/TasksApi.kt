@@ -35,6 +35,9 @@ data class TasksResponse(val items: List<TaskDto>?, val nextPageToken: String?)
 
 data class UserInfo(val email: String?)
 
+/** Tylko pola zapisywane lokalnie (mniej danych). */
+const val TASK_FIELDS = "nextPageToken,items(id,title,notes,status,due,completed,updated,deleted,hidden,parent)"
+
 /** Google Tasks REST API v1 */
 interface TasksApi {
     @GET("tasks/v1/users/@me/lists")
@@ -48,6 +51,8 @@ interface TasksApi {
         @Query("showCompleted") showCompleted: Boolean = true,
         @Query("showHidden") showHidden: Boolean = true,
         @Query("showDeleted") showDeleted: Boolean = false,
+        @Query("updatedMin") updatedMin: String? = null,
+        @Query("fields") fields: String? = TASK_FIELDS,
     ): TasksResponse
 
     @POST("tasks/v1/lists/{list}/tasks")

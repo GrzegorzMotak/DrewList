@@ -44,8 +44,17 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("overlay_enabled", v).apply()
 
     var syncIntervalMinutes: Int
-        get() = sp.getInt("sync_interval", 30)
+        get() = sp.getInt("sync_interval", 15) // 15 = "Adaptacyjnie" (domyślnie)
         set(v) = sp.edit().putInt("sync_interval", v).apply()
+
+    /** v1.6: tryby "Adaptacyjnie" (15) i "Co 1 min" (1) – stare 30 min / 1 h / 3 h → Adaptacyjnie. Zwraca true, gdy zmieniono. */
+    fun migrateSyncModeV16(): Boolean {
+        if (sp.getBoolean("mig_sync_v16", false)) return false
+        val changed = syncIntervalMinutes != 1 && syncIntervalMinutes != 15
+        if (changed) syncIntervalMinutes = 15
+        sp.edit().putBoolean("mig_sync_v16", true).apply()
+        return changed
+    }
 
     var lastSync: Long
         get() = sp.getLong("last_sync", 0)
