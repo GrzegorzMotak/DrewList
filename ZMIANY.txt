@@ -1,6 +1,12 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.7 (versionCode 8) – 2026-10-04
+- Sumy mp obok liczby zamówień: pod nazwą listy („5 do realizacji • 42,5 mp”), w nagłówkach grup
+  (Zaległe, Dziś, Jutro, dni, Bez terminu, zrealizowane wg dat: „3 • 25 mp”) i w zakładkach list
+  (gdy list jest najwyżej 3; przy większej liczbie sama liczba zamówień).
+- mp liczone z tytułu jak w statystykach (także z przecinkiem, np. 7,5mp); bez mp = 0; rezygnacje pominięte.
+
 v1.6 (versionCode 7) – 2026-10-04
 - Synchronizacja przyrostowa: z każdej listy pobierane są tylko zmiany od ostatniego razu
   (kursor z czasu serwera Google minus 3 min zapasu, updatedMin + showDeleted/showHidden/showCompleted,

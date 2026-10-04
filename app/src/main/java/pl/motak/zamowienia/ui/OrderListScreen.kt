@@ -160,7 +160,9 @@ fun OrderListContent(
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize)) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val open = ordersOf(pager.currentPage.coerceIn(0, pageCount - 1)).count { !it.isCompleted }
+    val openOrders = ordersOf(pager.currentPage.coerceIn(0, pageCount - 1)).filter { !it.isCompleted }
+    val open = openOrders.size
+    val openMp = pl.motak.zamowienia.data.Stats.mpSuffix(openOrders)
     val title = pages.getOrNull(pager.currentPage)?.second ?: "DrewList"
     val swipeThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
     Scaffold(
@@ -197,7 +199,7 @@ fun OrderListContent(
                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (scroll.state.collapsedFraction < 0.5f) {
                                 Text(
-                                    "$open do realizacji",
+                                    "$open do realizacji$openMp",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -254,7 +256,9 @@ fun OrderListContent(
                         divider = {},
                     ) {
                         pages.forEachIndexed { i, (_, name) ->
-                            val n = ordersOf(i).count { !it.isCompleted }
+                            val openI = ordersOf(i).filter { !it.isCompleted }
+                            // mp w zakładce tylko gdy jest miejsce (do 3 list), inaczej sama liczba
+                            val n = "${openI.size}" + if (pages.size <= 3) pl.motak.zamowienia.data.Stats.mpSuffix(openI) else ""
                             androidx.compose.material3.Tab(
                                 selected = pager.currentPage == i,
                                 onClick = { scope.launch { pager.animateScrollToPage(i) } },
@@ -312,7 +316,7 @@ fun OrderListContent(
                         }
                     }
                     OrderGroups.group(pageOrders).forEach { g ->
-                      stickyHeader(key = "h_${g.key}") { GroupHeader(g.title, g.overdue, g.orders.size) }
+                      stickyHeader(key = "h_${g.key}") { GroupHeader(g.title, g.overdue, g.orders.size, pl.motak.zamowienia.data.Stats.mpSuffix(g.orders)) }
                       items(g.orders, key = { it.localId }) { o ->
                         SwipeableOrderCard(
                             o,
@@ -592,7 +596,7 @@ private fun DetailLine(label: String, value: String) {
 
 /** Nagłówek sekcji (przyklejony u góry przy przewijaniu). */
 @Composable
-private fun GroupHeader(title: String, overdue: Boolean, count: Int) {
+private fun GroupHeader(title: String, overdue: Boolean, count: Int, mp: String = "") {
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(top = 10.dp, bottom = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -601,7 +605,7 @@ private fun GroupHeader(title: String, overdue: Boolean, count: Int) {
                 color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.width(8.dp))
-            Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$count$mp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

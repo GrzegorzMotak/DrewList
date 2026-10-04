@@ -83,6 +83,12 @@ object Stats {
         )
     }
 
+    /** Suma mp z tytułów (bez rezygnacji; brak mp = 0). */
+    fun mpSum(orders: List<Order>): Double = orders.filterNot { it.isCancelled }.sumOf { mp(it.title) }
+
+    /** " • 42,5 mp" albo "" gdy suma = 0. */
+    fun mpSuffix(orders: List<Order>): String = mpSum(orders).let { if (it > 0) " • " + fmtMp(it) else "" }
+
     fun fmtMp(v: Double): String = DecimalFormat("#,##0.##", pl).format(v) + " mp"
     fun fmtMoney(v: Double): String = DecimalFormat("#,##0.00", pl).format(v) + " zł"
 }
