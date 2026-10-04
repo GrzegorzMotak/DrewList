@@ -33,6 +33,12 @@ data class AppPalette(
 ) {
     /** Zgodność ze starszym kodem nakładki (obrys plakietki „Zapłaci później”). */
     val payBorder: Long get() = payFg
+    /** Przycisk telefonu (M3): obrys + ikona w kolorze akcentu, wypełnienie 7% akcentu. */
+    val phoneLine: Long get() = if (dark) accent else accentText
+    val phoneFill: Long get() = (accent and 0xFFFFFF) or 0x12000000L
+    /** Przycisk adresu (M3): zielony obrys + ikona, wypełnienie 7% zieleni. */
+    val addrLine: Long get() = if (dark) 0xFF4CC878 else 0xFF1E8E4E
+    val addrFill: Long get() = if (dark) 0x124CC878 else 0x121E8E4E
 }
 
 object AppPalettes {

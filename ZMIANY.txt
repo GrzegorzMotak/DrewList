@@ -1,6 +1,15 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.13 (versionCode 14) – 2026-10-04
+- Spokojniejsze przyciski telefonu i adresu (projekt M3): zamiast pełnego pomarańczowego wypełnienia
+  obrys ok. 1,5 dp i delikatne wypełnienie (7%). Telefon w kolorze akcentu (zgodnie z wyborem w Ustawieniach,
+  domyślnie pomarańcz), adres na zielono; ikony w kolorze obrysu, tekst biały (w jasnym motywie ciemny,
+  z ciemniejszymi obrysami). Dotyczy listy, Zrealizowanych, Niezapłaconych, rozwiniętego kafelka
+  i nakładki przy połączeniu (wszystkie tryby, także małe przyciski paska u góry).
+- Bez zmian: układ 50/50 na całą szerokość, pełny numer telefonu, adres do 2 linii,
+  wypełnione przyciski „+ Nowe” i „Otwórz aplikację”.
+
 v1.12 (versionCode 13) – 2026-10-04
 - Nowy wygląd „szkło” (projekt V1): czarne tło, szklany nagłówek z kafelkami (do realizacji, mp, zaległe),
   zakładki list jako zaokrąglone przyciski, szklana wyszukiwarka, przyciski „Zrealizowane” / „Niezapłacone”,

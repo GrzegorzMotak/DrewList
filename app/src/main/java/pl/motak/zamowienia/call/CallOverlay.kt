@@ -194,6 +194,10 @@ object CallOverlay {
         val error = i(p.error)
         val errorBg = over(p.errorBg, glass)
         val avatarBg = i(p.accent)
+        val phoneLine = i(p.phoneLine)
+        val phoneFill = over(p.phoneFill, glass)
+        val addrLine = i(p.addrLine)
+        val addrFill = over(p.addrFill, glass)
     }
 
     private fun pal(ctx: Context) = Pal(isDark(ctx), styleForTest ?: pl.motak.zamowienia.data.Prefs(ctx).colorStyle)
@@ -240,10 +244,10 @@ object CallOverlay {
         )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     } catch (e: Exception) { null }
 
-    private fun rounded(ctx: Context, color: Int, radiusDp: Int, strokeColor: Int? = null) = GradientDrawable().apply {
+    private fun rounded(ctx: Context, color: Int, radiusDp: Int, strokeColor: Int? = null, strokeDp: Float = 1f) = GradientDrawable().apply {
         cornerRadius = dp(ctx, radiusDp).toFloat()
         setColor(color)
-        if (strokeColor != null) setStroke(dp(ctx, 1), strokeColor)
+        if (strokeColor != null) setStroke((strokeDp * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1), strokeColor)
     }
 
     private fun pill(ctx: Context, label: String, bg: Int, fg: Int): TextView = TextView(ctx).apply {
@@ -743,15 +747,15 @@ object CallOverlay {
         bar.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fun mini(res: Int, desc: String, bg: Int, fg: Int, stroke: Int?, onClick: () -> Unit) = android.widget.FrameLayout(ctx).apply {
             contentDescription = desc
-            background = rounded(ctx, bg, 12, stroke)
+            background = rounded(ctx, bg, 12, stroke, 1.5f)
             addView(icon(ctx, res, fg, 18), android.widget.FrameLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18), Gravity.CENTER))
             setOnClickListener { onClick() }
         }
         val miniLp = { LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)).apply { leftMargin = dp(ctx, 6) } }
         val phone = first?.phones?.trim(',')?.split(',')?.firstOrNull { it.isNotBlank() }
         val address = first?.let { NotesFields.address(it.notes) }
-        if (phone != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_phone, "Zadzwoń", pal.primary, pal.onPrimary, null) { Actions.dial(ctx, phone) }, miniLp())
-        if (address != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_pin, "Nawiguj", pal.anth, pal.primary, null) { hide(ctx); Actions.navigate(ctx, address) }, miniLp())
+        if (phone != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_phone, "Zadzwoń", pal.phoneFill, pal.phoneLine, pal.phoneLine) { Actions.dial(ctx, phone) }, miniLp())
+        if (address != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_pin, "Nawiguj", pal.addrFill, pal.addrLine, pal.addrLine) { hide(ctx); Actions.navigate(ctx, address) }, miniLp())
         bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_close, "Zamknij", pal.tonal, pal.sub, pal.glassBorder) { hide(ctx) }, miniLp())
         bar.setOnClickListener {
             val app = ctx.applicationContext
@@ -946,7 +950,7 @@ object CallOverlay {
         fun bigButton(res: Int, label: String, bg: Int, fg: Int, iconColor: Int, stroke: Int?, fit: Boolean, onClick: () -> Unit) = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(ctx, bg, 13, stroke)
+            background = rounded(ctx, bg, 13, stroke, 1.5f)
             setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4))
             minimumHeight = dp(ctx, 46)
             addView(icon(ctx, res, iconColor, 18))
@@ -962,9 +966,9 @@ object CallOverlay {
         }
         if (phone != null || address != null) {
             val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(ctx, 4), 0, 0) }
-            if (phone != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_phone, PhoneUtils.short(phone), pal.primary, pal.onPrimary, pal.onPrimary, null, true) { Actions.dial(ctx, phone) },
+            if (phone != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_phone, PhoneUtils.short(phone), pal.phoneFill, pal.text, pal.phoneLine, pal.phoneLine, true) { Actions.dial(ctx, phone) },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-            if (address != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_pin, address, pal.anth, pal.onAnth, pal.primary, 0x1AFFFFFF, false) { hide(ctx); Actions.navigate(ctx, address) },
+            if (address != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_pin, address, pal.addrFill, pal.text, pal.addrLine, pal.addrLine, false) { hide(ctx); Actions.navigate(ctx, address) },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (phone != null) leftMargin = dp(ctx, 8) })
             below.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }

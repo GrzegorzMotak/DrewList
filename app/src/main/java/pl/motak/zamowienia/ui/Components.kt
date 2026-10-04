@@ -262,7 +262,7 @@ fun ActionTile(
     icon: ImageVector, text: String, container: androidx.compose.ui.graphics.Color,
     content: androidx.compose.ui.graphics.Color, onClick: () -> Unit, modifier: Modifier = Modifier,
     contentDescription: String? = null, iconTint: Color = Color.Unspecified, border: Color? = null,
-    maxLines: Int = 1, shrinkToFit: Boolean = false,
+    maxLines: Int = 1, shrinkToFit: Boolean = false, borderWidth: androidx.compose.ui.unit.Dp = 1.dp,
 ) {
     val ts = LocalTileSize.current
     val minH = when (ts) { TileSize.COMPACT -> 40.dp; TileSize.NORMAL -> 46.dp; TileSize.LARGE -> 56.dp }
@@ -271,7 +271,7 @@ fun ActionTile(
         shape = RoundedCornerShape(13.dp),
         color = container,
         contentColor = content,
-        border = border?.let { androidx.compose.foundation.BorderStroke(1.dp, it) },
+        border = border?.let { androidx.compose.foundation.BorderStroke(borderWidth, it) },
         modifier = modifier.heightIn(min = minH),
     ) {
         Row(
@@ -334,16 +334,17 @@ fun ContactRow(phone: String?, address: String?, modifier: Modifier = Modifier) 
     val p = LocalAppPalette.current
     Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!phone.isNullOrBlank()) ActionTile(
-            Icons.Default.Phone, PhoneUtils.short(phone), pc(p.accent), pc(p.onAccent),
+            Icons.Default.Phone, PhoneUtils.short(phone), pc(p.phoneFill), MaterialTheme.colorScheme.onSurface,
             onClick = { pl.motak.zamowienia.call.Actions.dial(ctx, phone) },
-            modifier = Modifier.weight(1f).fillMaxHeight(), contentDescription = "Zadzwoń", border = pc(p.accent),
+            modifier = Modifier.weight(1f).fillMaxHeight(), contentDescription = "Zadzwoń",
+            iconTint = pc(p.phoneLine), border = pc(p.phoneLine), borderWidth = 1.5.dp,
             shrinkToFit = true,
         )
         if (!address.isNullOrBlank()) ActionTile(
-            Icons.Default.LocationOn, address, pc(p.anth), pc(p.onAnth),
+            Icons.Default.LocationOn, address, pc(p.addrFill), MaterialTheme.colorScheme.onSurface,
             onClick = { pl.motak.zamowienia.call.Actions.navigate(ctx, address) },
             modifier = Modifier.weight(1f).fillMaxHeight(), contentDescription = "Nawiguj",
-            iconTint = pc(p.accent), border = Color.White.copy(alpha = 0.10f), maxLines = 2,
+            iconTint = pc(p.addrLine), border = pc(p.addrLine), borderWidth = 1.5.dp, maxLines = 2,
         )
     }
 }
