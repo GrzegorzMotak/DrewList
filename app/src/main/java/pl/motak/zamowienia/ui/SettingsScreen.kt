@@ -75,6 +75,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.input.KeyboardType
@@ -158,9 +161,9 @@ fun SettingsScreen(vm: MainViewModel) {
         snackbarHost = { SnackbarHost(snack) }
     ) { pad ->
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()),
         ) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             // ---- konto
             CollapsibleSectionCard("Konto Google",
                 if (p.signedIn) (p.email ?: "Zalogowano") else "Niezalogowano – dotknij, aby się zalogować",
@@ -274,6 +277,7 @@ fun SettingsScreen(vm: MainViewModel) {
             // ---- wygląd
             CollapsibleSectionCard("Wygląd",
                 (when (p.theme) { pl.motak.zamowienia.data.Prefs.THEME_LIGHT -> "Jasny"; pl.motak.zamowienia.data.Prefs.THEME_DARK -> "Ciemny"; else -> "Systemowy" }) +
+                    " • " + AppPalettes.label(p.colorStyle) +
                     " • " + (when (p.tileSize) { "compact" -> "Kompaktowe"; "large" -> "Duże"; else -> "Normalne" }),
                 Icons.Default.Settings) {
                 Text("Motyw", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -286,7 +290,9 @@ fun SettingsScreen(vm: MainViewModel) {
                         FilterChip(p.theme == k, { vm.prefs.theme = k }, label = { Text(label) })
                     }
                 }
-                Text("Wielkość kafelków", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Kolor", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ColorStylePicker(p.colorStyle) { vm.prefs.colorStyle = it }
+                Text("Wielkość wierszy (gęstość listy)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("compact" to "Kompaktowe", "normal" to "Normalne", "large" to "Duże").forEach { (k, label) ->
                         FilterChip(p.tileSize == k, { vm.prefs.tileSize = k }, label = { Text(label) })
@@ -357,8 +363,72 @@ fun SettingsScreen(vm: MainViewModel) {
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Pokaż test nakładki") }
             }
+            AboutSection()
             Spacer(Modifier.size(24.dp))
         }
+    }
+}
+
+/** Wybór koloru (4 warianty w stylu Google Tasks) – kółka z tłem i akcentem, niezależne od Jasny/Ciemny. */
+@Composable
+fun ColorStylePicker(selected: String, onSelect: (String) -> Unit) {
+    val dark = isDarkTheme()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        AppPalettes.ids.forEach { id ->
+            val pal = AppPalettes.get(id, dark)
+            val sel = id == selected
+            Column(
+                Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable { onSelect(id) }.padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .border(if (sel) 3.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.CircleShape)
+                        .padding(if (sel) 5.dp else 2.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                ) {
+                    Row(Modifier.fillMaxSize()) {
+                        androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxSize().background(pc(if (pal.grouped) pal.s1 else pal.bg)))
+                        androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxSize().background(pc(pal.accent)))
+                    }
+                }
+                Spacer(Modifier.size(4.dp))
+                Text(AppPalettes.label(id), style = MaterialTheme.typography.labelSmall, maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** O aplikacji: wersja, autor, kontakt (dotknięcie = e-mail), pakiet. */
+@Composable
+fun AboutSection(initiallyExpanded: Boolean = false, versionOverride: String? = null) {
+    val ctx = LocalContext.current
+    val info = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull() }
+    val version = versionOverride ?: (info?.versionName ?: "?") + (info?.let { " (" + androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) + ")" } ?: "")
+    CollapsibleSectionCard("O aplikacji", "DrewList $version • Grzegorz Motak", Icons.Default.Info, initiallyExpanded = initiallyExpanded) {
+        AboutLine("Wersja", version)
+        AboutLine("Autor", "Grzegorz Motak")
+        AboutLine("Kontakt", ABOUT_EMAIL, link = true) {
+            val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$ABOUT_EMAIL"))
+                .putExtra(Intent.EXTRA_SUBJECT, "DrewList $version")
+            runCatching { ctx.startActivity(i) }
+        }
+        AboutLine("Pakiet", ctx.packageName)
+    }
+}
+
+const val ABOUT_EMAIL = "motakgrzegorz@gmail.com"
+
+@Composable
+private fun AboutLine(label: String, value: String, link: Boolean = false, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.width(84.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium,
+            color = if (link) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -403,31 +473,28 @@ private fun SwitchRow(label: String, value: Boolean, onChange: (Boolean) -> Unit
 fun PermissionsSection(missing: Int, content: @Composable () -> Unit) {
     var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val ok = missing == 0
-    val st = LocalStatusColors.current
-    val bg = if (ok) st.doneBg.copy(alpha = 0.55f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
-    val fg = if (ok) st.doneFg else MaterialTheme.colorScheme.onErrorContainer
-    Surface(shape = MaterialTheme.shapes.large, color = bg, contentColor = fg, modifier = Modifier.fillMaxWidth()) {
-        Column {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                Icon(if (ok) Icons.Default.CheckCircle else Icons.Default.Warning, null, Modifier.size(26.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Zgody", style = MaterialTheme.typography.titleMedium)
-                    Text(if (ok) "Wszystko OK" else "Brakuje ${zgod(missing)}", style = MaterialTheme.typography.bodyMedium)
-                }
-                Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, if (open) "Zwiń" else "Rozwiń")
+    val pal = LocalAppPalette.current
+    val fg = if (ok) pc(pal.okFg) else pc(pal.error)
+    val bg = (if (ok) pc(pal.okBg) else pc(pal.errorBg)).copy(alpha = 0.35f)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().background(bg).clickable { open = !open }.padding(horizontal = 16.dp, vertical = 13.dp),
+        ) {
+            Icon(if (ok) Icons.Default.CheckCircle else Icons.Default.Warning, null, Modifier.size(24.dp), tint = fg)
+            Spacer(Modifier.width(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Zgody", style = MaterialTheme.typography.bodyLarge)
+                Text(if (ok) "Wszystko OK" else "Brakuje ${zgod(missing)}", style = MaterialTheme.typography.bodyMedium, color = fg)
             }
-            androidx.compose.animation.AnimatedVisibility(visible = open,
-                enter = androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.shrinkVertically()) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface,
-                    shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(6.dp)) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
-                }
-            }
+            Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, if (open) "Zwiń" else "Rozwiń",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        androidx.compose.animation.AnimatedVisibility(visible = open,
+            enter = androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.shrinkVertically()) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+        }
+        HorizontalDivider(color = pc(pal.line2))
     }
 }
 

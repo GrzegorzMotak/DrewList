@@ -51,6 +51,7 @@ data class PrefsState(
     val price33: String = "",
     val theme: String = pl.motak.zamowienia.data.Prefs.THEME_SYSTEM,
     val tileSize: String = "normal",
+    val colorStyle: String = "a1",
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -71,9 +72,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             prefs.signedIn, prefs.accountEmail, prefs.lastSync, prefs.lastSyncError,
             prefs.selectedLists, prefs.defaultList, prefs.listNames,
             prefs.showAfterCall, prefs.overlayEnabled, prefs.syncIntervalMinutes,
-            prefs.price, prefs.price25, prefs.price33, prefs.theme, prefs.tileSize,
+            prefs.price, prefs.price25, prefs.price33, prefs.theme, prefs.tileSize, prefs.colorStyle,
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState(theme = prefs.theme, tileSize = prefs.tileSize))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState(theme = prefs.theme, tileSize = prefs.tileSize, colorStyle = prefs.colorStyle))
 
     val syncing: StateFlow<Boolean> = combine(
         WorkManager.getInstance(app)

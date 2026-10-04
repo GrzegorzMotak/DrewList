@@ -115,6 +115,11 @@ class Prefs(context: Context) {
         get() = sp.getString("theme", THEME_SYSTEM) ?: THEME_SYSTEM
         set(v) = sp.edit().putString("theme", v).apply()
 
+    /** Kolor (styl) aplikacji: "a1" (domyślnie) … "a4" – patrz ui.AppPalettes. */
+    var colorStyle: String
+        get() = sp.getString("color_style", "a1") ?: "a1"
+        set(v) = sp.edit().putString("color_style", v).apply()
+
     /** Czy użyć ciemnego motywu (dla nakładki – poza Compose). */
     fun isDark(systemDark: Boolean): Boolean = when (theme) {
         THEME_LIGHT -> false

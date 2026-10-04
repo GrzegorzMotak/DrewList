@@ -18,7 +18,7 @@ fun AppRoot(vm: MainViewModel) {
         pl.motak.zamowienia.data.Prefs.THEME_DARK -> true
         else -> systemDark
     }
-    ZamowieniaTheme(dark = dark) {
+    ZamowieniaTheme(dark = dark, style = p.colorStyle) {
         val screen by vm.screen.collectAsStateWithLifecycle()
         BackHandler(enabled = screen != Screen.List) {
             vm.screen.value = if (screen is Screen.Edit) vm.editReturn else Screen.List

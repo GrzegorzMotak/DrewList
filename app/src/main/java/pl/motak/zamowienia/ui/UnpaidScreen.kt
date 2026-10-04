@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -104,21 +106,30 @@ fun UnpaidContent(
     ) { pad ->
         LazyColumn(
             Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp),
-            verticalArrangement = Arrangement.spacedBy(if (LocalTileSize.current == TileSize.COMPACT) 8.dp else 12.dp),
+            contentPadding = listPadding(32.dp),
         ) {
             if (unpaid.isEmpty()) item(key = "empty") { EmptyState("Wszystko zapłacone", "Zamówienia oznaczone „Zapłaci później” pojawią się tutaj.") }
             else item(key = "hint") {
-                Text("Kwota wg bieżących cen. „Zapłacono” w menu ⋮ zapisuje datę zapłaty – wtedy zarobek liczy się w statystykach.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.padding(horizontal = if (LocalAppPalette.current.grouped) 0.dp else 16.dp, vertical = 8.dp)) {
+                    FlatCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Do zapłaty", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(Stats.fmtMoney(amount), style = MaterialTheme.typography.headlineMedium, color = pc(LocalAppPalette.current.payFg))
+                            Text(ClientHistory.plural(unpaid.size, "zamówienie", "zamówienia", "zamówień") + (if (mp > 0) " • " + Stats.fmtMp(mp) else ""),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                    Text("Kwota wg bieżących cen. „Zapłacono” w menu ⋮ zapisuje datę zapłaty – wtedy zarobek liczy się w statystykach.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                }
             }
             groups.forEach { g ->
                 stickyHeader(key = "h_${g.key}") {
                     GroupHeader(g.title.removePrefix("Zrealizowane – ").replaceFirstChar { it.uppercase() }, false, g.orders.size, Stats.mpSuffix(g.orders))
                 }
-                items(g.orders, key = { it.localId }) { o ->
+                itemsIndexed(g.orders, key = { _, it -> it.localId }) { i, o ->
                     SwipeableOrderCard(
-                        o, listName = prefs.listNames[o.listId],
+                        o, first = i == 0, last = i == g.orders.lastIndex, listName = prefs.listNames[o.listId],
                         onClick = { onOpen(o) }, onToggle = {
                             onRestore(o)
                             undoScope.launch { showUndo(snack, (if (o.isCompleted) "Przywrócono: " else "Zrealizowano: ") + o.title.ifBlank { "zamówienie" }) { onUndo(o) } }

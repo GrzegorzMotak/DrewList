@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -128,14 +129,22 @@ fun DoneContent(
     ) { pad ->
         LazyColumn(
             Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp),
-            verticalArrangement = Arrangement.spacedBy(if (LocalTileSize.current == TileSize.COMPACT) 8.dp else 12.dp),
+            contentPadding = listPadding(32.dp),
         ) {
             if (pages.size > 1) {
                 item(key = "lists") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // zakładki list jak na ekranie głównym (podkreślenie)
+                    androidx.compose.material3.PrimaryScrollableTabRow(
+                        selectedTabIndex = pages.indexOfFirst { it.first == current }.coerceAtLeast(0),
+                        edgePadding = 4.dp, containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        divider = { androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
+                    ) {
                         pages.forEach { (id, name) ->
-                            FilterChip(selected = id == current, onClick = { onSelectList(id) }, label = { Text(name) })
+                            androidx.compose.material3.Tab(selected = id == current, onClick = { onSelectList(id) },
+                                selectedContentColor = MaterialTheme.colorScheme.primary,
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = { Text(name, style = MaterialTheme.typography.titleSmall) })
                         }
                     }
                 }
@@ -147,9 +156,9 @@ fun DoneContent(
                 stickyHeader(key = "h_${g.key}") {
                     GroupHeader(g.title.removePrefix("Zrealizowane – ").replaceFirstChar { it.uppercase() }, false, g.orders.size, Stats.mpSuffix(g.orders))
                 }
-                items(g.orders, key = { it.localId }) { o ->
+                itemsIndexed(g.orders, key = { _, it -> it.localId }) { i, o ->
                     SwipeableOrderCard(
-                        o, listName = null,
+                        o, first = i == 0, last = i == g.orders.lastIndex, listName = null,
                         onClick = { onOpen(o) },
                         onToggle = {
                             onRestore(o)
@@ -165,7 +174,7 @@ fun DoneContent(
                 }
             }
             if (days != null) item(key = "older") {
-                androidx.compose.material3.OutlinedButton(onClick = onShowOlder, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = onShowOlder, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                     Text(if (days < 37) "Pokaż starsze (+30 dni)" else "Pokaż wszystkie")
                 }
             }

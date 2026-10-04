@@ -1,6 +1,21 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.11 (versionCode 12) – 2026-10-04
+- Nowy wygląd całej aplikacji w stylu Google Tasks (projekt A1): płaskie wiersze z kółkiem zamiast kart,
+  podkreślone zakładki list, telefon i adres jako małe klikalne linki, plakietki jako obrysowane etykiety,
+  nagłówki dni z liczbą i sumą mp, ikonowy przycisk „+”. Dotyczy listy, Zrealizowanych, Niezapłaconych,
+  formularza, statystyk i ustawień.
+- Dotknięcie kółka przy zamówieniu = zrealizowane (z „Cofnij”); przeciągnięcie (próg 60%) działa jak dotąd.
+- Ustawienia › Wygląd › „Kolor” (z próbkami): Czerń + niebieski (domyślny), Antracyt + morski,
+  Czerń + bursztyn (nieco większe wiersze), Grafit + karty (dni w zaokrąglonych blokach, biały akcent).
+  Każdy wariant ma wersję ciemną i jasną – niezależnie od Jasny / Ciemny / Systemowy; dotyczy też nakładki.
+- Nakładka przy połączeniu jako panel od dołu ekranu (zgodny z motywem i kolorem), z uchwytem do przesuwania;
+  formularz „+ Nowe” przesuwa panel na górę. Bez plakietki „Do realizacji”; kółko przy zamówieniu = zrealizowane.
+- Ustawienia: nowa sekcja „O aplikacji” na dole – wersja, autor (Grzegorz Motak), kontakt
+  motakgrzegorz@gmail.com (dotknięcie otwiera e-mail), nazwa pakietu.
+- Bez zmian: synchronizacja i jej wskaźnik, plakietki, „Cofnij”, statystyki, log błędów.
+
 v1.10 (versionCode 11) – 2026-10-04
 - Kafelki: bez plakietki „Do realizacji” (zostają „Zrealizowane”, „Rezygnacja”, nowa „Zapłaci później”);
   zamówienia z niewysłanymi zmianami mają znacznik „niezsynchronizowane”.

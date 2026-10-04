@@ -79,25 +79,20 @@ fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, tod
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // ---- Dzisiaj (wyróżnione)
-            val dark = isDarkTheme()
-            Surface(shape = MaterialTheme.shapes.large, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier
-                        .background(Brush.linearGradient(if (dark) listOf(Color(0xFF1E1E22), Color(0xFF34343A)) else listOf(Wood.BarkDark, Wood.Oak)), MaterialTheme.shapes.large)
-                        .padding(20.dp)
-                ) {
-                    Text("DZISIAJ", style = MaterialTheme.typography.labelLarge, color = if (dark) Color(0xFFB4B4BA) else Wood.AmberSoft)
-                    Text(Stats.fmtMp(s.today.mp), style = MaterialTheme.typography.displaySmall, color = Color.White)
-                    Text(Stats.fmtMoney(s.today.money), style = MaterialTheme.typography.headlineSmall, color = if (dark) Anthracite.Accent else Wood.Amber)
-                    Spacer(Modifier.height(4.dp))
-                    Text("${dostawy(s.today.count)} zrealizowanych", style = MaterialTheme.typography.bodyMedium, color = if (dark) Color(0xFFD0D0D4) else Wood.Sand)
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp)) {
+                    Text("DZISIAJ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(Stats.fmtMoney(s.today.money), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+                    Text("${Stats.fmtMp(s.today.mp)} • ${dostawy(s.today.count)} zrealizowanych", style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.secondary)
                     Spacer(Modifier.height(12.dp))
-                    Surface(shape = MaterialTheme.shapes.small, color = Color(0x33FFFFFF), contentColor = Color.White) {
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.DateRange, null, Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Default.DateRange, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(10.dp))
                             Column {
-                                Text("Zaplanowane na dziś (${s.plannedToday.count})", style = MaterialTheme.typography.labelMedium)
+                                Text("Zaplanowane na dziś (${s.plannedToday.count})", style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("${Stats.fmtMp(s.plannedToday.mp)} • ${Stats.fmtMoney(s.plannedToday.money)}",
                                     style = MaterialTheme.typography.titleMedium)
                             }
@@ -122,7 +117,7 @@ fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, tod
 
             // ---- wykres
             var tab by remember { mutableIntStateOf(0) }
-            ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+            FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         listOf("Tydzień", "Rok").forEachIndexed { i, label ->
@@ -145,12 +140,12 @@ fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, tod
 
 @Composable
 private fun PeriodCard(title: String, p: Period, modifier: Modifier = Modifier) {
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = modifier) {
+    FlatCard(shape = MaterialTheme.shapes.large, modifier = modifier) {
         Column(Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
             Text(Stats.fmtMp(p.mp), style = MaterialTheme.typography.headlineSmall)
-            Text(Stats.fmtMoney(p.money), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary)
+            Text(Stats.fmtMoney(p.money), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Text(dostawy(p.count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (p.unpaidMp > 0) Text("w tym ${Stats.fmtMp(p.unpaidMp)} do zapłaty (bez kwoty)", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary)
@@ -161,9 +156,8 @@ private fun PeriodCard(title: String, p: Period, modifier: Modifier = Modifier) 
 @Composable
 private fun BarChart(values: List<Double>, labels: List<String>, highlight: Int) {
     val max = (values.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
-    val dark = isDarkTheme()
-    val barColor = if (dark) Color(0xFF6E6E76) else MaterialTheme.colorScheme.primary
-    val hiColor = if (dark) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    val barColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val hiColor = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceContainerHigh
     Column {
         Row(Modifier.fillMaxWidth()) {
@@ -215,7 +209,7 @@ fun dostawy(n: Int): String {
 @Composable
 private fun UnpaidCard(s: StatsResult) {
     var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    ElevatedCard(onClick = { open = !open }, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+    FlatCard(onClick = { open = !open }, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PayLaterBadge()
