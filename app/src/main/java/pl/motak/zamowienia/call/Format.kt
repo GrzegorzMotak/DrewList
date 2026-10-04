@@ -15,6 +15,12 @@ object Format {
 
     fun dueToRfc(date: LocalDate?): String? = date?.let { "${it}T00:00:00.000Z" }
 
+    private val phoneLine = Regex("""^\s*(tel\.?|telefon|nr)?\s*:?\s*\+?[\d][\d\s\-.()]{7,}\s*$""", RegexOption.IGNORE_CASE)
+
+    /** Notatki bez linii zawierających wyłącznie numer telefonu (numer jest pokazany osobno). */
+    fun notesPreview(notes: String): String =
+        notes.lineSequence().filterNot { phoneLine.matches(it) }.joinToString("\n").trim()
+
     fun status(o: Order): String = if (o.isCompleted) "Zrealizowane" else "Do realizacji"
 
     fun summary(o: Order): String = buildString {

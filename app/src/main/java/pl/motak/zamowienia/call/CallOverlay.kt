@@ -2,7 +2,11 @@ package pl.motak.zamowienia.call
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
+import android.net.Uri
+import android.provider.ContactsContract
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -16,7 +20,6 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -43,8 +46,6 @@ object CallOverlay {
 
     val isShowing: Boolean get() = root != null
 
-    private val BROWN = Color.parseColor("#5D4037")
-    private val CARD = Color.parseColor("#FFF8E1")
 
     fun hide(context: Context) {
         val v = root ?: return
@@ -61,7 +62,7 @@ object CallOverlay {
     fun show(context: Context, number: String, orders: List<Order>, afterCall: Boolean) {
         val app = context.applicationContext
         hide(app)
-        val ctx = ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_Light)
+        val ctx = ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_DayNight)
         val view = buildView(ctx, number, orders, afterCall)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -90,45 +91,129 @@ object CallOverlay {
         try { wm(ctx).updateViewLayout(v, lp) } catch (_: Exception) { }
     }
 
+    /** Kolory nakładki (jasny / ciemny). */
+    private class Pal(dark: Boolean) {
+        val surface = if (dark) Color.parseColor("#231C17") else Color.parseColor("#FFFBF7")
+        val card = if (dark) Color.parseColor("#332A25") else Color.parseColor("#FFF1E6")
+        val cardDone = if (dark) Color.parseColor("#28201B") else Color.parseColor("#F1ECE8")
+        val text = if (dark) Color.parseColor("#F0DFD5") else Color.parseColor("#221A15")
+        val sub = if (dark) Color.parseColor("#D7C3B5") else Color.parseColor("#52443A")
+        val primary = if (dark) Color.parseColor("#FFB77C") else Color.parseColor("#7A4B26")
+        val onPrimary = if (dark) Color.parseColor("#4A2800") else Color.WHITE
+        val tonal = if (dark) Color.parseColor("#5F3A16") else Color.parseColor("#FFDCC2")
+        val onTonal = if (dark) Color.parseColor("#FFDCC2") else Color.parseColor("#2E1500")
+        val openBg = if (dark) Color.parseColor("#5A3D00") else Color.parseColor("#FFE0B2")
+        val openFg = if (dark) Color.parseColor("#FFDDB0") else Color.parseColor("#6A4500")
+        val doneBg = if (dark) Color.parseColor("#1E4D27") else Color.parseColor("#C8E6C9")
+        val doneFg = if (dark) Color.parseColor("#B2F1B8") else Color.parseColor("#1B5E20")
+        val input = if (dark) Color.parseColor("#3E352F") else Color.WHITE
+        val outline = if (dark) Color.parseColor("#52443A") else Color.parseColor("#D7C3B5")
+        val headerStart = Color.parseColor("#3E2723")
+        val headerEnd = Color.parseColor("#8B5A2B")
+    }
+
+    private fun isDark(ctx: Context) =
+        (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** Nazwa z kontaktów (jeśli jest uprawnienie READ_CONTACTS). */
+    private fun contactName(ctx: Context, number: String): String? = try {
+        if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) null
+        else ctx.contentResolver.query(
+            Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)),
+            arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null
+        )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    } catch (e: Exception) { null }
+
+    private fun rounded(ctx: Context, color: Int, radiusDp: Int, strokeColor: Int? = null) = GradientDrawable().apply {
+        cornerRadius = dp(ctx, radiusDp).toFloat()
+        setColor(color)
+        if (strokeColor != null) setStroke(dp(ctx, 1), strokeColor)
+    }
+
+    private fun pill(ctx: Context, label: String, bg: Int, fg: Int): TextView = TextView(ctx).apply {
+        text = label
+        setTextColor(fg)
+        textSize = 15f
+        setTypeface(typeface, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(dp(ctx, 18), dp(ctx, 10), dp(ctx, 18), dp(ctx, 10))
+        background = rounded(ctx, bg, 24)
+        isClickable = true
+        isFocusable = true
+    }
+
     @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
-    private fun buildView(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean): View {
-        val pad = dp(ctx, 12)
+    internal fun buildView(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null): View {
+        val pal = Pal(isDark(ctx))
+        val pad = dp(ctx, 14)
         val outer = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 8), 0, dp(ctx, 8), 0)
+            setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 12))
         }
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp(ctx, 16).toFloat()
-                setColor(Color.WHITE)
-                setStroke(dp(ctx, 2), BROWN)
-            }
-            elevation = dp(ctx, 8).toFloat()
-            setPadding(pad, pad, pad, pad)
+            background = rounded(ctx, pal.surface, 24)
+            elevation = dp(ctx, 12).toFloat()
+            clipToOutline = true
         }
         outer.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // nagłówek (przeciągalny)
+        // ---- nagłówek z gradientem (przeciągalny)
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(pal.headerStart, pal.headerEnd)).apply {
+                cornerRadii = FloatArray(8) { i -> if (i < 4) dp(ctx, 24).toFloat() else 0f }
+            }
+            setPadding(pad, pad, dp(ctx, 8), pad)
         }
-        val title = TextView(ctx).apply {
-            text = (if (afterCall) "Po rozmowie: " else "📞 Dzwoni: ") + PhoneUtils.pretty(number)
-            setTextColor(BROWN)
+        val avatar = TextView(ctx).apply {
+            text = "📞"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#33FFFFFF")) }
+        }
+        header.addView(avatar, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 44)))
+        val texts = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 12), 0, 0, 0)
+        }
+        val name = nameOverride ?: contactName(ctx, number)
+        texts.addView(TextView(ctx).apply {
+            text = if (afterCall) "PO ROZMOWIE" else "POŁĄCZENIE PRZYCHODZĄCE"
+            textSize = 11f
+            letterSpacing = 0.08f
+            setTextColor(Color.parseColor("#FFE0B2"))
+        })
+        texts.addView(TextView(ctx).apply {
+            text = name ?: PhoneUtils.pretty(number)
+            textSize = 20f
             setTypeface(typeface, Typeface.BOLD)
-            textSize = 18f
-        }
-        header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        texts.addView(TextView(ctx).apply {
+            val count = when (orders.size) {
+                0 -> "brak zamówień"
+                1 -> "1 zamówienie"
+                in 2..4 -> "${orders.size} zamówienia"
+                else -> "${orders.size} zamówień"
+            }
+            text = (if (name != null) PhoneUtils.pretty(number) + " • " else "") + count
+            textSize = 13f
+            setTextColor(Color.parseColor("#F3E5D3"))
+        })
+        header.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val close = TextView(ctx).apply {
             text = "✕"
-            textSize = 22f
-            setTextColor(BROWN)
-            setPadding(pad, 0, 0, 0)
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#22FFFFFF")) }
             setOnClickListener { hide(ctx) }
         }
-        header.addView(close)
+        header.addView(close, LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)))
         card.addView(header)
 
         var downY = 0f
@@ -146,45 +231,53 @@ object CallOverlay {
             }
         }
 
-        // lista zamówień
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, dp(ctx, 12), pad, pad)
+        }
+        card.addView(body)
+
+        // ---- zamówienia
         if (orders.isNotEmpty()) {
-            val subtitle = TextView(ctx).apply {
-                text = "Zamówienia (${orders.size}):"
-                setTextColor(Color.DKGRAY)
-                setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
-            }
-            card.addView(subtitle)
             val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-            orders.forEach { o -> list.addView(orderView(ctx, o)) }
+            orders.forEach { o -> list.addView(orderView(ctx, o, pal)) }
             val scroll = ScrollView(ctx).apply { addView(list) }
             val maxH = (ctx.resources.displayMetrics.heightPixels * 0.40).toInt()
-            card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 if (orders.size > 2) maxH else ViewGroup.LayoutParams.WRAP_CONTENT))
         } else {
-            card.addView(TextView(ctx).apply {
-                text = "Brak zamówień dla tego numeru"
-                textSize = 16f
-                setTextColor(Color.DKGRAY)
-                setPadding(0, dp(ctx, 6), 0, dp(ctx, 6))
+            body.addView(TextView(ctx).apply {
+                text = "Brak zamówień dla tego numeru.\nZapisz nowe jednym dotknięciem:"
+                textSize = 15f
+                setTextColor(pal.sub)
+                setPadding(dp(ctx, 2), 0, 0, dp(ctx, 10))
             })
         }
 
-        // szybkie dodawanie
+        // ---- szybkie dodawanie
         val quick = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = if (orders.isEmpty()) View.VISIBLE else View.GONE
+            setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
         }
         val input = EditText(ctx).apply {
             hint = "np. 10mp 25cm"
+            setHintTextColor(pal.sub)
+            setTextColor(pal.text)
+            textSize = 16f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_ACTION_DONE
             isSingleLine = true
+            background = rounded(ctx, pal.input, 16, pal.outline)
+            setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
         }
-        val save = Button(ctx).apply { text = "Zapisz" }
+        val save = pill(ctx, "Zapisz", pal.primary, pal.onPrimary)
         quick.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        quick.addView(save)
-        card.addView(quick)
+        quick.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(ctx, 8)
+        })
+        body.addView(quick)
 
         input.setOnTouchListener { v, e ->
             if (e.action == MotionEvent.ACTION_UP) {
@@ -201,6 +294,7 @@ object CallOverlay {
                 input.error = "Wpisz tytuł"
             } else {
                 save.isEnabled = false
+                save.alpha = 0.5f
                 scope.launch {
                     val app = ctx.applicationContext
                     val repo = OrderRepository(app)
@@ -215,64 +309,84 @@ object CallOverlay {
         save.setOnClickListener { doSave() }
         input.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_DONE) { doSave(); true } else false }
 
-        // przyciski
+        // ---- przyciski
         val buttons = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
+            setPadding(0, dp(ctx, 10), 0, 0)
         }
+        val btnLp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(ctx, 8) } }
         if (orders.isNotEmpty()) {
-            buttons.addView(Button(ctx).apply {
-                text = "+ Nowe"
+            buttons.addView(pill(ctx, "+ Nowe", pal.tonal, pal.onTonal).apply {
                 setOnClickListener {
                     quick.visibility = View.VISIBLE
                     visibility = View.GONE
                 }
-            })
+            }, btnLp())
         }
-        buttons.addView(Button(ctx).apply {
-            text = "Otwórz aplikację"
+        buttons.addView(pill(ctx, "Otwórz aplikację", if (orders.isEmpty()) pal.tonal else pal.primary,
+            if (orders.isEmpty()) pal.onTonal else pal.onPrimary).apply {
             setOnClickListener {
                 hide(ctx)
                 ctx.startActivity(MainActivity.intent(ctx, number, newOrder = orders.isEmpty()))
             }
-        })
-        card.addView(buttons)
+        }, btnLp())
+        body.addView(buttons)
         return outer
     }
 
-    private fun orderView(ctx: Context, o: Order): View {
+    private fun badge(ctx: Context, label: String, bg: Int, fg: Int) = TextView(ctx).apply {
+        text = label
+        textSize = 12f
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(fg)
+        background = rounded(ctx, bg, 12)
+        setPadding(dp(ctx, 10), dp(ctx, 3), dp(ctx, 10), dp(ctx, 3))
+    }
+
+    private fun orderView(ctx: Context, o: Order, pal: Pal): View {
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp(ctx, 10).toFloat()
-                setColor(if (o.isCompleted) Color.parseColor("#EEEEEE") else CARD)
-            }
-            setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8))
+            background = rounded(ctx, if (o.isCompleted) pal.cardDone else pal.card, 16)
+            setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
         }
         box.addView(TextView(ctx).apply {
             text = o.title.ifBlank { "(bez tytułu)" }
-            textSize = 18f
+            textSize = 19f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.BLACK)
+            setTextColor(if (o.isCompleted) pal.sub else pal.text)
         })
-        val meta = buildString {
-            append(Format.status(o))
-            Format.due(o.due)?.let { append(" • termin: ").append(it) }
+        val meta = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(ctx, 6), 0, 0)
         }
-        box.addView(TextView(ctx).apply {
-            text = meta
-            setTextColor(if (o.isCompleted) Color.GRAY else Color.parseColor("#2E7D32"))
-        })
-        if (o.notes.isNotBlank()) {
+        meta.addView(
+            if (o.isCompleted) badge(ctx, "✓ Zrealizowane", pal.doneBg, pal.doneFg)
+            else badge(ctx, "● Do realizacji", pal.openBg, pal.openFg)
+        )
+        Format.due(o.due)?.let { d ->
+            meta.addView(TextView(ctx).apply {
+                text = "📅 $d"
+                textSize = 13f
+                setTextColor(pal.sub)
+                setPadding(dp(ctx, 10), 0, 0, 0)
+            })
+        }
+        box.addView(meta)
+        val preview = Format.notesPreview(o.notes)
+        if (preview.isNotBlank()) {
             box.addView(TextView(ctx).apply {
-                text = o.notes
+                text = preview
                 maxLines = 4
                 ellipsize = TextUtils.TruncateAt.END
-                setTextColor(Color.DKGRAY)
+                textSize = 14f
+                setTextColor(pal.sub)
+                setPadding(0, dp(ctx, 6), 0, 0)
             })
         }
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        lp.bottomMargin = dp(ctx, 6)
+        lp.bottomMargin = dp(ctx, 8)
         box.layoutParams = lp
         return box
     }

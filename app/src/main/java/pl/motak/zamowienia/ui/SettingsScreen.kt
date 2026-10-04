@@ -25,7 +25,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -54,10 +69,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -132,130 +145,159 @@ fun SettingsScreen(vm: MainViewModel) {
         topBar = {
             TopAppBar(
                 title = { Text("Ustawienia") },
-                navigationIcon = { IconButton(onClick = { vm.screen.value = Screen.List }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wstecz") } }
+                navigationIcon = { IconButton(onClick = { vm.screen.value = Screen.List }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wstecz") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
         snackbarHost = { SnackbarHost(snack) }
     ) { pad ->
         Column(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // ---- konto
-            Section("Konto Google") {
+            SectionCard("Konto Google", Icons.Default.AccountCircle) {
                 if (p.signedIn) {
-                    Text("Zalogowano" + (p.email?.let { ": $it" } ?: ""))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.tertiary)
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("Połączono z Google Tasks", style = MaterialTheme.typography.titleSmall)
+                            p.email?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = signIn) { Text("Zaloguj ponownie") }
-                        OutlinedButton(onClick = { vm.signOut() }) { Text("Wyloguj") }
+                        TextButton(onClick = { vm.signOut() }) {
+                            Icon(Icons.AutoMirrored.Filled.ExitToApp, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Wyloguj")
+                        }
                     }
                 } else {
-                    Text("Połącz z Google Tasks, aby pobierać i zapisywać zamówienia.")
-                    Button(onClick = signIn) { Text("Zaloguj przez Google") }
+                    Text("Połącz z Google Tasks, aby pobierać i zapisywać zamówienia.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = signIn, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.AccountCircle, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Zaloguj przez Google")
+                    }
                 }
             }
 
             // ---- listy
             if (p.signedIn) {
-                Section("Listy zadań (zamówienia)") {
-                    if (lists.isEmpty()) Text("Ładowanie list…")
-                    Text("✓ = synchronizuj,  ◉ = domyślna dla nowych zamówień", style = MaterialTheme.typography.bodySmall)
+                SectionCard("Listy zadań", Icons.AutoMirrored.Filled.List) {
+                    if (lists.isEmpty()) Text("Ładowanie list…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else Text("Zaznacz listy z zamówieniami. ◉ = lista dla nowych zamówień.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     lists.forEach { l ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(l.id in p.selectedLists, { vm.toggleList(l.id, it) })
-                            RadioButton(p.defaultList == l.id, { vm.setDefaultList(l.id) })
-                            Text(l.title ?: l.id)
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = if (l.id in p.selectedLists) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
+                                Checkbox(l.id in p.selectedLists, { vm.toggleList(l.id, it) })
+                                Text(l.title ?: l.id, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                RadioButton(p.defaultList == l.id, { vm.setDefaultList(l.id) })
+                            }
                         }
                     }
-                    OutlinedButton(onClick = { vm.loadLists() }) { Text("Odśwież listy") }
+                    TextButton(onClick = { vm.loadLists() }) {
+                        Icon(Icons.Default.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Odśwież listy")
+                    }
                 }
-                Section("Synchronizacja automatyczna") {
+                SectionCard("Synchronizacja", Icons.Default.Refresh) {
+                    Text("Automatycznie co:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(15, 30, 60, 180).forEach { m ->
                             FilterChip(p.syncInterval == m, { vm.setInterval(m) }, label = { Text(if (m < 60) "$m min" else "${m / 60} h") })
                         }
                     }
-                    Button(onClick = { vm.syncNow() }) { Text("Synchronizuj teraz") }
+                    FilledTonalButton(onClick = { vm.syncNow() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Synchronizuj teraz")
+                    }
                 }
             }
 
             // ---- uprawnienia
             key(tick) {
-            Section("Uprawnienia (wymagane do działania przy połączeniach)") {
-                val rm = ctx.getSystemService(RoleManager::class.java)
-                val roleHeld = rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
-                PermRow("1. Aplikacja do identyfikacji / filtrowania połączeń (numer przed odebraniem)", roleHeld) {
-                    roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
-                }
-                PermRow("2. Wyświetlanie nad innymi aplikacjami (nakładka)", Settings.canDrawOverlays(ctx)) {
-                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
-                }
-                PermRow("3. Kontakty (żeby działało też dla numerów zapisanych w kontaktach)", granted(ctx, Manifest.permission.READ_CONTACTS)) {
-                    permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
-                }
-                PermRow("4. Telefon i rejestr połączeń (zapasowe wykrywanie + info po rozmowie)",
-                    granted(ctx, Manifest.permission.READ_PHONE_STATE) && granted(ctx, Manifest.permission.READ_CALL_LOG)) {
-                    permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG))
-                }
-                if (Build.VERSION.SDK_INT >= 33) {
-                    PermRow("5. Powiadomienia (gdy nakładka niedostępna)", granted(ctx, Manifest.permission.POST_NOTIFICATIONS)) {
-                        permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                SectionCard("Uprawnienia", Icons.Default.Lock) {
+                    val rm = ctx.getSystemService(RoleManager::class.java)
+                    PermRow("Identyfikacja połączeń", "Numer przed odebraniem (nie blokuje połączeń)",
+                        rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+                        roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+                    }
+                    PermRow("Wyświetlanie nad aplikacjami", "Okienko nad ekranem połączenia", Settings.canDrawOverlays(ctx)) {
+                        ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+                    }
+                    PermRow("Kontakty", "Działa też dla numerów zapisanych w kontaktach", granted(ctx, Manifest.permission.READ_CONTACTS)) {
+                        permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+                    }
+                    PermRow("Telefon i rejestr połączeń", "Zapasowe wykrywanie i info po rozmowie",
+                        granted(ctx, Manifest.permission.READ_PHONE_STATE) && granted(ctx, Manifest.permission.READ_CALL_LOG)) {
+                        permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG))
+                    }
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        PermRow("Powiadomienia", "Gdy nakładka jest niedostępna", granted(ctx, Manifest.permission.POST_NOTIFICATIONS)) {
+                            permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                        }
+                    }
+                    val pm = ctx.getSystemService(PowerManager::class.java)
+                    PermRow("Bateria bez ograniczeń", "Zalecane na Samsungu", pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
+                        try {
+                            @Suppress("BatteryLife")
+                            ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
+                        } catch (e: Exception) {
+                            ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }
                     }
                 }
-                val pm = ctx.getSystemService(PowerManager::class.java)
-                PermRow("6. Bez ograniczeń baterii (zalecane na Samsungu)", pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
-                    try {
-                        @Suppress("BatteryLife")
-                        ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
-                    } catch (e: Exception) {
-                        ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                    }
-                }
-            }
-
             }
 
             // ---- zachowanie
-            Section("Zachowanie przy połączeniu") {
-                SwitchRow("Pokazuj nakładkę nad ekranem połączenia", p.overlayEnabled) { vm.prefs.overlayEnabled = it }
-                SwitchRow("Pokazuj informację po zakończeniu rozmowy", p.showAfterCall) { vm.prefs.showAfterCall = it }
+            SectionCard("Przy połączeniu", Icons.Default.Phone) {
+                SwitchRow("Nakładka nad ekranem połączenia", p.overlayEnabled) { vm.prefs.overlayEnabled = it }
+                SwitchRow("Informacja po zakończeniu rozmowy", p.showAfterCall) { vm.prefs.showAfterCall = it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 var testNumber by remember { mutableStateOf("600 123 456") }
                 OutlinedTextField(testNumber, { testNumber = it }, label = { Text("Numer testowy") }, singleLine = true,
+                    leadingIcon = { Icon(Icons.Default.Phone, null) }, shape = MaterialTheme.shapes.small,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
                 OutlinedButton(onClick = {
                     scope.launch {
                         val orders = withContext(Dispatchers.IO) { OrderRepository(ctx).findByPhone(testNumber) }
                         CallHandler.present(ctx.applicationContext, testNumber, orders, afterCall = false)
                     }
-                }) { Text("Pokaż test nakładki") }
+                }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Pokaż test nakładki") }
             }
+            Spacer(Modifier.size(24.dp))
         }
     }
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-            HorizontalDivider()
-            content()
+private fun PermRow(title: String, subtitle: String, ok: Boolean, onGrant: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Icon(
+            if (ok) Icons.Default.CheckCircle else Icons.Default.Warning, null,
+            tint = if (ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(26.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-@Composable
-private fun PermRow(label: String, ok: Boolean, onGrant: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text((if (ok) "✅ " else "❌ ") + label, Modifier.weight(1f), color = if (ok) Color.Unspecified else Color(0xFFB71C1C))
-        if (!ok) OutlinedButton(onClick = onGrant) { Text("Nadaj") }
+        if (!ok) FilledTonalButton(onClick = onGrant) { Text("Nadaj") }
     }
 }
 
 @Composable
 private fun SwitchRow(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, Modifier.weight(1f))
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Switch(value, onChange)
     }
 }

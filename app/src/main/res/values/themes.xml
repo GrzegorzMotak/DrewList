@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Zamowienia" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#FF5D4037</item>
+        <item name="android:windowBackground">#FFFFF8F0</item>
+        <item name="android:colorAccent">#FF8B5A2B</item>
     </style>
 </resources>
