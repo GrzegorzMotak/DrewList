@@ -14,6 +14,7 @@ import pl.motak.zamowienia.remote.TaskDto
 import pl.motak.zamowienia.remote.TaskListDto
 import pl.motak.zamowienia.remote.TasksApi
 import retrofit2.HttpException
+import kotlinx.coroutines.sync.withLock
 
 /** Dwukierunkowa synchronizacja Room <-> Google Tasks. Lokalne zmiany (dirty) wygrywają. */
 class SyncRepository(private val context: Context) {
@@ -41,7 +42,7 @@ class SyncRepository(private val context: Context) {
 
     suspend fun fetchEmail(): String? = try { api().userInfo().email } catch (e: Exception) { null }
 
-    suspend fun sync() {
+    suspend fun sync() = syncLock.withLock {
         try {
             doSync()
             prefs.lastSync = System.currentTimeMillis()
@@ -145,5 +146,9 @@ class SyncRepository(private val context: Context) {
         if (!o.isCompleted) add("completed", JsonNull.INSTANCE)
     }
 
-    companion object { private const val TAG = "SyncRepository" }
+    companion object {
+        private const val TAG = "SyncRepository"
+        /** Jedna synchronizacja naraz (WorkManager, pętla co minutę, przycisk). */
+        private val syncLock = kotlinx.coroutines.sync.Mutex()
+    }
 }

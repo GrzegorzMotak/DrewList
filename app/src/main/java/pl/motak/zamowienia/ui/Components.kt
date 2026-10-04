@@ -213,3 +213,59 @@ fun ChoiceRow(options: List<String>, selected: String?, onSelect: (String) -> Un
         }
     }
 }
+
+/**
+ * Rząd przycisków (np. 5mp | 10mp) + pole "Inne" tej samej wielkości w tym samym rzędzie.
+ * Pisanie w polu odznacza przyciski; dotknięcie przycisku czyści pole.
+ */
+@Composable
+fun ChoiceRowWithField(
+    options: List<String>, selected: String?, custom: String, unit: String,
+    onSelect: (String) -> Unit, onCustom: (String) -> Unit, modifier: Modifier = Modifier,
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { opt ->
+            val sel = opt == selected && custom.isBlank()
+            val bg by animateColorAsState(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, label = "choiceBg")
+            val fg by animateColorAsState(if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, label = "choiceFg")
+            Surface(
+                onClick = { onSelect(opt) },
+                shape = RoundedCornerShape(16.dp), color = bg, contentColor = fg,
+                modifier = Modifier.weight(1f).height(56.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (sel) { Icon(Icons.Default.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)) }
+                        Text(opt, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+        val active = custom.isNotBlank()
+        val bg by animateColorAsState(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, label = "fieldBg")
+        val fg = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+        Surface(
+            shape = RoundedCornerShape(16.dp), color = bg, contentColor = fg,
+            border = if (active) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.weight(1f).height(56.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                if (custom.isEmpty()) {
+                    Text("Inne", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = custom, onValueChange = onCustom, singleLine = true,
+                        textStyle = MaterialTheme.typography.titleMedium.copy(color = fg, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(fg),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (custom.isNotBlank() && custom.trim().matches(Regex("""\d+([.,]\d+)?"""))) {
+                        Text(unit, style = MaterialTheme.typography.titleMedium, color = fg)
+                    }
+                }
+            }
+        }
+    }
+}

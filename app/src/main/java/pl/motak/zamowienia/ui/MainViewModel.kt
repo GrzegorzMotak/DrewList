@@ -111,7 +111,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 prefs.accountEmail = sync.fetchEmail()
                 loadLists()
-                SyncWorker.schedulePeriodic(getApplication(), replace = true)
+                pl.motak.zamowienia.sync.MinuteSync.apply(getApplication())
                 SyncWorker.syncNow(getApplication())
                 message("Zalogowano" + (prefs.accountEmail?.let { " jako $it" } ?: ""))
             } catch (e: Exception) {
@@ -127,6 +127,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.defaultList = null
         _lists.value = emptyList()
         WorkManager.getInstance(getApplication()).cancelAllWork()
+        pl.motak.zamowienia.sync.MinuteSync.apply(getApplication())
         viewModelScope.launch { AppDatabase.get(getApplication()).orders().clear() }
         message("Wylogowano, dane lokalne usunięte")
     }
@@ -161,7 +162,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setInterval(min: Int) {
         prefs.syncIntervalMinutes = min
-        if (prefs.signedIn) SyncWorker.schedulePeriodic(getApplication(), replace = true)
+        pl.motak.zamowienia.sync.MinuteSync.apply(getApplication())
     }
 
     fun save(order: Order, phone: String?) {

@@ -10,5 +10,6 @@ class App : Application() {
         super.onCreate()
         Notifications.createChannels(this)
         if (Prefs(this).signedIn) SyncWorker.schedulePeriodic(this)
+        pl.motak.zamowienia.sync.MinuteSync.install(this)
     }
 }

@@ -211,11 +211,18 @@ fun SettingsScreen(vm: MainViewModel) {
                 }
                 SectionCard("Synchronizacja", Icons.Default.Refresh) {
                     Text("Automatycznie co:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(15, 30, 60, 180).forEach { m ->
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(1, 15, 30, 60, 180).forEach { m ->
                             FilterChip(p.syncInterval == m, { vm.setInterval(m) }, label = { Text(if (m < 60) "$m min" else "${m / 60} h") })
                         }
                     }
+                    Text(
+                        if (p.syncInterval == 1) "Co 1 min: więcej zużycia baterii i danych; w tle widoczne stałe powiadomienie „Synchronizacja co minutę” (można je wyłączyć przyciskiem „Wyłącz”). Android 15 może ograniczyć to do 6 h na dobę – potem synchronizacja co 15 min."
+                        else "Tryb „1 min” zużywa więcej baterii i pokazuje stałe powiadomienie.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (p.syncInterval == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     FilledTonalButton(onClick = { vm.syncNow() }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Synchronizuj teraz")
                     }

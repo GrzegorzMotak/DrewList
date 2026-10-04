@@ -71,7 +71,6 @@ import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.PhoneUtils
 import pl.motak.zamowienia.data.NotesFields
 import pl.motak.zamowienia.data.TitleParts
-import androidx.compose.animation.AnimatedVisibility
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -215,26 +214,18 @@ fun EditOrderContent(
         ) {
             SectionCard("Zamówienie", Icons.Default.ShoppingCart) {
                 Text("Ilość", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ChoiceRow(TitleParts.AMOUNTS + TitleParts.OTHER, form.amountChoice, { form.amountChoice = it })
-                AnimatedVisibility(form.amountChoice == TitleParts.OTHER) {
-                    OutlinedTextField(
-                        form.amountCustom, { form.amountCustom = it }, Modifier.fillMaxWidth(),
-                        label = { Text("Inna ilość") }, placeholder = { Text("np. 7mp") },
-                        leadingIcon = { Icon(Icons.Default.Edit, null) },
-                        singleLine = true, shape = MaterialTheme.shapes.small,
-                    )
-                }
+                ChoiceRowWithField(
+                    TitleParts.AMOUNTS, form.amountChoice, if (form.amountChoice == TitleParts.OTHER) form.amountCustom else "", "mp",
+                    onSelect = { form.amountChoice = it; form.amountCustom = "" },
+                    onCustom = { v -> form.amountCustom = v; form.amountChoice = if (v.isBlank()) "" else TitleParts.OTHER },
+                )
                 Spacer(Modifier.height(4.dp))
                 Text("Długość polana", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ChoiceRow(TitleParts.LENGTHS + TitleParts.OTHER, form.lengthChoice, { form.lengthChoice = it })
-                AnimatedVisibility(form.lengthChoice == TitleParts.OTHER) {
-                    OutlinedTextField(
-                        form.lengthCustom, { form.lengthCustom = it }, Modifier.fillMaxWidth(),
-                        label = { Text("Inna długość") }, placeholder = { Text("np. 40cm") },
-                        leadingIcon = { Icon(Icons.Default.Edit, null) },
-                        singleLine = true, shape = MaterialTheme.shapes.small,
-                    )
-                }
+                ChoiceRowWithField(
+                    TitleParts.LENGTHS, form.lengthChoice, if (form.lengthChoice == TitleParts.OTHER) form.lengthCustom else "", "cm",
+                    onSelect = { form.lengthChoice = it; form.lengthCustom = "" },
+                    onCustom = { v -> form.lengthCustom = v; form.lengthChoice = if (v.isBlank()) "" else TitleParts.OTHER },
+                )
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.secondaryContainer,

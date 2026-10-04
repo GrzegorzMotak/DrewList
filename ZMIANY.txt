@@ -1,6 +1,16 @@
 Zamówienia Dzwonek – historia zmian
 ===================================
 
+v1.2 (versionCode 3) – 2026-10-04
+- Synchronizacja „co 1 min”: gdy aplikacja jest otwarta – co 60 s; w tle – usługa ze stałym,
+  cichym powiadomieniem „Synchronizacja co minutę” z przyciskiem „Wyłącz” (wraca do 15 min).
+  Bez internetu czeka, przy błędach wydłuża przerwy (do 15 min). Android 15 ogranicza takie
+  działanie w tle do 6 h na dobę – potem automatycznie co 15 min (WorkManager).
+- Jedna synchronizacja naraz (zabezpieczenie przed podwójnym wysłaniem zamówienia).
+- Formularz i szybkie zamówienie przy połączeniu: zamiast przycisku „Inne” – pole w tym samym
+  rzędzie co 5mp/10mp i 25cm/33cm (napis „Inne” w tle, klawiatura numeryczna, samo „7”
+  = „7mp”, „40” = „40cm”). Wpisanie odznacza przyciski, dotknięcie przycisku czyści pole.
+
 v1.1 (versionCode 2) – 2026-10-04
 - Telefon i adres jako duże przyciski: dzwonienie (domyślnie ekran wybierania, bezpośrednie
   połączenie po nadaniu opcjonalnego uprawnienia) i nawigacja Google Maps

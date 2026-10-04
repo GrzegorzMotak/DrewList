@@ -262,65 +262,83 @@ object CallOverlay {
             visibility = if (orders.isEmpty()) View.VISIBLE else View.GONE
             setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
         }
-        // przyciski wyboru: ilość i długość
-        var amountSel = ""
-        var lengthSel = ""
-        fun toggleRow(options: List<String>, get: () -> String, set: (String) -> Unit): LinearLayout {
+        // przyciski wyboru: ilość i długość + pole "Inne" w tym samym rzędzie
+        val fields = mutableListOf<EditText>()
+        fun choiceRow(options: List<String>): Pair<LinearLayout, () -> String> {
+            var sel = ""
             val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
             val pills = mutableListOf<TextView>()
-            fun refresh() = pills.forEachIndexed { i, v ->
-                val sel = options[i] == get()
-                v.background = rounded(ctx, if (sel) pal.primary else pal.tonal, 14)
-                v.setTextColor(if (sel) pal.onPrimary else pal.onTonal)
+            val field = EditText(ctx).apply {
+                hint = "Inne"
+                setHintTextColor(pal.sub)
+                setTextColor(pal.text)
+                textSize = 15f
+                gravity = Gravity.CENTER
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                imeOptions = EditorInfo.IME_ACTION_DONE
+                isSingleLine = true
+                background = rounded(ctx, pal.input, 14, pal.outline)
+                setPadding(dp(ctx, 6), 0, dp(ctx, 6), 0)
+            }
+            fun refresh() {
+                pills.forEachIndexed { i, v ->
+                    val on = options[i] == sel && field.text.isNullOrBlank()
+                    v.background = rounded(ctx, if (on) pal.primary else pal.tonal, 14)
+                    v.setTextColor(if (on) pal.onPrimary else pal.onTonal)
+                }
+                val active = !field.text.isNullOrBlank()
+                field.background = rounded(ctx, if (active) pal.primary else pal.input, 14, if (active) null else pal.outline)
+                field.setTextColor(if (active) pal.onPrimary else pal.text)
             }
             options.forEachIndexed { i, opt ->
                 val v = pill(ctx, opt, pal.tonal, pal.onTonal).apply {
-                    setOnClickListener { set(if (get() == opt) "" else opt); refresh() }
+                    setOnClickListener {
+                        sel = if (sel == opt && field.text.isNullOrBlank()) "" else opt
+                        field.setText("")
+                        refresh()
+                    }
                 }
                 pills += v
                 row.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { if (i > 0) leftMargin = dp(ctx, 8) })
             }
+            field.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    if (!s.isNullOrBlank()) sel = ""
+                    refresh()
+                }
+            })
+            row.addView(field, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { leftMargin = dp(ctx, 8) })
+            fields += field
             refresh()
-            return row
+            return row to { field.text.toString().trim().ifBlank { sel } }
         }
-        quick.addView(toggleRow(TitleParts.AMOUNTS, { amountSel }, { amountSel = it }))
-        quick.addView(toggleRow(TitleParts.LENGTHS, { lengthSel }, { lengthSel = it }))
-        val inputRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val input = EditText(ctx).apply {
-            hint = "Inne, np. 7mp 40cm"
-            setHintTextColor(pal.sub)
-            setTextColor(pal.text)
-            textSize = 16f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            isSingleLine = true
-            background = rounded(ctx, pal.input, 16, pal.outline)
-            setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
-        }
-        val save = pill(ctx, "Zapisz", pal.primary, pal.onPrimary)
-        inputRow.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        inputRow.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 48)).apply {
-            leftMargin = dp(ctx, 8)
-        })
-        quick.addView(inputRow)
+        val (amountRow, amountValue) = choiceRow(TitleParts.AMOUNTS)
+        val (lengthRow, lengthValue) = choiceRow(TitleParts.LENGTHS)
+        quick.addView(amountRow)
+        quick.addView(lengthRow)
+        val save = pill(ctx, "Zapisz zamówienie", pal.primary, pal.onPrimary)
+        quick.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 52)))
         body.addView(quick)
 
-        input.setOnTouchListener { v, e ->
-            if (e.action == MotionEvent.ACTION_UP) {
-                setFocusable(ctx, true)
-                v.requestFocus()
-                v.post { ctx.getSystemService(InputMethodManager::class.java).showSoftInput(v, 0) }
+        fields.forEach { f ->
+            f.setOnTouchListener { v, e ->
+                if (e.action == MotionEvent.ACTION_UP) {
+                    setFocusable(ctx, true)
+                    v.requestFocus()
+                    v.post { ctx.getSystemService(InputMethodManager::class.java).showSoftInput(v, 0) }
+                }
+                false
             }
-            false
         }
 
         val doSave = {
-            val t = listOf(amountSel, input.text.toString().trim(), lengthSel).filter { it.isNotBlank() }.joinToString(" ")
+            val t = TitleParts(
+                TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue())
+            ).title
             if (t.isEmpty()) {
-                input.error = "Wybierz ilość / długość lub wpisz"
+                fields.first().error = "Wybierz ilość / długość"
             } else {
                 save.isEnabled = false
                 save.alpha = 0.5f
@@ -328,7 +346,7 @@ object CallOverlay {
                     val app = ctx.applicationContext
                     val repo = OrderRepository(app)
                     withContext(Dispatchers.IO) { repo.quickAdd(t, number) }
-                    ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(input.windowToken, 0)
+                    fields.forEach { ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
                     setFocusable(ctx, false)
                     val updated = withContext(Dispatchers.IO) { repo.findByPhone(number) }
                     show(app, number, updated, afterCall)
@@ -336,7 +354,7 @@ object CallOverlay {
             }
         }
         save.setOnClickListener { doSave() }
-        input.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_DONE) { doSave(); true } else false }
+        fields.forEach { f -> f.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_DONE) { doSave(); true } else false } }
 
         // ---- przyciski
         val buttons = LinearLayout(ctx).apply {
