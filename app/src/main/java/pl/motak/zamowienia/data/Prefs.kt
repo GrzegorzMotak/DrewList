@@ -1,0 +1,73 @@
+package pl.motak.zamowienia.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+
+class Prefs(context: Context) {
+    private val sp: SharedPreferences =
+        context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    var accountEmail: String?
+        get() = sp.getString("account_email", null)
+        set(v) = sp.edit().putString("account_email", v).apply()
+
+    var signedIn: Boolean
+        get() = sp.getBoolean("signed_in", false)
+        set(v) = sp.edit().putBoolean("signed_in", v).apply()
+
+    /** Wybrane listy zadań do synchronizacji (id list Google Tasks). */
+    var selectedLists: Set<String>
+        get() = sp.getStringSet("selected_lists", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("selected_lists", v).apply()
+
+    /** Lista, do której trafiają nowe zamówienia. */
+    var defaultList: String?
+        get() = sp.getString("default_list", null)
+        set(v) = sp.edit().putString("default_list", v).apply()
+
+    /** Nazwy list (id -> nazwa) zapamiętane do wyświetlania offline. */
+    var listNames: Map<String, String>
+        get() = sp.getStringSet("list_names", emptySet())!!.mapNotNull {
+            val i = it.indexOf('\u0001'); if (i < 0) null else it.substring(0, i) to it.substring(i + 1)
+        }.toMap()
+        set(v) = sp.edit().putStringSet("list_names", v.map { "${it.key}\u0001${it.value}" }.toSet()).apply()
+
+    var showAfterCall: Boolean
+        get() = sp.getBoolean("show_after_call", true)
+        set(v) = sp.edit().putBoolean("show_after_call", v).apply()
+
+    var overlayEnabled: Boolean
+        get() = sp.getBoolean("overlay_enabled", true)
+        set(v) = sp.edit().putBoolean("overlay_enabled", v).apply()
+
+    var syncIntervalMinutes: Int
+        get() = sp.getInt("sync_interval", 30)
+        set(v) = sp.edit().putInt("sync_interval", v).apply()
+
+    var lastSync: Long
+        get() = sp.getLong("last_sync", 0)
+        set(v) = sp.edit().putLong("last_sync", v).apply()
+
+    var lastSyncError: String?
+        get() = sp.getString("last_sync_error", null)
+        set(v) = sp.edit().putString("last_sync_error", v).apply()
+
+    /** Ostatni numer dzwoniący (dla ekranu "po rozmowie"). */
+    var lastCallNumber: String?
+        get() = sp.getString("last_call_number", null)
+        set(v) = sp.edit().putString("last_call_number", v).apply()
+
+    var lastCallShownAt: Long
+        get() = sp.getLong("last_call_shown_at", 0)
+        set(v) = sp.edit().putLong("last_call_shown_at", v).apply()
+
+    fun changes(): Flow<Unit> = callbackFlow {
+        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(Unit) }
+        sp.registerOnSharedPreferenceChangeListener(l)
+        trySend(Unit)
+        awaitClose { sp.unregisterOnSharedPreferenceChangeListener(l) }
+    }
+}

@@ -1,0 +1,44 @@
+package pl.motak.zamowienia.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface OrderDao {
+    @Query("SELECT * FROM orders WHERE deleted = 0 ORDER BY status ASC, CASE WHEN due IS NULL THEN 1 ELSE 0 END, due ASC, localUpdatedAt DESC")
+    fun observeAll(): Flow<List<Order>>
+
+    @Query("SELECT * FROM orders WHERE localId = :id")
+    suspend fun byId(id: Long): Order?
+
+    @Query("SELECT * FROM orders WHERE remoteId = :remoteId LIMIT 1")
+    suspend fun byRemoteId(remoteId: String): Order?
+
+    @Query("SELECT * FROM orders WHERE deleted = 0 AND phones LIKE '%,' || :phone9 || ',%' ORDER BY status ASC, due ASC")
+    suspend fun byPhone(phone9: String): List<Order>
+
+    @Query("SELECT * FROM orders WHERE dirty = 1")
+    suspend fun dirty(): List<Order>
+
+    @Query("SELECT * FROM orders WHERE listId = :listId AND remoteId IS NOT NULL")
+    suspend fun syncedInList(listId: String): List<Order>
+
+    @Query("DELETE FROM orders WHERE dirty = 0 AND listId NOT IN (:listIds)")
+    suspend fun deleteNotInLists(listIds: List<String>)
+
+    @Insert
+    suspend fun insert(order: Order): Long
+
+    @Update
+    suspend fun update(order: Order)
+
+    @Delete
+    suspend fun delete(order: Order)
+
+    @Query("DELETE FROM orders")
+    suspend fun clear()
+}

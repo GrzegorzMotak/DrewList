@@ -1,0 +1,172 @@
+package pl.motak.zamowienia.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import pl.motak.zamowienia.data.AppDatabase
+import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.OrderRepository
+import pl.motak.zamowienia.data.PhoneUtils
+import pl.motak.zamowienia.data.Prefs
+import pl.motak.zamowienia.remote.TaskListDto
+import pl.motak.zamowienia.sync.SyncRepository
+import pl.motak.zamowienia.sync.SyncWorker
+
+sealed interface Screen {
+    data object List : Screen
+    data class Edit(val id: Long?, val phone: String? = null) : Screen
+    data object Settings : Screen
+}
+
+data class PrefsState(
+    val signedIn: Boolean = false,
+    val email: String? = null,
+    val lastSync: Long = 0,
+    val lastError: String? = null,
+    val selectedLists: Set<String> = emptySet(),
+    val defaultList: String? = null,
+    val listNames: Map<String, String> = emptyMap(),
+    val showAfterCall: Boolean = true,
+    val overlayEnabled: Boolean = true,
+    val syncInterval: Int = 30,
+)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    val repo = OrderRepository(app)
+    private val sync = SyncRepository(app)
+    val prefs = Prefs(app)
+
+    val screen = MutableStateFlow<Screen>(Screen.List)
+    val query = MutableStateFlow("")
+    val showCompleted = MutableStateFlow(false)
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+    private val _lists = MutableStateFlow<List<TaskListDto>>(emptyList())
+    val lists: StateFlow<List<TaskListDto>> = _lists.asStateFlow()
+
+    val prefsState: StateFlow<PrefsState> = prefs.changes().map {
+        PrefsState(
+            prefs.signedIn, prefs.accountEmail, prefs.lastSync, prefs.lastSyncError,
+            prefs.selectedLists, prefs.defaultList, prefs.listNames,
+            prefs.showAfterCall, prefs.overlayEnabled, prefs.syncIntervalMinutes,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState())
+
+    val syncing: StateFlow<Boolean> = WorkManager.getInstance(app)
+        .getWorkInfosForUniqueWorkFlow(SyncWorker.ONE_TIME)
+        .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val orders: StateFlow<List<Order>> = combine(repo.observeAll(), query, showCompleted) { all, q, done ->
+        val qt = q.trim().lowercase()
+        val qDigits = q.filter { it.isDigit() }
+        all.filter { o ->
+            (done || !o.isCompleted || qt.isNotEmpty()) && (qt.isEmpty() ||
+                o.title.lowercase().contains(qt) || o.notes.lowercase().contains(qt) ||
+                (qDigits.length >= 3 && o.phones.contains(qDigits.takeLast(9))))
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun message(m: String?) { _message.value = m }
+
+    fun openFromCall(phone: String, newOrder: Boolean) {
+        if (newOrder) screen.value = Screen.Edit(null, phone)
+        else {
+            query.value = PhoneUtils.normalize(phone) ?: phone
+            showCompleted.value = true
+            screen.value = Screen.List
+        }
+    }
+
+    fun syncNow() {
+        if (!prefs.signedIn) { message("Najpierw zaloguj się do Google w Ustawieniach"); return }
+        SyncWorker.syncNow(getApplication())
+    }
+
+    fun onAuthorized() {
+        prefs.signedIn = true
+        viewModelScope.launch {
+            try {
+                prefs.accountEmail = sync.fetchEmail()
+                loadLists()
+                SyncWorker.schedulePeriodic(getApplication(), replace = true)
+                SyncWorker.syncNow(getApplication())
+                message("Zalogowano" + (prefs.accountEmail?.let { " jako $it" } ?: ""))
+            } catch (e: Exception) {
+                message("Błąd po zalogowaniu: ${e.message}")
+            }
+        }
+    }
+
+    fun signOut() {
+        prefs.signedIn = false
+        prefs.accountEmail = null
+        prefs.selectedLists = emptySet()
+        prefs.defaultList = null
+        _lists.value = emptyList()
+        WorkManager.getInstance(getApplication()).cancelAllWork()
+        viewModelScope.launch { AppDatabase.get(getApplication()).orders().clear() }
+        message("Wylogowano, dane lokalne usunięte")
+    }
+
+    fun loadLists() {
+        viewModelScope.launch {
+            try {
+                val l = sync.fetchLists()
+                _lists.value = l
+                if (prefs.selectedLists.isEmpty() && l.isNotEmpty()) {
+                    prefs.selectedLists = setOf(l.first().id)
+                }
+                if (prefs.defaultList == null && prefs.selectedLists.isNotEmpty()) prefs.defaultList = prefs.selectedLists.first()
+            } catch (e: Exception) {
+                message("Nie udało się pobrać list: ${e.message}")
+            }
+        }
+    }
+
+    fun toggleList(id: String, on: Boolean) {
+        val s = prefs.selectedLists.toMutableSet()
+        if (on) s += id else s -= id
+        prefs.selectedLists = s
+        if (prefs.defaultList !in s) prefs.defaultList = s.firstOrNull()
+        syncNow()
+    }
+
+    fun setDefaultList(id: String) {
+        if (id !in prefs.selectedLists) prefs.selectedLists = prefs.selectedLists + id
+        prefs.defaultList = id
+    }
+
+    fun setInterval(min: Int) {
+        prefs.syncIntervalMinutes = min
+        if (prefs.signedIn) SyncWorker.schedulePeriodic(getApplication(), replace = true)
+    }
+
+    fun save(order: Order, phone: String?) {
+        viewModelScope.launch {
+            repo.save(order, phone)
+            screen.value = Screen.List
+        }
+    }
+
+    fun toggleDone(order: Order) {
+        viewModelScope.launch { repo.setCompleted(order, !order.isCompleted) }
+    }
+
+    fun delete(order: Order) {
+        viewModelScope.launch {
+            repo.delete(order)
+            screen.value = Screen.List
+        }
+    }
+}
