@@ -20,7 +20,9 @@ fun AppRoot(vm: MainViewModel) {
     }
     ZamowieniaTheme(dark = dark) {
         val screen by vm.screen.collectAsStateWithLifecycle()
-        BackHandler(enabled = screen != Screen.List) { vm.screen.value = Screen.List }
+        BackHandler(enabled = screen != Screen.List) {
+            vm.screen.value = if (screen is Screen.Edit) vm.editReturn else Screen.List
+        }
         AnimatedContent(
             targetState = screen,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -31,6 +33,7 @@ fun AppRoot(vm: MainViewModel) {
                 is Screen.Edit -> EditOrderScreen(vm, s.id, s.phone, s.listId)
                 Screen.Settings -> SettingsScreen(vm)
                 Screen.Stats -> StatsScreen(vm)
+                is Screen.Done -> DoneScreen(vm, s.listId)
             }
         }
     }

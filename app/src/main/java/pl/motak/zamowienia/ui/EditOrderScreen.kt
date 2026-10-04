@@ -178,7 +178,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         completedText = loaded?.takeIf { it.isCompleted && form.done }?.let { o ->
             (NotesFields.completed(o.notes) ?: o.completedAt?.let { runCatching { Instant.parse(it) }.getOrNull() })?.let { NotesFields.formatStamp(it) }
         },
-        onBack = { vm.screen.value = Screen.List },
+        onBack = { vm.closeEdit() },
         onDelete = { loaded?.let { vm.delete(it) } },
         onCancelOrder = { c ->
             // zapisuje też bieżące zmiany formularza

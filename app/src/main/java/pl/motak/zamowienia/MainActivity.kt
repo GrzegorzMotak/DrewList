@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         val editId = intent?.getLongExtra(EXTRA_EDIT_ID, 0L) ?: 0L
         if (editId != 0L) {
-            vm.screen.value = pl.motak.zamowienia.ui.Screen.Edit(editId)
+            vm.openEdit(editId)
             intent?.removeExtra(EXTRA_EDIT_ID)
             return
         }

@@ -1,6 +1,13 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.9 (versionCode 10) – 2026-10-04
+- Zrealizowane na osobnym ekranie: przycisk „Zrealizowane (N) ›” (u góry i na końcu listy) otwiera listę
+  samych zrealizowanych z bieżącej listy – najnowsze najpierw, grupy wg daty realizacji z liczbą i sumą mp,
+  te same akcje na kartach (Przywróć, Edytuj, Usuń, Zrezygnował, gwiazdka, rozwijanie, Historia klienta),
+  przełączanie list, strzałka/wstecz wraca do głównej listy. Z edycji wraca się na ekran Zrealizowane.
+- Główna lista nie pokazuje już długiej sekcji zrealizowanych (wyszukiwanie nadal znajduje wszystkie).
+
 v1.8 (versionCode 9) – 2026-10-04
 - Stały klient: po wpisaniu numeru w nowym zamówieniu (także z połączenia) aplikacja szuka wcześniejszych
   zamówień tego numeru (wszystkie listy, także zrealizowane i usunięte w Google – z lokalnych statystyk):

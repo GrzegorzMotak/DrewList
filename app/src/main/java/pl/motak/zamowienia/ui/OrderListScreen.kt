@@ -84,7 +84,8 @@ import java.time.LocalDate
 fun OrderListScreen(vm: MainViewModel) {
     val orders by vm.orders.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
-    val showDone by vm.showCompleted.collectAsStateWithLifecycle()
+    val showDone = false
+    val doneOrders by vm.doneOrders.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val p by vm.prefsState.collectAsStateWithLifecycle()
     val msg by vm.message.collectAsStateWithLifecycle()
@@ -98,13 +99,14 @@ fun OrderListScreen(vm: MainViewModel) {
     OrderListContent(
         orders = orders, query = query, showDone = showDone, syncing = syncing, prefs = p, snack = snack,
         onQuery = { vm.query.value = it },
-        onToggleShowDone = { vm.showCompleted.value = !showDone },
+        onToggleShowDone = { vm.screen.value = Screen.Done(vm.prefs.lastList) },
+        doneOrders = doneOrders,
         onSync = { vm.syncNow() },
         onSettings = { vm.screen.value = Screen.Settings },
-        onAdd = { l -> vm.screen.value = Screen.Edit(null, listId = l) },
+        onAdd = { l -> vm.openEdit(null, listId = l) },
         initialListId = vm.prefs.lastList,
         onListChanged = { vm.prefs.lastList = it },
-        onOpen = { vm.screen.value = Screen.Edit(it.localId) },
+        onOpen = { vm.openEdit(it.localId) },
         onToggleDone = { vm.toggleDone(it) },
         onCancel = { o, c -> vm.setCancelled(o, c) },
         onDelete = { vm.deleteFromList(it) },
@@ -129,6 +131,8 @@ fun OrderListContent(
     initialListId: String? = null,
     onListChanged: (String) -> Unit = {},
     initiallyExpanded: Long? = null,
+    /** Zrealizowane (osobny ekran) – tu tylko licznik i przycisk "Zrealizowane (N) ›". */
+    doneOrders: List<Order> = emptyList(),
 ) {
     // strony = wybrane listy Google Tasks (posortowane wg nazwy)
     val pages: List<Pair<String, String>> = remember(prefs.selectedLists, prefs.listNames) {
@@ -145,6 +149,11 @@ fun OrderListContent(
         val id = pages[page].first
         // zamówienia bez znanej listy trafiają na pierwszą stronę
         return orders.filter { o -> o.listId == id || (page == 0 && o.listId !in known) }
+    }
+    fun doneOfPage(page: Int): List<Order> {
+        if (pages.size <= 1) return doneOrders
+        val id = pages[page.coerceIn(0, pages.size - 1)].first
+        return doneOrders.filter { o -> o.listId == id || (page == 0 && o.listId !in known) }
     }
     val currentId = pages.getOrNull(pager.currentPage)?.first
     var cancelTarget by remember { mutableStateOf<Order?>(null) }
@@ -245,10 +254,11 @@ fun OrderListContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
-                        selected = showDone, onClick = onToggleShowDone,
-                        label = { Text("Zrealizowane") },
-                        leadingIcon = if (showDone) { { Icon(Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
+                    val doneHere = doneOfPage(pager.currentPage).size
+                    androidx.compose.material3.AssistChip(
+                        onClick = onToggleShowDone,
+                        label = { Text("Zrealizowane ($doneHere) ›") },
+                        leadingIcon = { Icon(Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) },
                     )
                     SyncStatusChip(prefs, syncing, onSync)
                 }
@@ -336,6 +346,11 @@ fun OrderListContent(
                         )
                       }
                     }
+                    // kompaktowy wiersz zamiast długiej listy zrealizowanych
+                    val doneN = doneOfPage(page).size
+                    if (query.isBlank() && doneN > 0) {
+                        item(key = "done_row") { DoneRow(doneN, pl.motak.zamowienia.data.Stats.mpSuffix(doneOfPage(page)), onToggleShowDone) }
+                    }
                 }
             }
         }
@@ -388,7 +403,7 @@ private fun SignInBanner(onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeableOrderCard(
+internal fun SwipeableOrderCard(
     o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit,
     onCancel: (Boolean) -> Unit, onDelete: () -> Unit = {}, onStar: () -> Unit = {}, startExpanded: Boolean = false,
     modifier: Modifier = Modifier,
@@ -602,9 +617,31 @@ private fun DetailLine(label: String, value: String) {
     }
 }
 
+/** Wiersz "Zrealizowane (N) ›" na końcu listy – otwiera osobny ekran. */
+@Composable
+private fun DoneRow(count: Int, mp: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Zrealizowane ($count)", style = MaterialTheme.typography.titleMedium)
+                if (mp.isNotEmpty()) Text(mp.removePrefix(" • "), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 /** Nagłówek sekcji (przyklejony u góry przy przewijaniu). */
 @Composable
-private fun GroupHeader(title: String, overdue: Boolean, count: Int, mp: String = "") {
+internal fun GroupHeader(title: String, overdue: Boolean, count: Int, mp: String = "") {
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(top = 10.dp, bottom = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(

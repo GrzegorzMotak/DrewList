@@ -27,6 +27,8 @@ sealed interface Screen {
     data class Edit(val id: Long?, val phone: String? = null, val listId: String? = null) : Screen
     data object Settings : Screen
     data object Stats : Screen
+    /** Zrealizowane zamówienia jednej listy (null = wszystkie). */
+    data class Done(val listId: String?) : Screen
 }
 
 data class PrefsState(
@@ -74,11 +76,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** Dokąd wrócić z edycji (lista albo ekran Zrealizowane). */
+    var editReturn: Screen = Screen.List
+
+    fun openEdit(id: Long?, listId: String? = null, from: Screen = Screen.List) {
+        editReturn = from
+        screen.value = Screen.Edit(id, listId = listId)
+    }
+
+    fun closeEdit() { screen.value = editReturn }
+
+    /** Zrealizowane (osobny ekran) – nie są już pokazywane na głównej liście. */
+    val doneOrders: StateFlow<List<Order>> = repo.observeAll()
+        .map { all -> all.filter { it.isCompleted } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     val orders: StateFlow<List<Order>> = combine(repo.observeAll(), query, showCompleted) { all, q, done ->
         val qt = q.trim().lowercase()
         val qDigits = q.filter { it.isDigit() }
         all.filter { o ->
-            (done || !o.isCompleted || qt.isNotEmpty()) && (qt.isEmpty() ||
+            // główna lista: tylko do realizacji; wyszukiwanie (np. z połączenia) pokazuje wszystkie
+            (!o.isCompleted || qt.isNotEmpty()) && (qt.isEmpty() ||
                 o.title.lowercase().contains(qt) || o.notes.lowercase().contains(qt) ||
                 (qDigits.length >= 3 && o.phones.contains(qDigits.takeLast(9))))
         }
@@ -94,6 +112,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun message(m: String?) { _message.value = m }
 
     fun openFromCall(phone: String, newOrder: Boolean) {
+        editReturn = Screen.List
         if (newOrder) screen.value = Screen.Edit(null, phone)
         else {
             query.value = PhoneUtils.normalize(phone) ?: phone
@@ -192,7 +211,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun save(order: Order, phone: String?) {
         viewModelScope.launch {
             repo.save(order, phone)
-            screen.value = Screen.List
+            screen.value = editReturn
         }
     }
 
@@ -204,7 +223,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.setCancelled(order, cancelled)
             message(if (cancelled) "Oznaczono: klient zrezygnował" else "Przywrócono do realizacji")
-            if (close) screen.value = Screen.List
+            if (close) screen.value = editReturn
         }
     }
 
@@ -219,7 +238,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(order: Order) {
         viewModelScope.launch {
             repo.delete(order)
-            screen.value = Screen.List
+            screen.value = editReturn
         }
     }
 }
