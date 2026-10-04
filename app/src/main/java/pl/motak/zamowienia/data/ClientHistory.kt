@@ -1,0 +1,92 @@
+package pl.motak.zamowienia.data
+
+import android.content.Context
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** Jedna pozycja historii klienta (z bazy zamówień albo z lokalnych statystyk). */
+data class HistoryEntry(
+    val title: String,
+    val date: LocalDate?,
+    val kind: Kind,
+    val mp: Double,
+    val address: String?,
+    val orderLocalId: Long?,
+) {
+    enum class Kind { OPEN, DONE, CANCELLED }
+}
+
+/** Historia klienta: wszystkie listy, także zrealizowane i usunięte w Google (statystyki). */
+data class ClientHistory(val phone: String, val entries: List<HistoryEntry>) {
+    val doneCount: Int get() = entries.count { it.kind == HistoryEntry.Kind.DONE }
+    val openCount: Int get() = entries.count { it.kind == HistoryEntry.Kind.OPEN }
+    val cancelledCount: Int get() = entries.count { it.kind == HistoryEntry.Kind.CANCELLED }
+    val totalMp: Double get() = entries.filter { it.kind == HistoryEntry.Kind.DONE }.sumOf { it.mp }
+    /** Ostatnie zamówienie (bez rezygnacji) – do "Powtórz". */
+    val last: HistoryEntry? get() = entries.firstOrNull { it.kind != HistoryEntry.Kind.CANCELLED }
+    val lastAddress: String? get() = entries.firstNotNullOfOrNull { it.address?.takeIf { a -> a.isNotBlank() } }
+    val isEmpty: Boolean get() = entries.isEmpty()
+
+    /** "Ostatnio: 10mp 25cm (12.05.2026)" */
+    fun lastLabel(): String? = last?.let { e -> "Ostatnio: ${e.title.ifBlank { "(bez tytułu)" }}" + (e.date?.let { " (${fmt(it)})" } ?: "") }
+
+    /** "4 zamówienia • 37,5 mp • 1 rezygnacja" */
+    fun summary(): String = buildList {
+        add(plural(doneCount, "zrealizowane zamówienie", "zrealizowane zamówienia", "zrealizowanych zamówień"))
+        if (totalMp > 0) add(Stats.fmtMp(totalMp))
+        if (openCount > 0) add("$openCount do realizacji")
+        if (cancelledCount > 0) add(plural(cancelledCount, "rezygnacja", "rezygnacje", "rezygnacji"))
+    }.joinToString(" • ")
+
+    companion object {
+        private val dateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+        fun fmt(d: LocalDate): String = d.format(dateFmt)
+
+        fun plural(n: Int, one: String, few: String, many: String): String = "$n " + when {
+            n == 1 -> one
+            n % 10 in 2..4 && n % 100 !in 12..14 -> few
+            else -> many
+        }
+
+        private fun parseInstant(s: String?): Instant? = s?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+        /** Czysta funkcja (testowalna): łączy zamówienia z bazy i wpisy statystyk bez zamówienia. */
+        fun build(phone: String, orders: List<Order>, deliveries: List<Delivery>, zone: ZoneId = ZoneId.systemDefault()): ClientHistory {
+            val fromOrders = orders.filter { !it.deleted }.map { o ->
+                val kind = when {
+                    o.isCancelled -> HistoryEntry.Kind.CANCELLED
+                    o.isCompleted -> HistoryEntry.Kind.DONE
+                    else -> HistoryEntry.Kind.OPEN
+                }
+                val date = if (o.isCompleted) DeliveryLog.completionDate(o, zone)
+                else (NotesFields.created(o.notes, zone) ?: parseInstant(o.createdAt))?.atZone(zone)?.toLocalDate()
+                    ?: o.due?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+                HistoryEntry(o.title, date, kind, Stats.mp(o.title), NotesFields.address(o.notes), o.localId)
+            }
+            val known = orders.map { it.localId }.toSet()
+            val knownRemote = orders.mapNotNull { it.remoteId }.toSet()
+            val fromStats = deliveries.filter { it.orderLocalId !in known && (it.remoteId == null || it.remoteId !in knownRemote) }.map { d ->
+                HistoryEntry(d.title, runCatching { LocalDate.parse(d.completedDate) }.getOrNull(), HistoryEntry.Kind.DONE, d.mp, d.address, null)
+            }
+            // najnowsze pierwsze; otwarte (bez daty) na górze
+            val all = (fromOrders + fromStats).sortedWith(
+                compareByDescending<HistoryEntry> { it.date ?: LocalDate.MAX }
+            )
+            return ClientHistory(phone, all)
+        }
+    }
+}
+
+class ClientHistoryRepo(context: Context) {
+    private val db = AppDatabase.get(context)
+
+    /** Historia dla numeru (null, gdy numer nieprawidłowy). Wywoływać poza wątkiem UI. */
+    suspend fun forPhone(raw: String?, excludeLocalId: Long? = null): ClientHistory? {
+        val n = PhoneUtils.normalize(raw) ?: return null
+        val orders = db.orders().byPhone(n).filter { it.localId != excludeLocalId }
+        val deliveries = db.deliveries().byPhone(n).filter { it.orderLocalId != excludeLocalId }
+        return ClientHistory.build(n, orders, deliveries)
+    }
+}

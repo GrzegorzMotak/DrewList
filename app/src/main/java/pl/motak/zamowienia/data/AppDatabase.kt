@@ -5,7 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [Order::class, Delivery::class], version = 4, exportSchema = false)
+@Database(entities = [Order::class, Delivery::class], version = 5, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun orders(): OrderDao
     abstract fun deliveries(): DeliveryDao
@@ -43,9 +43,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v4 -> v5: numer i adres klienta w statystykach (historia klienta, kopia danych). */
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE deliveries ADD COLUMN phones TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE deliveries ADD COLUMN address TEXT DEFAULT NULL")
+                db.execSQL("UPDATE deliveries SET phones = COALESCE((SELECT o.phones FROM orders o WHERE o.localId = deliveries.orderLocalId), '')")
+            }
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "zamowienia.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build().also { instance = it }
         }
     }

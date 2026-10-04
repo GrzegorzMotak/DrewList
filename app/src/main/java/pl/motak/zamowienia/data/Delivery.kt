@@ -30,6 +30,10 @@ data class Delivery(
     /** yyyy-MM-dd (czas lokalny) */
     val completedDate: String,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Numery klienta (",600123456,") – historia klienta przetrwa usunięcie zadania w Google. */
+    @androidx.room.ColumnInfo(defaultValue = "''") val phones: String = "",
+    /** Adres z zamówienia (podpowiedź dla stałego klienta). */
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val address: String? = null,
 )
 
 @Dao
@@ -39,6 +43,15 @@ interface DeliveryDao {
 
     @Query("SELECT * FROM deliveries WHERE orderLocalId = :localId OR (:remoteId IS NOT NULL AND remoteId = :remoteId) LIMIT 1")
     suspend fun find(localId: Long, remoteId: String?): Delivery?
+
+    @Query("SELECT * FROM deliveries WHERE phones LIKE '%,' || :phone9 || ',%' ORDER BY completedDate DESC")
+    suspend fun byPhone(phone9: String): List<Delivery>
+
+    @Query("SELECT * FROM deliveries ORDER BY completedDate DESC")
+    suspend fun all(): List<Delivery>
+
+    @Query("SELECT * FROM deliveries WHERE address IS NULL OR phones = ''")
+    suspend fun missingClientData(): List<Delivery>
 
     @Insert suspend fun insert(d: Delivery): Long
     @Update suspend fun update(d: Delivery)
@@ -62,19 +75,31 @@ class DeliveryLog(context: Context) {
                         orderLocalId = o.localId, remoteId = o.remoteId, title = o.title, mp = mp,
                         length = TitleParts.parse(o.title).length, pricePerMp = price,
                         amount = mp * (price ?: 0.0), completedDate = completionDate(o).toString(),
+                        phones = o.phones, address = NotesFields.address(o.notes),
                     )
                 )
-            } else if (existing.title != o.title || existing.remoteId != o.remoteId || existing.orderLocalId != o.localId) {
+            } else if (existing.title != o.title || existing.remoteId != o.remoteId || existing.orderLocalId != o.localId ||
+                existing.phones != o.phones || existing.address != NotesFields.address(o.notes)) {
                 // korekta ilości – cena i data realizacji zostają z chwili realizacji
                 dao.update(
                     existing.copy(
                         orderLocalId = o.localId, remoteId = o.remoteId ?: existing.remoteId, title = o.title, mp = mp,
                         length = TitleParts.parse(o.title).length, amount = mp * (existing.pricePerMp ?: 0.0),
+                        phones = o.phones.ifBlank { existing.phones }, address = NotesFields.address(o.notes) ?: existing.address,
                     )
                 )
             }
         } else if ((!o.isCompleted || o.isCancelled) && !o.deleted && existing != null) {
             dao.delete(existing.id) // cofnięto realizację albo rezygnacja – nie liczy się do statystyk
+        }
+    }
+
+    /** Jednorazowo (v1.8): uzupełnia numer i adres w starych wpisach statystyk z zamówień w bazie. */
+    suspend fun backfillClientData(orders: OrderDao) {
+        for (d in dao.missingClientData()) {
+            val o = orders.byId(d.orderLocalId) ?: d.remoteId?.let { orders.byRemoteId(it) } ?: continue
+            val upd = d.copy(phones = d.phones.ifBlank { o.phones }, address = d.address ?: NotesFields.address(o.notes))
+            if (upd != d) dao.update(upd)
         }
     }
 

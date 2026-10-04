@@ -21,6 +21,9 @@ interface OrderDao {
     @Query("SELECT * FROM orders WHERE deleted = 0 AND phones LIKE '%,' || :phone9 || ',%' ORDER BY status ASC, due ASC")
     suspend fun byPhone(phone9: String): List<Order>
 
+    @Query("SELECT * FROM orders WHERE deleted = 0")
+    suspend fun all(): List<Order>
+
     @Query("SELECT * FROM orders WHERE dirty = 1")
     suspend fun dirty(): List<Order>
 

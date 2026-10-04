@@ -32,6 +32,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.motak.zamowienia.MainActivity
 import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.ClientHistory
+import pl.motak.zamowienia.data.ClientHistoryRepo
+import pl.motak.zamowienia.data.HistoryEntry
 import pl.motak.zamowienia.data.OrderRepository
 import pl.motak.zamowienia.data.PhoneUtils
 import pl.motak.zamowienia.data.NotesFields
@@ -62,11 +65,11 @@ object CallOverlay {
     private fun dp(ctx: Context, v: Int) =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics).toInt()
 
-    fun show(context: Context, number: String, orders: List<Order>, afterCall: Boolean) {
+    fun show(context: Context, number: String, orders: List<Order>, afterCall: Boolean, history: ClientHistory? = null) {
         val app = context.applicationContext
         hide(app)
         val ctx = ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_DayNight)
-        val view = buildView(ctx, number, orders, afterCall)
+        val view = buildView(ctx, number, orders, afterCall, history = history)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -79,7 +82,7 @@ object CallOverlay {
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = dp(ctx, 90)
-            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
         }
         wm(app).addView(view, lp)
         root = view
@@ -92,6 +95,22 @@ object CallOverlay {
         lp.flags = if (focusable) lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         else lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         try { wm(ctx).updateViewLayout(v, lp) } catch (_: Exception) { }
+    }
+
+    /** Przy formularzu: nakładka u góry ekranu, żeby klawiatura jej nie zasłaniała. */
+    private fun moveTop(ctx: Context) {
+        val v = root ?: return
+        val lp = params ?: return
+        if (lp.y == dp(ctx, 24)) return
+        lp.y = dp(ctx, 24)
+        try { wm(ctx).updateViewLayout(v, lp) } catch (_: Exception) { }
+    }
+
+    /** ScrollView z maksymalną wysokością (formularz w nakładce). */
+    private class MaxHeightScrollView(ctx: Context, private val maxH: Int) : ScrollView(ctx) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST))
+        }
     }
 
     /** Kolory nakładki (jasny / ciemny). */
@@ -119,7 +138,7 @@ object CallOverlay {
         (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
 
     /** Nazwa z kontaktów (jeśli jest uprawnienie READ_CONTACTS). */
-    private fun contactName(ctx: Context, number: String): String? = try {
+    fun contactName(ctx: Context, number: String): String? = try {
         if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) null
         else ctx.contentResolver.query(
             Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)),
@@ -146,7 +165,7 @@ object CallOverlay {
     }
 
     @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
-    internal fun buildView(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null): View {
+    internal fun buildView(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null, history: ClientHistory? = null): View {
         val pal = Pal(isDark(ctx))
         val pad = dp(ctx, 14)
         val outer = LinearLayout(ctx).apply {
@@ -240,6 +259,11 @@ object CallOverlay {
         }
         card.addView(body)
 
+        // ---- historia klienta (zawsze, także bez otwartych zamówień)
+        val historyBlock = history?.let { historyView(ctx, it, pal) }
+        historyBlock?.let { body.addView(it) }
+        var ordersBlock: View? = null
+
         // ---- zamówienia
         if (orders.isNotEmpty()) {
             val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -258,7 +282,8 @@ object CallOverlay {
                             }
                         }
                         val updated = withContext(Dispatchers.IO) { repo.findByPhone(number) }
-                        show(app, number, updated, afterCall)
+                        val h = withContext(Dispatchers.IO) { ClientHistoryRepo(app).forPhone(number) }
+                        show(app, number, updated, afterCall, h)
                     }
                 })
             }
@@ -266,20 +291,25 @@ object CallOverlay {
             val maxH = (ctx.resources.displayMetrics.heightPixels * 0.40).toInt()
             body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 if (orders.size > 2) maxH else ViewGroup.LayoutParams.WRAP_CONTENT))
+            ordersBlock = scroll
         } else {
             body.addView(TextView(ctx).apply {
-                text = "Brak zamówień dla tego numeru.\nSzybkie zamówienie:"
+                text = "Brak zamówień dla tego numeru.\nNowe zamówienie:"
                 textSize = 15f
                 setTextColor(pal.sub)
                 setPadding(dp(ctx, 2), 0, 0, dp(ctx, 10))
             })
         }
 
-        // ---- szybkie dodawanie
+        // ---- pełny formularz dodawania (jak w aplikacji), przewijany
         val quick = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 1), dp(ctx, 4), dp(ctx, 6), dp(ctx, 4))
+        }
+        val formScroll = MaxHeightScrollView(ctx, (ctx.resources.displayMetrics.heightPixels * 0.5).toInt()).apply {
+            addView(quick)
             visibility = if (orders.isEmpty()) View.VISIBLE else View.GONE
-            setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
+            isFillViewport = false
         }
         // przyciski wyboru: ilość i długość + pole "Inne" w tym samym rzędzie
         val fields = mutableListOf<EditText>()
@@ -333,18 +363,131 @@ object CallOverlay {
             refresh()
             return row to { field.text.toString().trim().ifBlank { sel } }
         }
+        var doSaveRef: (() -> Unit)? = null
+        fun label(t: String) = TextView(ctx).apply {
+            text = t; textSize = 13f; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(ctx, 2), dp(ctx, 4), 0, dp(ctx, 4))
+        }
+        fun input(hintText: String, type: Int, multi: Boolean = false) = EditText(ctx).apply {
+            hint = hintText
+            setHintTextColor(pal.sub)
+            setTextColor(pal.text)
+            textSize = 16f
+            inputType = type
+            if (multi) { minLines = 2; maxLines = 5; gravity = Gravity.TOP or Gravity.START; isSingleLine = false }
+            else { isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_NEXT }
+            background = rounded(ctx, pal.input, 14, pal.outline)
+            setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
+            minHeight = dp(ctx, 48)
+        }
+        val fieldLp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) } }
+        quick.addView(label("Ilość"))
         val (amountRow, amountValue) = choiceRow(TitleParts.AMOUNTS)
-        val (lengthRow, lengthValue) = choiceRow(TitleParts.LENGTHS)
         quick.addView(amountRow)
+        quick.addView(label("Długość"))
+        val (lengthRow, lengthValue) = choiceRow(TitleParts.LENGTHS)
         quick.addView(lengthRow)
+
+        var repeatTitle: String? = null
+        history?.last?.title?.takeIf { it.isNotBlank() }?.let { t ->
+            val rep = pill(ctx, "↻ Powtórz: $t", pal.doneBg, pal.doneFg)
+            rep.setOnClickListener { repeatTitle = t; doSaveRef?.invoke() }
+            quick.addView(rep, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)).apply { bottomMargin = dp(ctx, 8) })
+        }
+
+        // telefon (numer dzwoniącego), adres (stały klient), uwagi
+        val phoneField = input("Telefon", InputType.TYPE_CLASS_PHONE).apply { setText(PhoneUtils.pretty(number)) }
+        quick.addView(label("Telefon")); quick.addView(phoneField, fieldLp())
+        val addressField = input("Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)
+        val addressHint = TextView(ctx).apply { textSize = 12f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 4), 0, 0, dp(ctx, 6)) }
+        var autoAddress: String? = null
+        fun suggestAddress(h: ClientHistory?) {
+            val a = h?.lastAddress ?: return
+            if (addressField.text.isNullOrBlank() || addressField.text.toString() == autoAddress) {
+                addressField.setText(a); autoAddress = a
+                addressHint.text = "Stały klient – adres z poprzedniego zamówienia"; addressHint.visibility = View.VISIBLE
+            }
+        }
+        suggestAddress(history)
+        phoneField.setOnFocusChangeListener { _, has ->
+            if (!has) scope.launch {
+                val h = withContext(Dispatchers.IO) { ClientHistoryRepo(ctx.applicationContext).forPhone(phoneField.text.toString()) }
+                suggestAddress(h)
+            }
+        }
+        quick.addView(label("Adres")); quick.addView(addressField, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        quick.addView(addressHint)
+        val notesField = input("Uwagi", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, multi = true)
+        quick.addView(label("Uwagi")); quick.addView(notesField, fieldLp())
+
+        // termin: Dziś / Jutro / kalendarz (wbudowany – okno dialogowe nie działa pewnie nad połączeniem)
+        quick.addView(label("Termin"))
+        var due: java.time.LocalDate? = null
+        val dueRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
+        val dueToday = pill(ctx, "Dziś", pal.tonal, pal.onTonal)
+        val dueTomorrow = pill(ctx, "Jutro", pal.tonal, pal.onTonal)
+        val duePick = pill(ctx, "📅 Data", pal.tonal, pal.onTonal)
+        val calendar = android.widget.DatePicker(ctx).apply { visibility = View.GONE; minDate = System.currentTimeMillis() - 86_400_000L }
+        fun refreshDue() {
+            val today = java.time.LocalDate.now()
+            listOf(dueToday to (due == today), dueTomorrow to (due == today.plusDays(1)),
+                duePick to (due != null && due != today && due != today.plusDays(1))).forEach { (v, on) ->
+                v.background = rounded(ctx, if (on) pal.primary else pal.tonal, 14)
+                v.setTextColor(if (on) pal.onPrimary else pal.onTonal)
+            }
+            duePick.text = if (due != null && due != today && due != today.plusDays(1)) "📅 " + due!!.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM")) else "📅 Data"
+        }
+        dueToday.setOnClickListener { val d = java.time.LocalDate.now(); due = if (due == d) null else d; calendar.visibility = View.GONE; refreshDue() }
+        dueTomorrow.setOnClickListener { val d = java.time.LocalDate.now().plusDays(1); due = if (due == d) null else d; calendar.visibility = View.GONE; refreshDue() }
+        duePick.setOnClickListener { calendar.visibility = if (calendar.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        calendar.setOnDateChangedListener { _, y, m, d -> due = java.time.LocalDate.of(y, m + 1, d); refreshDue() }
+        listOf(dueToday, dueTomorrow, duePick).forEachIndexed { i, v ->
+            dueRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { if (i > 0) leftMargin = dp(ctx, 8) })
+        }
+        quick.addView(dueRow)
+        quick.addView(calendar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        refreshDue()
+
+        // gwiazdka + lista (gdy kilka)
+        val prefs = pl.motak.zamowienia.data.Prefs(ctx)
+        var starred = false
+        val starPill = pill(ctx, "☆ Gwiazdka", pal.tonal, pal.onTonal)
+        starPill.setOnClickListener {
+            starred = !starred
+            starPill.text = if (starred) "★ Gwiazdka" else "☆ Gwiazdka"
+            starPill.background = rounded(ctx, if (starred) pal.openBg else pal.tonal, 14)
+            starPill.setTextColor(if (starred) pal.openFg else pal.onTonal)
+        }
+        quick.addView(starPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 8) })
+        var listId = prefs.defaultList ?: prefs.selectedLists.firstOrNull().orEmpty()
+        val lists = prefs.selectedLists.map { it to (prefs.listNames[it] ?: "Lista") }.sortedBy { it.second.lowercase() }
+        if (lists.size > 1) {
+            quick.addView(label("Lista"))
+            val listRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
+            val listPills = lists.map { (id, name) -> id to pill(ctx, name, pal.tonal, pal.onTonal) }
+            fun refreshLists() = listPills.forEach { (id, v) ->
+                v.background = rounded(ctx, if (id == listId) pal.primary else pal.tonal, 14)
+                v.setTextColor(if (id == listId) pal.onPrimary else pal.onTonal)
+            }
+            listPills.forEachIndexed { i, (id, v) ->
+                v.setOnClickListener { listId = id; refreshLists() }
+                listRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 8) })
+            }
+            refreshLists()
+            quick.addView(listRow)
+        }
+        fields += listOf(phoneField, addressField, notesField)
+
         val save = pill(ctx, "Zapisz zamówienie", pal.primary, pal.onPrimary)
         quick.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 52)))
-        body.addView(quick)
+        body.addView(formScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         fields.forEach { f ->
             f.setOnTouchListener { v, e ->
                 if (e.action == MotionEvent.ACTION_UP) {
+                    // klawiatura: okno nakładki przyjmuje fokus, przesuwamy je do góry
                     setFocusable(ctx, true)
+                    moveTop(ctx)
                     v.requestFocus()
                     v.post { ctx.getSystemService(InputMethodManager::class.java).showSoftInput(v, 0) }
                 }
@@ -353,27 +496,37 @@ object CallOverlay {
         }
 
         val doSave = {
-            val t = TitleParts(
+            val t = repeatTitle ?: TitleParts(
                 TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue())
             ).title
             if (t.isEmpty()) {
                 fields.first().error = "Wybierz ilość / długość"
+                formScroll.smoothScrollTo(0, 0)
             } else {
                 save.isEnabled = false
                 save.alpha = 0.5f
+                val phone = phoneField.text.toString().trim().ifBlank { number }
+                val order = Order(
+                    title = t,
+                    notes = NotesFields.withAddress(notesField.text.toString().trim(), addressField.text.toString().trim().ifBlank { null }),
+                    due = Format.dueToRfc(due),
+                    starred = starred,
+                    listId = listId,
+                )
                 scope.launch {
                     val app = ctx.applicationContext
                     val repo = OrderRepository(app)
-                    withContext(Dispatchers.IO) { repo.quickAdd(t, number) }
+                    withContext(Dispatchers.IO) { repo.save(order, phone) } // zapis + natychmiastowa synchronizacja
                     fields.forEach { ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
                     setFocusable(ctx, false)
                     val updated = withContext(Dispatchers.IO) { repo.findByPhone(number) }
-                    show(app, number, updated, afterCall)
+                    val h = withContext(Dispatchers.IO) { ClientHistoryRepo(app).forPhone(number) }
+                    show(app, number, updated, afterCall, h)
                 }
             }
         }
+        doSaveRef = { doSave() }
         save.setOnClickListener { doSave() }
-        fields.forEach { f -> f.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_DONE) { doSave(); true } else false } }
 
         // ---- przyciski
         val buttons = LinearLayout(ctx).apply {
@@ -385,8 +538,12 @@ object CallOverlay {
         if (orders.isNotEmpty()) {
             buttons.addView(pill(ctx, "+ Nowe", pal.tonal, pal.onTonal).apply {
                 setOnClickListener {
-                    quick.visibility = View.VISIBLE
+                    // pełny formularz zamiast listy zamówień
+                    formScroll.visibility = View.VISIBLE
+                    ordersBlock?.visibility = View.GONE
+                    historyBlock?.visibility = View.GONE
                     visibility = View.GONE
+                    moveTop(ctx)
                 }
             }, btnLp())
         }
@@ -400,6 +557,73 @@ object CallOverlay {
         body.addView(buttons)
         return outer
     }
+
+    /** Podsumowanie klienta + rozwijana lista ostatnich ~5 zamówień. */
+    private fun historyView(ctx: Context, h: ClientHistory, pal: Pal): View {
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(ctx, pal.cardDone, 18)
+            setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
+        }
+        box.addView(TextView(ctx).apply {
+            text = if (h.isEmpty) "👤 Nowy klient – brak historii" else "👤 Historia klienta"
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(pal.text)
+        })
+        if (!h.isEmpty) {
+            box.addView(TextView(ctx).apply {
+                text = h.summary()
+                textSize = 14f
+                setTextColor(pal.sub)
+                setPadding(0, dp(ctx, 2), 0, 0)
+            })
+            h.lastLabel()?.let { l ->
+                box.addView(TextView(ctx).apply {
+                    text = l
+                    textSize = 14f
+                    setTextColor(pal.text)
+                    setPadding(0, dp(ctx, 2), 0, 0)
+                })
+            }
+            val list = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+                setPadding(0, dp(ctx, 6), 0, 0)
+            }
+            h.entries.take(5).forEach { e ->
+                list.addView(TextView(ctx).apply {
+                    val mark = when (e.kind) { HistoryEntry.Kind.DONE -> "✓"; HistoryEntry.Kind.CANCELLED -> "✕"; HistoryEntry.Kind.OPEN -> "●" }
+                    text = "$mark  " + (e.date?.let { ClientHistory.fmt(it) + "  " } ?: "") + e.title.ifBlank { "(bez tytułu)" } +
+                        (if (e.kind == HistoryEntry.Kind.CANCELLED) " (rezygnacja)" else "")
+                    textSize = 14f
+                    setTextColor(if (e.kind == HistoryEntry.Kind.CANCELLED) pal.sub else pal.text)
+                    setPadding(0, dp(ctx, 3), 0, dp(ctx, 3))
+                })
+            }
+            val toggle = TextView(ctx).apply {
+                text = "Ostatnie zamówienia ▾"
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(pal.primary)
+                setPadding(0, dp(ctx, 8), 0, dp(ctx, 2))
+                setOnClickListener {
+                    val open = list.visibility != View.VISIBLE
+                    list.visibility = if (open) View.VISIBLE else View.GONE
+                    text = if (open) "Ostatnie zamówienia ▴" else "Ostatnie zamówienia ▾"
+                }
+            }
+            box.addView(toggle)
+            box.addView(list)
+            historyExpandForTest?.let { if (it) toggle.performClick() }
+        }
+        return box.also {
+            it.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 10) }
+        }
+    }
+
+    /** Tylko do zrzutów ekranu (Paparazzi): rozwiń listę historii. */
+    @androidx.annotation.VisibleForTesting internal var historyExpandForTest: Boolean? = null
 
     private fun actionPill(ctx: Context, label: String, bg: Int, fg: Int) = TextView(ctx).apply {
         text = label

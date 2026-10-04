@@ -1,6 +1,23 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.8 (versionCode 9) – 2026-10-04
+- Stały klient: po wpisaniu numeru w nowym zamówieniu (także z połączenia) aplikacja szuka wcześniejszych
+  zamówień tego numeru (wszystkie listy, także zrealizowane i usunięte w Google – z lokalnych statystyk):
+  nazwa z kontaktów, podsumowanie, „Ostatnio: 10mp 25cm (12.05.2026)” i przycisk „Powtórz” (ilość i długość);
+  pusty adres uzupełnia się adresem z poprzedniego zamówienia.
+- Historia klienta w nakładce przy połączeniu – zawsze, także bez otwartych zamówień: liczba zrealizowanych
+  zamówień, suma mp, ostatnie zamówienie, rezygnacje; rozwijana lista ostatnich 5 zamówień.
+  Także w menu ⋮ karty: „Historia klienta” (panel od dołu).
+- Nakładka: „+ Nowe” otwiera pełny formularz jak w aplikacji – ilość, długość (z polami Inne), telefon
+  (numer dzwoniącego), adres (podpowiedź stałego klienta), uwagi, termin (Dziś/Jutro/kalendarz), gwiazdka,
+  lista (gdy kilka), „Powtórz” i Zapisz. Klawiatura działa w nakładce (także w trakcie dzwonienia/rozmowy),
+  formularz jest przewijany, nakładka przesuwa się do góry. Zapis od razu wysyłany do Google.
+- Kopia danych (Ustawienia): eksport statystyk i zamówień do CSV (Excel: średniki, polskie znaki),
+  pełna kopia JSON do wybranego miejsca (np. Dysk Google, Pobrane) lub „Udostępnij”; przywracanie
+  statystyk z kopii (bez duplikatów); automatyczna kopia co tydzień do wybranego folderu; data ostatniej kopii.
+- Baza v5: numer i adres klienta zapisywane też w statystykach (bezpieczna migracja, dane zachowane).
+
 v1.7 (versionCode 8) – 2026-10-04
 - Sumy mp obok liczby zamówień: pod nazwą listy („5 do realizacji • 42,5 mp”), w nagłówkach grup
   (Zaległe, Dziś, Jutro, dni, Bez terminu, zrealizowane wg dat: „3 • 25 mp”) i w zakładkach list

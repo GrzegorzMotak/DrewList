@@ -11,6 +11,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import pl.motak.zamowienia.sync.SyncRepository
 import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.ClientHistory
+import pl.motak.zamowienia.data.ClientHistoryRepo
 import pl.motak.zamowienia.data.OrderRepository
 import pl.motak.zamowienia.data.PhoneUtils
 import pl.motak.zamowienia.data.Prefs
@@ -32,7 +34,8 @@ object CallHandler {
         Log.d(TAG, "incoming from $source")
         scope.launch {
             val orders = withContext(Dispatchers.IO) { OrderRepository(ctx).findByPhone(rawNumber) }
-            present(ctx, rawNumber!!, orders, afterCall = false)
+            val history = withContext(Dispatchers.IO) { ClientHistoryRepo(ctx).forPhone(rawNumber) }
+            present(ctx, rawNumber!!, orders, afterCall = false, history = history)
             // szybkie pobranie zmian (max 3 s) i odświeżenie, jeśli coś się zmieniło
             if (!prefs.signedIn) return@launch
             val fresh = withTimeoutOrNull(3_000) {
@@ -44,7 +47,8 @@ object CallHandler {
             val stillRinging = PhoneUtils.normalize(prefs.lastCallNumber) == n
             if (stillRinging && fresh != orders) {
                 Log.d(TAG, "orders changed after quick sync – refresh")
-                present(ctx, rawNumber, fresh, afterCall = false)
+                val h = withContext(Dispatchers.IO) { ClientHistoryRepo(ctx).forPhone(rawNumber) }
+                present(ctx, rawNumber, fresh, afterCall = false, history = h)
             }
         }
     }
@@ -60,16 +64,17 @@ object CallHandler {
                 System.currentTimeMillis() - prefs.lastCallShownAt < 3 * 60 * 60 * 1000L
             ) {
                 val orders = withContext(Dispatchers.IO) { OrderRepository(ctx).findByPhone(number) }
-                present(ctx, number, orders, afterCall = true)
+                val history = withContext(Dispatchers.IO) { ClientHistoryRepo(ctx).forPhone(number) }
+                present(ctx, number, orders, afterCall = true, history = history)
             }
         }
     }
 
-    fun present(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean) {
+    fun present(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, history: ClientHistory? = null) {
         val prefs = Prefs(ctx)
         if (prefs.overlayEnabled && Settings.canDrawOverlays(ctx)) {
             try {
-                CallOverlay.show(ctx, number, orders, afterCall)
+                CallOverlay.show(ctx, number, orders, afterCall, history)
                 return
             } catch (e: Exception) {
                 Log.w(TAG, "overlay failed", e)

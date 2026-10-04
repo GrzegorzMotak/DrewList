@@ -52,8 +52,11 @@ class OrderRepository(private val context: Context) {
     }
 
     /** Szybkie zamówienie z ekranu połączenia. */
-    suspend fun quickAdd(title: String, phone: String): Long =
-        save(Order(title = title.trim()), phone)
+    suspend fun quickAdd(title: String, phone: String): Long {
+        // stały klient: adres z poprzedniego zamówienia
+        val addr = ClientHistoryRepo(context).forPhone(phone)?.lastAddress
+        return save(Order(title = title.trim(), notes = NotesFields.withAddress("", addr)), phone)
+    }
 
     suspend fun setCompleted(order: Order, done: Boolean) {
         save(order.copy(status = if (done) Order.STATUS_DONE else Order.STATUS_OPEN))

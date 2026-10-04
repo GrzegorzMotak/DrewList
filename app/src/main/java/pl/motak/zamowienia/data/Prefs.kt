@@ -56,6 +56,19 @@ class Prefs(context: Context) {
         return changed
     }
 
+    var clientDataBackfilled: Boolean
+        get() = sp.getBoolean("client_backfill_v18", false)
+        set(v) = sp.edit().putBoolean("client_backfill_v18", v).apply()
+
+    /** Kopia danych: folder (SAF tree URI) dla automatycznej kopii tygodniowej; null = wyłączona. */
+    var backupFolder: String?
+        get() = sp.getString("backup_folder", null)
+        set(v) = sp.edit().putString("backup_folder", v).apply()
+
+    var lastBackup: Long
+        get() = sp.getLong("last_backup", 0)
+        set(v) = sp.edit().putLong("last_backup", v).apply()
+
     var lastSync: Long
         get() = sp.getLong("last_sync", 0)
         set(v) = sp.edit().putLong("last_sync", v).apply()

@@ -91,7 +91,10 @@ fun OrderListScreen(vm: MainViewModel) {
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(msg) { msg?.let { snack.showSnackbar(it); vm.message(null) } }
     val ctx = LocalContext.current
+    var historyFor by remember { mutableStateOf<Order?>(null) }
+    historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }) {
     OrderListContent(
         orders = orders, query = query, showDone = showDone, syncing = syncing, prefs = p, snack = snack,
         onQuery = { vm.query.value = it },
@@ -109,6 +112,7 @@ fun OrderListScreen(vm: MainViewModel) {
         onCall = { n -> pl.motak.zamowienia.call.Actions.dial(ctx, n) },
         onStats = { vm.screen.value = Screen.Stats },
     )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -491,6 +495,10 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text("Edytuj") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
                             onClick = { menu = false; onClick() })
+                        val onHistory = LocalOnHistory.current
+                        if (onHistory != null && o.phones.isNotBlank()) androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Historia klienta") }, leadingIcon = { Icon(Icons.Default.AccountCircle, null) },
+                            onClick = { menu = false; onHistory(o) })
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text(if (o.starred) "Usuń gwiazdkę" else "Dodaj gwiazdkę") },
                             leadingIcon = { StarIcon(o.starred) },

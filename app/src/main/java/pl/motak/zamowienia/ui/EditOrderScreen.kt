@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -145,8 +146,27 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         }
     }
 
+    // stały klient: podpowiedzi po wpisaniu numeru (tylko nowe zamówienie)
+    var client by remember { mutableStateOf<ClientSuggestion?>(null) }
+    var autoAddress by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(form.phone, ready) {
+        if (id != null || !ready) return@LaunchedEffect
+        val n = PhoneUtils.normalize(form.phone)
+        if (n == null) { client = null; return@LaunchedEffect }
+        kotlinx.coroutines.delay(300)
+        val h = vm.clientHistory(n)?.takeIf { !it.isEmpty }
+        val name = vm.contactName(n)
+        // adres z poprzedniego zamówienia, jeśli pole puste (albo wpisany wcześniej automatycznie)
+        val addr = h?.lastAddress
+        if (addr != null && (form.address.isBlank() || form.address == autoAddress)) { form.address = addr; autoAddress = addr }
+        client = if (h == null && name == null) null else ClientSuggestion(name, h)
+    }
+
     EditOrderContent(
         isNew = id == null,
+        client = client,
+        addressAuto = autoAddress != null && form.address == autoAddress,
+        onRepeat = { client?.history?.last?.let { form.setTitle(it.title) } },
         ready = ready,
         form = form,
         prefs = p,
@@ -201,6 +221,7 @@ fun EditOrderContent(
     onBack: () -> Unit, onDelete: () -> Unit, onSave: () -> Unit,
     onCancelOrder: (Boolean) -> Unit = {},
     createdText: String? = null, completedText: String? = null,
+    client: ClientSuggestion? = null, addressAuto: Boolean = false, onRepeat: () -> Unit = {},
 ) {
     var showDate by remember { mutableStateOf(false) }
     var confirmCancel by remember { mutableStateOf(false) }
@@ -304,10 +325,12 @@ fun EditOrderContent(
                 singleLine = true, shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
+            client?.let { ClientSuggestionCard(it, onRepeat) }
             val derived = if (form.address.isBlank()) NotesFields.address(form.notes) else null
             OutlinedTextField(
                 form.address, { form.address = it }, Modifier.fillMaxWidth(),
                 label = { Text("Adres") },
+                supportingText = if (addressAuto) { { Text("Z poprzedniego zamówienia klienta") } } else null,
                 placeholder = derived?.let { d -> { Text("z uwag: $d", maxLines = 1) } },
                 leadingIcon = { Icon(Icons.Default.LocationOn, null) },
                 singleLine = true, shape = MaterialTheme.shapes.small,
@@ -406,5 +429,46 @@ fun DueChips(due: String?, onSet: (String?) -> Unit, onPick: () -> Unit) {
                     Icon(Icons.Default.Close, "Usuń termin", Modifier.size(InputChipDefaults.IconSize)) } }
             } else null,
         )
+    }
+}
+
+/** Podpowiedź dla stałego klienta (nazwa z kontaktów + historia z lokalnej bazy). */
+data class ClientSuggestion(val name: String?, val history: pl.motak.zamowienia.data.ClientHistory?)
+
+@Composable
+fun ClientSuggestionCard(c: ClientSuggestion, onRepeat: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AccountCircle, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        c.name ?: if (c.history != null) "Stały klient" else "Klient",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Text(
+                        c.history?.summary() ?: "Nowy klient – brak wcześniejszych zamówień",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+            val last = c.history?.last
+            val label = c.history?.lastLabel()
+            if (last != null && label != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.SuggestionChip(onClick = onRepeat, label = { Text(label) }, modifier = Modifier.weight(1f, fill = false))
+                    androidx.compose.material3.FilledTonalButton(onClick = onRepeat, enabled = last.title.isNotBlank()) {
+                        Icon(Icons.Default.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Powtórz")
+                    }
+                }
+            }
+        }
     }
 }

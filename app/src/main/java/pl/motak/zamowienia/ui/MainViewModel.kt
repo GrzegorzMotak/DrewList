@@ -173,6 +173,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.defaultList = id
     }
 
+    /** Historia klienta z lokalnej bazy (zamówienia + statystyki). */
+    suspend fun clientHistory(phone: String?, excludeLocalId: Long? = null): pl.motak.zamowienia.data.ClientHistory? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            pl.motak.zamowienia.data.ClientHistoryRepo(getApplication()).forPhone(phone, excludeLocalId)
+        }
+
+    suspend fun contactName(phone: String): String? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            pl.motak.zamowienia.call.CallOverlay.contactName(getApplication(), phone)
+        }
+
     fun setInterval(min: Int) {
         prefs.syncIntervalMinutes = min
         pl.motak.zamowienia.sync.MinuteSync.apply(getApplication())

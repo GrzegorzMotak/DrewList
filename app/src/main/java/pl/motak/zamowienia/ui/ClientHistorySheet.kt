@@ -1,0 +1,87 @@
+package pl.motak.zamowienia.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import pl.motak.zamowienia.data.ClientHistory
+import pl.motak.zamowienia.data.HistoryEntry
+import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.PhoneUtils
+
+/** Akcja "Historia klienta" z menu ⋮ karty (null = brak pozycji w menu). */
+val LocalOnHistory = staticCompositionLocalOf<((Order) -> Unit)?> { null }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ClientHistorySheet(vm: MainViewModel, order: Order, onDismiss: () -> Unit) {
+    val phone = order.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }
+    var history by remember { mutableStateOf<ClientHistory?>(null) }
+    var name by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(phone) {
+        if (phone != null) { history = vm.clientHistory(phone); name = vm.contactName(phone) }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        ClientHistoryContent(phone, name, history)
+    }
+}
+
+@Composable
+fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Historia klienta", style = MaterialTheme.typography.titleLarge)
+        Text(listOfNotNull(name, phone?.let { PhoneUtils.pretty(it) }).joinToString(" • ").ifBlank { "Brak numeru telefonu" },
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val h = history
+        if (h == null || h.isEmpty) {
+            Text("Brak wcześniejszych zamówień.", style = MaterialTheme.typography.bodyLarge)
+            return@Column
+        }
+        Text(h.summary(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        h.lastLabel()?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        h.entries.take(20).forEach { e ->
+            Row {
+                Text(
+                    when (e.kind) { HistoryEntry.Kind.DONE -> "✓"; HistoryEntry.Kind.CANCELLED -> "✕"; HistoryEntry.Kind.OPEN -> "●" },
+                    color = when (e.kind) {
+                        HistoryEntry.Kind.DONE -> MaterialTheme.colorScheme.primary
+                        HistoryEntry.Kind.CANCELLED -> MaterialTheme.colorScheme.error
+                        HistoryEntry.Kind.OPEN -> MaterialTheme.colorScheme.secondary
+                    },
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(e.title.ifBlank { "(bez tytułu)" } + if (e.kind == HistoryEntry.Kind.CANCELLED) " – rezygnacja" else "",
+                        style = MaterialTheme.typography.bodyLarge)
+                    Text(listOfNotNull(e.date?.let { ClientHistory.fmt(it) } ?: "bez daty", e.address).joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}

@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -246,6 +247,9 @@ fun SettingsScreen(vm: MainViewModel) {
                 }
             }
 
+            // ---- kopia danych
+            BackupSection(vm)
+
             // ---- ceny
             SectionCard("Ceny (statystyki)", Icons.Default.ShoppingCart) {
                 Text("Cena zapisuje się przy każdej realizacji – zmiana nie zmienia historii.",
@@ -414,3 +418,95 @@ fun PermissionsSection(missing: Int, content: @Composable () -> Unit) {
 
 /** 1 zgody, 2-4 zgód… (Brakuje 1 zgody / 2 zgód / 5 zgód) */
 private fun zgod(n: Int) = if (n == 1) "1 zgody" else "$n zgód"
+
+/** Ustawienia → Kopia danych: CSV (Excel), pełna kopia JSON, import, kopia tygodniowa do folderu. */
+@Composable
+private fun BackupSection(vm: MainViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val mgr = remember { pl.motak.zamowienia.backup.BackupManager(ctx) }
+    val prefs = vm.prefs
+    var folder by remember { mutableStateOf(prefs.backupFolder) }
+    var last by remember { mutableStateOf(prefs.lastBackup) }
+    fun run(ok: String, block: suspend () -> Unit) {
+        scope.launch {
+            try { block(); vm.message(ok) } catch (e: Exception) { vm.message("Błąd: ${e.message ?: e.javaClass.simpleName}") }
+        }
+    }
+    val csvStats = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri?.let { run("Zapisano statystyki (CSV)") { mgr.write(it, mgr.deliveriesCsv()) } }
+    }
+    val csvOrders = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri?.let { run("Zapisano zamówienia (CSV)") { mgr.write(it, mgr.ordersCsv()) } }
+    }
+    val jsonOut = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { run("Zapisano pełną kopię") { mgr.write(it, mgr.json()); prefs.lastBackup = System.currentTimeMillis(); last = prefs.lastBackup } }
+    }
+    val jsonIn = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { u ->
+            scope.launch {
+                try {
+                    val n = mgr.importJson(u)
+                    vm.message(if (n == 0) "Statystyki już aktualne – nic nie dodano" else "Przywrócono $n wpisów statystyk")
+                } catch (e: Exception) { vm.message("Nie udało się wczytać kopii: ${e.message}") }
+            }
+        }
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            ctx.contentResolver.takePersistableUriPermission(uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            prefs.backupFolder = uri.toString(); folder = prefs.backupFolder
+            pl.motak.zamowienia.backup.BackupWorker.schedule(ctx)
+            run("Kopia tygodniowa włączona – pierwsza kopia zapisana") { mgr.backupToFolder(); last = prefs.lastBackup }
+        }
+    }
+    CollapsibleSectionCard(
+        "Kopia danych",
+        if (last > 0) "Ostatnia kopia: " + java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")) else "Brak kopii",
+        Icons.Default.Info,
+    ) {
+        Text("Statystyki są tylko w telefonie – zrób kopię (np. na Dysk Google albo do Pobranych).",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { csvStats.launch(pl.motak.zamowienia.backup.BackupManager.fileName("DrewList_statystyki", "csv")) }, Modifier.weight(1f)) { Text("Statystyki CSV") }
+            OutlinedButton(onClick = { csvOrders.launch(pl.motak.zamowienia.backup.BackupManager.fileName("DrewList_zamowienia", "csv")) }, Modifier.weight(1f)) { Text("Zamówienia CSV") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { jsonOut.launch(pl.motak.zamowienia.backup.BackupManager.fileName()) }, Modifier.weight(1f)) { Text("Pełna kopia") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    runCatching { mgr.shareIntent() }.onSuccess {
+                        ctx.startActivity(android.content.Intent.createChooser(it, "Udostępnij kopię"))
+                        prefs.lastBackup = System.currentTimeMillis(); last = prefs.lastBackup
+                    }.onFailure { vm.message("Błąd: ${it.message}") }
+                }
+            }, Modifier.weight(1f)) { Text("Udostępnij") }
+        }
+        OutlinedButton(onClick = { jsonIn.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }, Modifier.fillMaxWidth()) {
+            Text("Przywróć statystyki z kopii")
+        }
+        Text("CSV otwiera się w Excelu (średniki, polskie znaki). Przywracanie dodaje tylko brakujące wpisy statystyk.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.material3.HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Automatyczna kopia co tydzień", style = MaterialTheme.typography.bodyLarge)
+                Text(folder?.let { "Folder: " + (android.net.Uri.parse(it).lastPathSegment?.substringAfterLast(':')?.ifBlank { null } ?: "wybrany") } ?: "Wyłączona",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(folder != null, { on ->
+                if (on) pickFolder.launch(null) else {
+                    folder?.let { f -> runCatching { ctx.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(f),
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
+                    prefs.backupFolder = null; folder = null
+                    pl.motak.zamowienia.backup.BackupWorker.schedule(ctx)
+                }
+            })
+        }
+        if (folder != null) TextButton(onClick = { run("Kopia zapisana w folderze") { if (!mgr.backupToFolder()) error("brak dostępu do folderu"); last = prefs.lastBackup } }) {
+            Text("Zrób kopię teraz")
+        }
+    }
+}
