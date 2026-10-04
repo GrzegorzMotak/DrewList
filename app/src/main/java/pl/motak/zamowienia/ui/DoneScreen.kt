@@ -119,8 +119,8 @@ fun DoneContent(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
         topBar = {
             GlassTopBar(
-                "Zrealizowane" + (title?.let { " – $it" } ?: ""), onBack,
-                (if (days != null) "$days dni: " else "Wszystkie: ") + ClientHistoryCount(orders.size) + totalMp,
+                "Zrealizowane", onBack,
+                (title?.let { "$it • " } ?: "") + (if (days != null) "$days dni: " else "Wszystkie: ") + ClientHistoryCount(orders.size) + totalMp,
             )
         },
     ) { pad ->

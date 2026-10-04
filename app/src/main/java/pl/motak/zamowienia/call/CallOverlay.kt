@@ -130,6 +130,22 @@ object CallOverlay {
         try { wm(ctx).updateViewLayout(v, lp) } catch (_: Exception) { }
     }
 
+    /** TextView w jednej linii bez wielokropka: zmniejsza czcionkę (do 70%), aż tekst się zmieści. */
+    private class FitTextView(ctx: Context) : TextView(ctx) {
+        private var base = 0f
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (base == 0f) base = textSize
+            val avail = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
+            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && avail > 0) {
+                var size = base
+                paint.textSize = size
+                while (paint.measureText(text.toString()) > avail && size > base * 0.7f) { size -= base * 0.04f; paint.textSize = size }
+                if (size != textSize) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
     /** ScrollView z maksymalną wysokością (formularz w nakładce). */
     private class MaxHeightScrollView(ctx: Context, private val maxH: Int) : ScrollView(ctx) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -336,7 +352,8 @@ object CallOverlay {
                 background = rounded(ctx, pal.tile, 14, pal.glassBorder)
                 setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 7))
                 addView(TextView(ctx).apply { text = v; textSize = 18f; typeface = Typeface.create("sans-serif-medium", Typeface.BOLD); setTextColor(c) })
-                addView(TextView(ctx).apply { text = l; textSize = 11f; setTextColor(pal.sub); maxLines = 1 })
+                addView(FitTextView(ctx).apply { text = l; textSize = 11f; setTextColor(pal.sub); isSingleLine = true },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (!first) leftMargin = dp(ctx, 8) })
             tile("${history.doneCount + history.openCount}", "zamówienia", pal.text, true)
             tile(pl.motak.zamowienia.data.Stats.fmtMp(history.totalMp).removeSuffix(" mp"), "mp łącznie", pal.accentText, false)
@@ -860,7 +877,12 @@ object CallOverlay {
         // wiersz: kółko | treść | gwiazdka ⋮
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(ctx, 4), dp(ctx, 4), dp(ctx, 4), dp(ctx, 14))
+            setPadding(dp(ctx, 4), dp(ctx, 4), dp(ctx, 4), dp(ctx, 6))
+        }
+        // pod wierszem, na całą szerokość karty: telefon | adres, plakietki, menu
+        val below = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 14), 0, dp(ctx, 14), dp(ctx, 14))
         }
         val circle = android.widget.FrameLayout(ctx).apply {
             contentDescription = if (o.isCompleted) "Przywróć" else "Oznacz jako zrealizowane"
@@ -920,33 +942,37 @@ object CallOverlay {
         // ---- telefon (wypełniony akcentem) / adres (antracyt, ikona w kolorze akcentu): duże przyciski
         val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }
         val address = NotesFields.address(o.notes)
-        fun bigButton(res: Int, label: String, bg: Int, fg: Int, iconColor: Int, stroke: Int?, onClick: () -> Unit) = LinearLayout(ctx).apply {
+        // fit = jedna linia bez wielokropka (czcionka zmniejsza się przy wąskim przycisku); inaczej do 2 linii
+        fun bigButton(res: Int, label: String, bg: Int, fg: Int, iconColor: Int, stroke: Int?, fit: Boolean, onClick: () -> Unit) = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = rounded(ctx, bg, 13, stroke)
-            setPadding(dp(ctx, 12), 0, dp(ctx, 10), 0)
+            setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4))
+            minimumHeight = dp(ctx, 46)
             addView(icon(ctx, res, iconColor, 18))
-            addView(TextView(ctx).apply {
-                text = label; textSize = 14.5f; setTextColor(fg); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            addView(android.widget.Space(ctx), LinearLayout.LayoutParams(dp(ctx, 8), 1))
+            addView((if (fit) FitTextView(ctx) else TextView(ctx)).apply {
+                text = label; textSize = 15f; setTextColor(fg)
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setPadding(dp(ctx, 8), 0, 0, 0)
-            })
+                gravity = Gravity.CENTER_VERTICAL
+                if (fit) { maxLines = 1; isSingleLine = true } else { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.05f) }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             isClickable = true
             setOnClickListener { onClick() }
         }
         if (phone != null || address != null) {
-            val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(ctx, 10), dp(ctx, 10), 0) }
-            if (phone != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_phone, PhoneUtils.short(phone), pal.primary, pal.onPrimary, pal.onPrimary, null) { Actions.dial(ctx, phone) },
-                LinearLayout.LayoutParams(0, dp(ctx, 44), 1f))
-            if (address != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_pin, address, pal.anth, pal.onAnth, pal.primary, 0x1AFFFFFF) { hide(ctx); Actions.navigate(ctx, address) },
-                LinearLayout.LayoutParams(0, dp(ctx, 44), if (phone != null) 1.35f else 1f).apply { if (phone != null) leftMargin = dp(ctx, 8) })
-            box.addView(line)
+            val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(ctx, 4), 0, 0) }
+            if (phone != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_phone, PhoneUtils.short(phone), pal.primary, pal.onPrimary, pal.onPrimary, null, true) { Actions.dial(ctx, phone) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            if (address != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_pin, address, pal.anth, pal.onAnth, pal.primary, 0x1AFFFFFF, false) { hide(ctx); Actions.navigate(ctx, address) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (phone != null) leftMargin = dp(ctx, 8) })
+            below.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         // ---- plakietki (bez "Do realizacji")
         val chips = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(ctx, 4), 0, 0)
+            setPadding(0, dp(ctx, 10), 0, 0)
         }
         fun addChip(v: View) = chips.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(ctx, 6) })
         Format.due(o.due)?.let { d -> addChip(chip(ctx, "📅 $d", pal.sub2, pal.tonal)) }
@@ -958,7 +984,7 @@ object CallOverlay {
             }
         }
         if (NotesFields.isPayLater(o.notes) && !cancelled) addChip(chip(ctx, "Zapłaci później", pal.payFg, pal.payBg))
-        if (chips.childCount > 0) box.addView(chips)
+        if (chips.childCount > 0) below.addView(chips)
         // ---- menu ⋮ (rozwijane w karcie – PopupMenu nie działa pewnie w oknie nakładki)
         val menu = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -1017,12 +1043,18 @@ object CallOverlay {
             confirm.visibility = View.GONE
             menu.visibility = if (open) View.GONE else View.VISIBLE
         }
-        box.addView(menu)
-        box.addView(confirm)
+        below.addView(menu)
+        below.addView(confirm)
+        if (below.childCount == 2 && menu.visibility == View.GONE) below.setPadding(dp(ctx, 14), 0, dp(ctx, 14), dp(ctx, 8))
 
         val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4)) }
-        row.background = rounded(ctx, pal.glass, 20, pal.glassBorder)
-        wrap.addView(row)
+        val card = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(ctx, pal.glass, 20, pal.glassBorder)
+            addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        wrap.addView(card)
         wrap.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         return wrap
     }

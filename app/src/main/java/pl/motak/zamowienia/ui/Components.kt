@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +48,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -257,49 +262,88 @@ fun ActionTile(
     icon: ImageVector, text: String, container: androidx.compose.ui.graphics.Color,
     content: androidx.compose.ui.graphics.Color, onClick: () -> Unit, modifier: Modifier = Modifier,
     contentDescription: String? = null, iconTint: Color = Color.Unspecified, border: Color? = null,
+    maxLines: Int = 1, shrinkToFit: Boolean = false,
 ) {
+    val ts = LocalTileSize.current
+    val minH = when (ts) { TileSize.COMPACT -> 40.dp; TileSize.NORMAL -> 46.dp; TileSize.LARGE -> 56.dp }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(13.dp),
         color = container,
         contentColor = content,
         border = border?.let { androidx.compose.foundation.BorderStroke(1.dp, it) },
-        modifier = modifier.height(when (LocalTileSize.current) { TileSize.COMPACT -> 38.dp; TileSize.NORMAL -> 44.dp; TileSize.LARGE -> 56.dp }),
+        modifier = modifier.heightIn(min = minH),
     ) {
-        val ts = LocalTileSize.current
-        Row(Modifier.padding(horizontal = if (ts == TileSize.COMPACT) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription, Modifier.size(when (ts) { TileSize.COMPACT -> 17.dp; TileSize.NORMAL -> 19.dp; TileSize.LARGE -> 24.dp }),
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = if (ts == TileSize.COMPACT) 10.dp else 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription, Modifier.size(when (ts) { TileSize.COMPACT -> 17.dp; TileSize.NORMAL -> 19.dp; TileSize.LARGE -> 23.dp }),
                 tint = if (iconTint != Color.Unspecified) iconTint else androidx.compose.material3.LocalContentColor.current)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text, style = when (ts) {
-                    TileSize.COMPACT -> MaterialTheme.typography.labelMedium
-                    TileSize.NORMAL -> MaterialTheme.typography.labelLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(14.5f, androidx.compose.ui.unit.TextUnitType.Sp))
-                    TileSize.LARGE -> MaterialTheme.typography.titleMedium
-                }, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
+            Spacer(Modifier.width(if (ts == TileSize.COMPACT) 6.dp else 8.dp))
+            val base = when (ts) {
+                TileSize.COMPACT -> MaterialTheme.typography.labelLarge
+                TileSize.NORMAL -> MaterialTheme.typography.labelLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp))
+                TileSize.LARGE -> MaterialTheme.typography.titleMedium
+            }
+            if (shrinkToFit) {
+                FitText(text, base)
+            } else {
+                Text(
+                    text, style = base.copy(lineHeight = base.fontSize * 1.2f), maxLines = maxLines,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
-/** Duże przyciski: telefon (wypełniony akcentem) + adres (antracyt, ikona w kolorze akcentu). */
+/** Jedna linia bez wielokropka: gdy się nie mieści, czcionka maleje (do [minScale]). */
+@Composable
+fun FitText(text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier,
+            color: Color = Color.Unspecified, minScale: Float = 0.7f) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val c = if (color != Color.Unspecified) color else if (style.color != Color.Unspecified) style.color else androidx.compose.material3.LocalContentColor.current
+    // własny Layout (bez SubcomposeLayout) – działa też przy pomiarach intrinsic (IntrinsicSize.Min)
+    val holder = androidx.compose.runtime.remember { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(1) }
+    val dy = androidx.compose.runtime.remember { floatArrayOf(0f) }
+    androidx.compose.ui.layout.Layout(
+        content = {},
+        modifier = modifier.drawBehind {
+            holder[0]?.let { r -> drawText(r, color = c, topLeft = androidx.compose.ui.geometry.Offset(0f, dy[0])) }
+        },
+    ) { _, cs ->
+        var scale = 1f
+        fun m() = measurer.measure(text, style.copy(fontSize = style.fontSize * scale), maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
+        var r = m()
+        if (cs.hasBoundedWidth) while (r.size.width > cs.maxWidth && scale > minScale) { scale = (scale - 0.04f).coerceAtLeast(minScale); r = m() }
+        holder[0] = r
+        val w = r.size.width.coerceIn(cs.minWidth, cs.maxWidth)
+        val h = r.size.height.coerceIn(cs.minHeight, cs.maxHeight)
+        dy[0] = ((h - r.size.height) / 2f).coerceAtLeast(0f)
+        layout(w, h) {}
+    }
+}
+
+/** Duże przyciski na całą szerokość: telefon (akcent, cały numer) | adres (antracyt, do 2 linii). */
 @Composable
 fun ContactRow(phone: String?, address: String?, modifier: Modifier = Modifier) {
     if (phone.isNullOrBlank() && address.isNullOrBlank()) return
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val p = LocalAppPalette.current
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!phone.isNullOrBlank()) ActionTile(
             Icons.Default.Phone, PhoneUtils.short(phone), pc(p.accent), pc(p.onAccent),
             onClick = { pl.motak.zamowienia.call.Actions.dial(ctx, phone) },
-            modifier = Modifier.weight(1f), contentDescription = "Zadzwoń", border = pc(p.accent),
+            modifier = Modifier.weight(1f).fillMaxHeight(), contentDescription = "Zadzwoń", border = pc(p.accent),
+            shrinkToFit = true,
         )
         if (!address.isNullOrBlank()) ActionTile(
             Icons.Default.LocationOn, address, pc(p.anth), pc(p.onAnth),
             onClick = { pl.motak.zamowienia.call.Actions.navigate(ctx, address) },
-            modifier = Modifier.weight(if (phone.isNullOrBlank()) 1f else 1.35f), contentDescription = "Nawiguj",
-            iconTint = pc(p.accent), border = Color.White.copy(alpha = 0.10f),
+            modifier = Modifier.weight(1f).fillMaxHeight(), contentDescription = "Nawiguj",
+            iconTint = pc(p.accent), border = Color.White.copy(alpha = 0.10f), maxLines = 2,
         )
     }
 }
@@ -418,7 +462,7 @@ fun GlassTopBar(
                 ) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, "Wstecz", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    FitText(title, MaterialTheme.typography.titleLarge, minScale = 0.75f)
                     if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }

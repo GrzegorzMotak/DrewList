@@ -278,7 +278,7 @@ fun OrderListContent(
                     value = query,
                     onValueChange = onQuery,
                     modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp).border(1.dp, pc(pal.glassBorder), RoundedCornerShape(14.dp)),
-                    placeholder = { Text("Szukaj: tytuł, notatka, telefon") },
+                    placeholder = { FitText("Szukaj: tytuł, notatka, telefon", MaterialTheme.typography.bodyLarge, minScale = 0.8f) },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Clear, "Wyczyść") }
@@ -430,7 +430,7 @@ internal fun StatTile(value: String, label: String, color: androidx.compose.ui.g
             .padding(horizontal = 10.dp, vertical = 7.dp),
     ) {
         Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        FitText(label, MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, minScale = 0.8f)
     }
 }
 
@@ -651,9 +651,11 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
     // karta "szkło"; tło nieprzezroczyste pod spodem, żeby przy przesuwaniu nie prześwitywał kolor akcji
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).glass(RoundedCornerShape(20.dp)).clickable(onClick = toggleExpand)) {
         val vpad = when (ts) { TileSize.COMPACT -> 0.dp; TileSize.NORMAL -> 2.dp; TileSize.LARGE -> 6.dp }
-        Row(Modifier.animateContentSize().padding(start = 2.dp, top = vpad, bottom = vpad), verticalAlignment = Alignment.Top) {
+        Column(Modifier.animateContentSize().padding(top = vpad, bottom = vpad)) {
+        // górny rząd: kółko | tytuł + uwagi | gwiazdka | menu
+        Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.Top) {
             CheckCircle(o, onToggle)
-            Column(Modifier.weight(1f).padding(top = 12.dp, bottom = if (ts == TileSize.COMPACT) 10.dp else 13.dp)) {
+            Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 6.dp)) {
                 Text(
                     o.title.ifBlank { "(bez tytułu)" },
                     style = when (ts) {
@@ -677,10 +679,16 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
+            }
+            StarButton(o.starred, onStar)
+            OrderMenu(o, onClick, onToggle, onCancel, onDelete, onStar)
+        }
+        // pod spodem na całą szerokość karty: telefon | adres, plakietki, szczegóły
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (ts == TileSize.COMPACT) 10.dp else 13.dp)) {
                 val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }
                 val address = pl.motak.zamowienia.data.NotesFields.address(o.notes)
                 if (phone != null || address != null) {
-                    ContactRow(phone, address, Modifier.padding(top = if (ts == TileSize.COMPACT) 6.dp else 10.dp, end = 12.dp))
+                    ContactRow(phone, address, Modifier.padding(top = if (ts == TileSize.COMPACT) 2.dp else 4.dp))
                 }
                 // plakietki: bez "Do realizacji" (oczywiste)
                 val payLater = o.isPayLater && !o.isCancelled
@@ -712,9 +720,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         else pl.motak.zamowienia.data.NotesFields.paidAt(o.notes)?.let { DetailLine("Zapłacono", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
                     }
                 }
-            }
-            StarButton(o.starred, onStar)
-            OrderMenu(o, onClick, onToggle, onCancel, onDelete, onStar)
+        }
         }
     }
 }

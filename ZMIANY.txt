@@ -6,6 +6,9 @@ v1.12 (versionCode 13) – 2026-10-04
   zakładki list jako zaokrąglone przyciski, szklana wyszukiwarka, przyciski „Zrealizowane” / „Niezapłacone”,
   zamówienia na szklanych kartach z dużym przyciskiem telefonu (kolor akcentu) i adresu (antracyt),
   kolorowe plakietki, przycisk „+ Nowe”. Ten sam styl w Zrealizowanych, Niezapłaconych, formularzu i statystykach.
+- Przyciski telefonu i adresu na całą szerokość karty (po połowie): pełny numer telefonu zawsze widoczny
+  (przy wąskim ekranie / dużych kafelkach czcionka lekko się zmniejsza), adres do 2 linii.
+  Dotyczy listy, Zrealizowanych, Niezapłaconych i nakładki (wszystkie tryby i wielkości kafelków).
 - Jasny motyw: białe panele na jasnoszarym tle.
 - Ustawienia › Wygląd › „Kolor akcentu”: Pomarańcz (domyślny), Niebieski, Morski, Bursztyn
   (zastępuje warianty „Kolor” z v1.11). Akcent i motyw obowiązują też w nakładce przy połączeniu.
