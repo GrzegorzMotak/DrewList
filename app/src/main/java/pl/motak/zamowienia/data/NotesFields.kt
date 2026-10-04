@@ -7,6 +7,59 @@ package pl.motak.zamowienia.data
  * Dzięki temu nic nie ginie przy synchronizacji (brak zmian w schemacie bazy).
  */
 object NotesFields {
+    private val statusLine = Regex("""^\s*status\s*:\s*rezygnacja\s*$""", RegexOption.IGNORE_CASE)
+    const val CANCELLED_LINE = "Status: Rezygnacja"
+
+    /** Klient zrezygnował (linia "Status: Rezygnacja" w notatkach). */
+    fun isCancelled(notes: String?): Boolean = notes.orEmpty().lineSequence().any { statusLine.matches(it) }
+
+    fun withoutStatusLine(notes: String): String =
+        notes.lineSequence().filterNot { statusLine.matches(it) }.joinToString("\n").trim()
+
+    /** Dodaje / usuwa linię "Status: Rezygnacja" (na początku notatek). */
+    fun withCancelled(notes: String, cancelled: Boolean): String {
+        val rest = withoutStatusLine(notes)
+        if (!cancelled) return rest
+        return if (rest.isEmpty()) CANCELLED_LINE else "$CANCELLED_LINE\n$rest"
+    }
+
+    private val createdLine = Regex("""^\s*dodano\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
+    private val doneLine = Regex("""^\s*zrealizowano\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
+    private val stampFmt = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+
+    fun formatStamp(i: java.time.Instant, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+        i.atZone(zone).format(stampFmt)
+
+    private fun parseStamp(s: String, zone: java.time.ZoneId): java.time.Instant? =
+        runCatching { java.time.LocalDateTime.parse(s.trim(), stampFmt).atZone(zone).toInstant() }.getOrNull()
+            ?: runCatching { java.time.LocalDate.parse(s.trim(), java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")).atStartOfDay(zone).toInstant() }.getOrNull()
+
+    private fun lineValue(notes: String?, r: Regex) =
+        notes.orEmpty().lineSequence().firstNotNullOfOrNull { r.matchEntire(it)?.groupValues?.get(1) }
+
+    /** "Dodano: dd.MM.yyyy HH:mm" */
+    fun created(notes: String?, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) = lineValue(notes, createdLine)?.let { parseStamp(it, zone) }
+    /** "Zrealizowano: dd.MM.yyyy HH:mm" */
+    fun completed(notes: String?, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) = lineValue(notes, doneLine)?.let { parseStamp(it, zone) }
+
+    /** Notatki bez linii z datami (do edycji – daty są pokazane osobno). */
+    fun withoutMeta(notes: String): String =
+        notes.lineSequence().filterNot { createdLine.matches(it) || doneLine.matches(it) }.joinToString("\n").trim()
+
+    /** Ustawia linie dat na końcu notatek (null = usuń). */
+    fun withDates(notes: String, created: java.time.Instant?, completed: java.time.Instant?): String {
+        val rest = withoutMeta(notes)
+        val meta = listOfNotNull(created?.let { "Dodano: " + formatStamp(it) }, completed?.let { "Zrealizowano: " + formatStamp(it) })
+        return (listOf(rest).filter { it.isNotEmpty() } + meta).joinToString("\n")
+    }
+
+    /** Przenosi linie dat ze starej wersji notatek do nowej (edycja formularza). */
+    fun copyMeta(from: String, to: String): String {
+        val keep = from.lineSequence().filter { createdLine.matches(it) || doneLine.matches(it) }.toList()
+        val rest = withoutMeta(to)
+        return (listOf(rest).filter { it.isNotEmpty() } + keep).joinToString("\n")
+    }
+
     private val addressLine = Regex("""^\s*adres\s*:\s*(.*)$""", RegexOption.IGNORE_CASE)
     private val phoneLine = Regex("""^\s*(tel\.?|telefon|nr|tel\. kom\.?|kom\.?)?\s*:?\s*\+?\d[\d\s\-.()]{7,}\s*$""", RegexOption.IGNORE_CASE)
     private val phoneInText = Regex("""(?:(?:\+|00)\s?48[\s\-.]?)?\d{3}[\s\-.]?\d{3}[\s\-.]?\d{3}|\d{2}[\s\-.]?\d{3}[\s\-.]?\d{2}[\s\-.]?\d{2}""")
@@ -21,7 +74,7 @@ object NotesFields {
     /** Linia notatek, z której heurystycznie wzięto adres (dla zadań bez "Adres:"). */
     private fun derivedLine(notes: String?): Pair<String, String>? {
         for (l in notes.orEmpty().lineSequence()) {
-            if (l.isBlank() || phoneLine.matches(l) || addressLine.matches(l)) continue
+            if (l.isBlank() || phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) || createdLine.matches(l) || doneLine.matches(l)) continue
             val cleaned = l.replace(phoneInText, " ").replace(telPrefix, " ")
                 .replace(Regex("""\s{2,}"""), " ")
                 .trim().trim(',', ';', '-', '–', '/', '.', ' ')
@@ -53,10 +106,14 @@ object NotesFields {
         var derivedSkipped = false
         return notes.lineSequence().filterNot { l ->
             when {
-                phoneLine.matches(l) || addressLine.matches(l) -> true
+                phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) ||
+                    createdLine.matches(l) || doneLine.matches(l) -> true
                 derived != null && !derivedSkipped && l == derived -> { derivedSkipped = true; true }
                 else -> false
             }
         }.joinToString("\n").trim()
     }
 }
+
+/** Zamówienie anulowane – klient zrezygnował (zadanie odhaczone w Google + linia statusu). */
+val Order.isCancelled: Boolean get() = isCompleted && NotesFields.isCancelled(notes)

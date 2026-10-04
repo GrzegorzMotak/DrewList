@@ -19,6 +19,8 @@ data class Order(
     val remoteUpdated: String? = null,
     /** Data ukończenia z Google Tasks (RFC3339) lub lokalna chwila odhaczenia. */
     @androidx.room.ColumnInfo(defaultValue = "NULL") val completedAt: String? = null,
+    /** Chwila dodania (Instant ISO) – z linii "Dodano:" albo z pierwszego importu z Google. */
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val createdAt: String? = null,
     /** Znormalizowane numery (ostatnie 9 cyfr) w postaci ",600123456,500111222," */
     val phones: String = "",
     val dirty: Boolean = false,

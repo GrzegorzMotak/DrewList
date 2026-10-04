@@ -118,6 +118,13 @@ fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, tod
                 PeriodCard("Ten miesiąc", s.month, Modifier.weight(1f))
             }
             PeriodCard("Rok ${today.year}", s.year, Modifier.fillMaxWidth())
+            if (s.cancelledMonth > 0) {
+                Text(
+                    "Rezygnacje w tym miesiącu: ${s.cancelledMonth} (nie są liczone w statystykach)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
 
             // ---- wykres
             var tab by remember { mutableIntStateOf(0) }

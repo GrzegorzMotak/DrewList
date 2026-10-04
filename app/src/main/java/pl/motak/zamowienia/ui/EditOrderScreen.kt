@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -89,6 +90,7 @@ class EditFormState(
     var done by mutableStateOf(done)
     var listId by mutableStateOf(listId)
     var address by mutableStateOf(address)
+    var cancelled by mutableStateOf(false)
 
     init { setTitle(title) }
 
@@ -130,7 +132,8 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?) {
                 loaded = o
                 form.setTitle(o.title)
                 form.address = NotesFields.explicitAddress(o.notes).orEmpty()
-                form.notes = NotesFields.withoutAddressLine(o.notes); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
+                form.cancelled = o.isCompleted && NotesFields.isCancelled(o.notes)
+                form.notes = NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
                 form.phone = PhoneUtils.extractAll(o.notes).firstOrNull()?.let { PhoneUtils.pretty(it) } ?: ""
             }
             ready = true
@@ -144,14 +147,35 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?) {
         prefs = p,
         canChooseList = loaded?.remoteId == null,
         canDelete = loaded != null,
+        createdText = loaded?.let { o ->
+            (NotesFields.created(o.notes) ?: o.createdAt?.let { runCatching { Instant.parse(it) }.getOrNull() })?.let { NotesFields.formatStamp(it) }
+        },
+        completedText = loaded?.takeIf { it.isCompleted && form.done }?.let { o ->
+            (NotesFields.completed(o.notes) ?: o.completedAt?.let { runCatching { Instant.parse(it) }.getOrNull() })?.let { NotesFields.formatStamp(it) }
+        },
         onBack = { vm.screen.value = Screen.List },
         onDelete = { loaded?.let { vm.delete(it) } },
+        onCancelOrder = { c ->
+            // zapisuje też bieżące zmiany formularza
+            form.cancelled = c; form.done = c
+            val base = loaded ?: return@EditOrderContent
+            vm.setCancelled(
+                base.copy(
+                    title = form.title.trim(),
+                    notes = NotesFields.copyMeta(base.notes, NotesFields.withAddress(form.notes.trim(), form.address)),
+                    due = form.due,
+                    listId = if (base.remoteId == null) form.listId else base.listId,
+                ).let { o -> form.phone.takeIf { it.isNotBlank() }?.let { o.copy(notes = vm.repo.notesWithPhone(o.notes, it)) } ?: o },
+                c, close = true,
+            )
+        },
         onSave = {
             val base = loaded ?: Order()
             vm.save(
                 base.copy(
                     title = form.title.trim(),
-                    notes = NotesFields.withAddress(form.notes.trim(), form.address),
+                    notes = NotesFields.copyMeta(base.notes,
+                        NotesFields.withCancelled(NotesFields.withAddress(form.notes.trim(), form.address), form.cancelled && form.done)),
                     due = form.due,
                     status = if (form.done) Order.STATUS_DONE else Order.STATUS_OPEN,
                     listId = if (base.remoteId == null) form.listId else base.listId,
@@ -168,8 +192,11 @@ fun EditOrderContent(
     isNew: Boolean, ready: Boolean, form: EditFormState, prefs: PrefsState,
     canChooseList: Boolean, canDelete: Boolean,
     onBack: () -> Unit, onDelete: () -> Unit, onSave: () -> Unit,
+    onCancelOrder: (Boolean) -> Unit = {},
+    createdText: String? = null, completedText: String? = null,
 ) {
     var showDate by remember { mutableStateOf(false) }
+    var confirmCancel by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -270,19 +297,11 @@ fun EditOrderContent(
             }
 
             SectionCard("Termin i status", Icons.Default.DateRange) {
+                Text("Termin realizacji", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DueChips(form.due, onSet = { form.due = it }, onPick = { showDate = true })
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val dueText = Format.due(form.due)
-                    InputChip(
-                        selected = dueText != null,
-                        onClick = { showDate = true },
-                        label = { Text(dueText ?: "Ustaw termin") },
-                        leadingIcon = { Icon(Icons.Default.DateRange, null, Modifier.size(InputChipDefaults.IconSize)) },
-                        trailingIcon = if (dueText != null) {
-                            { IconButton(onClick = { form.due = null }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Default.Close, "Usuń termin", Modifier.size(InputChipDefaults.IconSize)) } }
-                        } else null,
-                    )
-                    FilterChip(
+                    if (form.cancelled && form.done) StatusBadge(true, cancelled = true)
+                    else FilterChip(
                         selected = form.done,
                         onClick = { form.done = !form.done },
                         label = { Text(if (form.done) "Zrealizowane" else "Do realizacji") },
@@ -293,6 +312,35 @@ fun EditOrderContent(
                             selectedLeadingIconColor = LocalStatusColors.current.doneFg,
                         ),
                     )
+                }
+
+                if (createdText != null || (completedText != null && form.done)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        createdText?.let { Text("Dodano: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (form.done) completedText?.let {
+                            Text((if (form.cancelled) "Rezygnacja: " else "Zrealizowano: ") + it, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (canDelete) {
+                    if (form.cancelled && form.done) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { onCancelOrder(false) },
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                        ) {
+                            Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Cofnij rezygnację (Do realizacji)")
+                        }
+                    } else {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { confirmCancel = true },
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                        ) {
+                            Icon(Icons.Default.Close, null); Spacer(Modifier.width(8.dp)); Text("Zrezygnował")
+                        }
+                    }
                 }
 
                 val lists = prefs.selectedLists.toList()
@@ -335,6 +383,10 @@ fun EditOrderContent(
         ) { DatePicker(state) }
     }
 
+    if (confirmCancel) {
+        CancelDialog(form.title, onConfirm = { confirmCancel = false; onCancelOrder(true) }, onDismiss = { confirmCancel = false })
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -343,6 +395,30 @@ fun EditOrderContent(
             text = { Text("Zadanie zostanie też usunięte z Google Tasks.") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Usuń", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Anuluj") } }
+        )
+    }
+}
+
+/** Termin jak w Google Tasks: Dziś / Jutro / Wybierz datę, z możliwością usunięcia. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun DueChips(due: String?, onSet: (String?) -> Unit, onPick: () -> Unit) {
+    val today = java.time.LocalDate.now()
+    val date = Format.dueDate(due)
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = date == today, onClick = { onSet(if (date == today) null else Format.dueToRfc(today)) }, label = { Text("Dziś") })
+        val tomorrow = today.plusDays(1)
+        FilterChip(selected = date == tomorrow, onClick = { onSet(if (date == tomorrow) null else Format.dueToRfc(tomorrow)) }, label = { Text("Jutro") })
+        val other = date != null && date != today && date != tomorrow
+        InputChip(
+            selected = other,
+            onClick = onPick,
+            label = { Text(if (other) Format.due(due)!! else "Wybierz datę") },
+            leadingIcon = { Icon(Icons.Default.DateRange, null, Modifier.size(InputChipDefaults.IconSize)) },
+            trailingIcon = if (date != null) {
+                { IconButton(onClick = { onSet(null) }, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Default.Close, "Usuń termin", Modifier.size(InputChipDefaults.IconSize)) } }
+            } else null,
         )
     }
 }

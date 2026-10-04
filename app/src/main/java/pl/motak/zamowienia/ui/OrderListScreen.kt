@@ -24,6 +24,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
@@ -40,7 +44,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -58,6 +61,8 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.motak.zamowienia.call.Format
 import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.isCancelled
 import java.time.LocalDate
 
 @Composable
@@ -91,6 +97,8 @@ fun OrderListScreen(vm: MainViewModel) {
         onAdd = { vm.screen.value = Screen.Edit(null) },
         onOpen = { vm.screen.value = Screen.Edit(it.localId) },
         onToggleDone = { vm.toggleDone(it) },
+        onCancel = { o, c -> vm.setCancelled(o, c) },
+        onDelete = { vm.deleteFromList(it) },
         onCall = { n -> pl.motak.zamowienia.call.Actions.dial(ctx, n) },
         onStats = { vm.screen.value = Screen.Stats },
     )
@@ -104,7 +112,24 @@ fun OrderListContent(
     onQuery: (String) -> Unit, onToggleShowDone: () -> Unit, onSync: () -> Unit, onSettings: () -> Unit,
     onAdd: () -> Unit, onOpen: (Order) -> Unit, onToggleDone: (Order) -> Unit, onCall: (String) -> Unit,
     onStats: () -> Unit = {},
+    onCancel: (Order, Boolean) -> Unit = { _, _ -> },
+    onDelete: (Order) -> Unit = {},
 ) {
+    var cancelTarget by remember { mutableStateOf<Order?>(null) }
+    var deleteTarget by remember { mutableStateOf<Order?>(null) }
+    deleteTarget?.let { t ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            icon = { Icon(Icons.Default.Delete, null) },
+            title = { Text("Usunąć zamówienie?") },
+            text = { Text("„${t.title.ifBlank { "zamówienie" }}” zostanie też usunięte z Google Tasks. Statystyki zostają.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { deleteTarget = null; onDelete(t) }) { Text("Usuń", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleteTarget = null }) { Text("Anuluj") } },
+        )
+    }
+    cancelTarget?.let { t ->
+        CancelDialog(t.title, onConfirm = { cancelTarget = null; onCancel(t, true) }, onDismiss = { cancelTarget = null })
+    }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val open = orders.count { !it.isCompleted }
     Scaffold(
@@ -206,6 +231,8 @@ fun OrderListContent(
                         onClick = { onOpen(o) },
                         onToggle = { onToggleDone(o) },
                         onCall = onCall,
+                        onCancel = { c -> if (c) cancelTarget = o else onCancel(o, false) },
+                        onDelete = { deleteTarget = o },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -261,21 +288,39 @@ private fun SignInBanner(onClick: () -> Unit) {
 @Composable
 private fun SwipeableOrderCard(
     o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    onCancel: (Boolean) -> Unit, onDelete: () -> Unit = {}, modifier: Modifier = Modifier,
 ) {
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->
             if (v == SwipeToDismissBoxValue.StartToEnd) onToggle()
+            if (v == SwipeToDismissBoxValue.EndToStart) onCancel(!o.isCancelled)
             false // karta wraca na miejsce, zmienia się tylko status
         },
         positionalThreshold = { it * 0.35f },
     )
     SwipeToDismissBox(
         state = state,
-        enableDismissFromEndToStart = false,
         modifier = modifier,
         backgroundContent = {
             val c = LocalStatusColors.current
+            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                val bgL by animateColorAsState(
+                    if (state.targetValue == SwipeToDismissBoxValue.EndToStart) MaterialTheme.colorScheme.errorContainer
+                    else MaterialTheme.colorScheme.surfaceContainer, label = "swipeBgL"
+                )
+                Box(
+                    Modifier.fillMaxSize().background(bgL, MaterialTheme.shapes.large).padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (o.isCancelled) "Cofnij rezygnację" else "Zrezygnował", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onErrorContainer)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(if (o.isCancelled) Icons.Default.Refresh else Icons.Default.Close, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                }
+                return@SwipeToDismissBox
+            }
             val bg by animateColorAsState(
                 if (state.targetValue == SwipeToDismissBoxValue.StartToEnd) (if (o.isCompleted) c.openBg else c.doneBg)
                 else MaterialTheme.colorScheme.surfaceContainer, label = "swipeBg"
@@ -292,13 +337,13 @@ private fun SwipeableOrderCard(
             }
         }
     ) {
-        OrderCard(o, listName, onClick, onToggle, onCall)
+        OrderCard(o, listName, onClick, onToggle, onCall, onCancel, onDelete)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit) {
+fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit, onCancel: (Boolean) -> Unit = {}, onDelete: () -> Unit = {}) {
     val due = Format.dueDate(o.due)
     val overdue = due != null && !o.isCompleted && due.isBefore(LocalDate.now())
     ElevatedCard(
@@ -322,22 +367,35 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                     )
                     Spacer(Modifier.size(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatusBadge(o.isCompleted)
+                        StatusBadge(o.isCompleted, cancelled = o.isCancelled)
                         if (o.dirty) Text("• oczekuje na sync", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary)
                     }
                 }
-                IconToggleButton(checked = o.isCompleted, onCheckedChange = { onToggle() }) {
-                    val c = LocalStatusColors.current
-                    val bg by animateColorAsState(if (o.isCompleted) c.doneFg else androidx.compose.ui.graphics.Color.Transparent, label = "chk")
-                    Box(
-                        Modifier.size(32.dp).background(bg, RoundedCornerShape(50))
-                            .border(2.dp, if (o.isCompleted) bg else MaterialTheme.colorScheme.outline, RoundedCornerShape(50)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        androidx.compose.animation.AnimatedVisibility(visible = o.isCompleted, enter = androidx.compose.animation.scaleIn(), exit = androidx.compose.animation.scaleOut()) {
-                            Icon(Icons.Default.Check, "Zrealizowane", tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(20.dp))
-                        }
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Default.MoreVert, "Więcej", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Edytuj") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
+                            onClick = { menu = false; onClick() })
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (o.isCompleted) "Przywróć do realizacji" else "Oznacz jako zrealizowane") },
+                            leadingIcon = { Icon(if (o.isCompleted) Icons.Default.Refresh else Icons.Default.Check, null) },
+                            onClick = { menu = false; onToggle() })
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (o.isCancelled) "Cofnij rezygnację" else "Zrezygnował",
+                                color = if (o.isCancelled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(if (o.isCancelled) Icons.Default.Refresh else Icons.Default.Close, null,
+                                tint = if (o.isCancelled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error) },
+                            onClick = { menu = false; onCancel(!o.isCancelled) })
+                        androidx.compose.material3.HorizontalDivider()
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Usuń", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { menu = false; onDelete() })
                     }
                 }
             }
@@ -357,9 +415,19 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 Spacer(Modifier.size(10.dp))
                 ContactRow(phone, address, Modifier.padding(end = 8.dp))
             }
-            if (due != null || listName != null) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val doneAt = if (o.isCompleted) (pl.motak.zamowienia.data.NotesFields.completed(o.notes)
+                ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }) else null
+            if (due != null || listName != null || doneAt != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
                     if (due != null) DueChip(Format.due(o.due)!!, overdue, onClick)
+                    doneAt?.let {
+                        Text(
+                            (if (o.isCancelled) "✕ " else "✓ ") + pl.motak.zamowienia.data.NotesFields.formatStamp(it),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically).padding(vertical = 12.dp),
+                        )
+                    }
                     listName?.let {
                         androidx.compose.material3.SuggestionChip(onClick = onClick, label = { Text(it) })
                     }
@@ -367,4 +435,17 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
             }
         }
     }
+}
+
+/** Potwierdzenie rezygnacji klienta (lista, edycja). */
+@Composable
+fun CancelDialog(title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.Close, null, tint = MaterialTheme.colorScheme.error) },
+        title = { Text("Klient zrezygnował?") },
+        text = { Text("„${title.ifBlank { "zamówienie" }}” zostanie odhaczone w Google Tasks z dopiskiem „Status: Rezygnacja” i nie będzie liczone w statystykach. Można to cofnąć.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onConfirm) { Text("Zrezygnował", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
 }

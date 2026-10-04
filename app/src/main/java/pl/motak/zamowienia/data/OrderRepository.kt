@@ -26,18 +26,24 @@ class OrderRepository(private val context: Context) {
     }
 
     suspend fun save(order: Order, phone: String? = null, syncNow: Boolean = true): Long {
-        val notes = notesWithPhone(order.notes, phone)
+        // "Do realizacji" nigdy nie jest rezygnacją – usuń linię statusu
+        val base = if (order.isCompleted) order.notes else NotesFields.withoutStatusLine(order.notes)
+        val now = java.time.Instant.now()
+        val created = order.createdAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+            ?: NotesFields.created(base) ?: if (order.localId == 0L) now else null
+        val completed = if (!order.isCompleted) null else
+            NotesFields.completed(base) ?: order.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() } ?: now
+        // "Dodano:" tylko gdy już był albo nowe zamówienie; "Zrealizowano:" zawsze przy ukończeniu
+        val createdForNotes = if (NotesFields.created(base) != null || order.localId == 0L) created else null
+        val notes = NotesFields.withDates(notesWithPhone(base, phone), createdForNotes, completed)
         val o = order.copy(
+            createdAt = created?.toString(),
             notes = notes,
             listId = order.listId.ifBlank { prefs.defaultList.orEmpty() },
             phones = PhoneUtils.phonesColumn(order.title, notes),
             dirty = true,
             localUpdatedAt = System.currentTimeMillis(),
-            completedAt = when {
-                !order.isCompleted -> null
-                order.completedAt != null -> order.completedAt
-                else -> java.time.Instant.now().toString()
-            },
+            completedAt = completed?.toString(),
         )
         val id = if (o.localId == 0L) dao.insert(o) else { dao.update(o); o.localId }
         DeliveryLog(context).onOrderState(o.copy(localId = id))
@@ -51,6 +57,16 @@ class OrderRepository(private val context: Context) {
 
     suspend fun setCompleted(order: Order, done: Boolean) {
         save(order.copy(status = if (done) Order.STATUS_DONE else Order.STATUS_OPEN))
+    }
+
+    /** Klient zrezygnował: odhaczone w Google Tasks + "Status: Rezygnacja" w notatkach. Cofnięcie = Do realizacji. */
+    suspend fun setCancelled(order: Order, cancelled: Boolean) {
+        save(
+            order.copy(
+                status = if (cancelled) Order.STATUS_DONE else Order.STATUS_OPEN,
+                notes = NotesFields.withCancelled(order.notes, cancelled),
+            )
+        )
     }
 
     suspend fun delete(order: Order) {

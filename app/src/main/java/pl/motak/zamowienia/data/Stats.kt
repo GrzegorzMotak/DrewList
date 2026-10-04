@@ -20,6 +20,8 @@ data class StatsResult(
     /** mp na każdy miesiąc bieżącego roku (sty..gru) */
     val yearMonths: List<Double>,
     val missingPrice: Boolean,
+    /** liczba rezygnacji w bieżącym miesiącu */
+    val cancelledMonth: Int = 0,
 )
 
 data class Prices(val base: Double?, val p25: Double?, val p33: Double?) {
@@ -75,6 +77,9 @@ object Stats {
             yearMonths = months.toList(),
             missingPrice = (prices.base == null && prices.p25 == null && prices.p33 == null) || plannedMissing ||
                 deliveries.any { it.pricePerMp == null && it.mp > 0 },
+            cancelledMonth = orders.count { o ->
+                !o.deleted && o.isCancelled && DeliveryLog.completionDate(o).let { it.year == today.year && it.month == today.month }
+            },
         )
     }
 

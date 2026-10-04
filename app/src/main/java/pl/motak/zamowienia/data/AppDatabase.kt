@@ -5,7 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [Order::class, Delivery::class], version = 2, exportSchema = false)
+@Database(entities = [Order::class, Delivery::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun orders(): OrderDao
     abstract fun deliveries(): DeliveryDao
@@ -28,9 +28,16 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         @Volatile private var instance: AppDatabase? = null
+        /** v2 -> v3: kolumna createdAt (data dodania). */
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE orders ADD COLUMN createdAt TEXT DEFAULT NULL")
+            }
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "zamowienia.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
     }

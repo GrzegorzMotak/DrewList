@@ -1,5 +1,7 @@
 package pl.motak.zamowienia.sync
 
+import pl.motak.zamowienia.data.NotesFields
+
 import android.content.Context
 import android.util.Log
 import com.google.gson.JsonNull
@@ -120,6 +122,7 @@ class SyncRepository(private val context: Context) {
                     due = t.due,
                     status = t.status ?: Order.STATUS_OPEN,
                     completedAt = t.completed,
+                    createdAt = local?.createdAt ?: NotesFields.created(t.notes)?.toString() ?: t.updated,
                     remoteUpdated = t.updated,
                     phones = PhoneUtils.phonesColumn(t.title, t.notes),
                     dirty = false,

@@ -176,6 +176,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.setCompleted(order, !order.isCompleted) }
     }
 
+    fun setCancelled(order: Order, cancelled: Boolean, close: Boolean = false) {
+        viewModelScope.launch {
+            repo.setCancelled(order, cancelled)
+            message(if (cancelled) "Oznaczono: klient zrezygnował" else "Przywrócono do realizacji")
+            if (close) screen.value = Screen.List
+        }
+    }
+
+    fun deleteFromList(order: Order) {
+        viewModelScope.launch { repo.delete(order); message("Usunięto zamówienie") }
+    }
+
     fun delete(order: Order) {
         viewModelScope.launch {
             repo.delete(order)

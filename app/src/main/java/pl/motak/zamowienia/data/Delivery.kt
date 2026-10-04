@@ -53,7 +53,7 @@ class DeliveryLog(context: Context) {
     suspend fun onOrderState(o: Order) {
         if (o.localId == 0L) return
         val existing = dao.find(o.localId, o.remoteId)
-        if (o.isCompleted && !o.deleted) {
+        if (o.isCompleted && !o.deleted && !o.isCancelled) {
             val mp = Stats.mp(o.title)
             if (existing == null) {
                 val price = Prices.from(prefs).forTitle(o.title)
@@ -73,14 +73,15 @@ class DeliveryLog(context: Context) {
                     )
                 )
             }
-        } else if (!o.isCompleted && !o.deleted && existing != null) {
-            dao.delete(existing.id) // cofnięto realizację
+        } else if ((!o.isCompleted || o.isCancelled) && !o.deleted && existing != null) {
+            dao.delete(existing.id) // cofnięto realizację albo rezygnacja – nie liczy się do statystyk
         }
     }
 
     companion object {
         fun completionDate(o: Order, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
-            o.completedAt?.let { runCatching { Instant.parse(it).atZone(zone).toLocalDate() }.getOrNull() }
+            NotesFields.completed(o.notes, zone)?.atZone(zone)?.toLocalDate()
+                ?: o.completedAt?.let { runCatching { Instant.parse(it).atZone(zone).toLocalDate() }.getOrNull() }
                 ?: o.due?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
                 ?: LocalDate.now(zone)
     }

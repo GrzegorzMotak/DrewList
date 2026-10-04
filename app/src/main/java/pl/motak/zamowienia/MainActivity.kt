@@ -26,6 +26,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        val editId = intent?.getLongExtra(EXTRA_EDIT_ID, 0L) ?: 0L
+        if (editId != 0L) {
+            vm.screen.value = pl.motak.zamowienia.ui.Screen.Edit(editId)
+            intent?.removeExtra(EXTRA_EDIT_ID)
+            return
+        }
         val phone = intent?.getStringExtra(EXTRA_PHONE) ?: return
         vm.openFromCall(phone, intent.getBooleanExtra(EXTRA_NEW, false))
         intent.removeExtra(EXTRA_PHONE)
@@ -34,6 +40,14 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PHONE = "phone"
         const val EXTRA_NEW = "new_order"
+        const val EXTRA_EDIT_ID = "edit_id"
+
+        /** Otwiera edycję konkretnego zamówienia (z nakładki połączenia). */
+        fun editIntent(context: Context, localId: Long) =
+            Intent(context, MainActivity::class.java).apply {
+                putExtra(EXTRA_EDIT_ID, localId)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
 
         fun intent(context: Context, phone: String, newOrder: Boolean) =
             Intent(context, MainActivity::class.java).apply {

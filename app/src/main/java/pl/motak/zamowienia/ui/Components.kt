@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.LocationOn
@@ -39,20 +40,23 @@ import androidx.compose.ui.unit.dp
 import pl.motak.zamowienia.data.PhoneUtils
 
 @Composable
-fun StatusBadge(done: Boolean, modifier: Modifier = Modifier) {
+fun StatusBadge(done: Boolean, modifier: Modifier = Modifier, cancelled: Boolean = false) {
     val c = LocalStatusColors.current
-    val bg by animateColorAsState(if (done) c.doneBg else c.openBg, label = "badgeBg")
-    val fg by animateColorAsState(if (done) c.doneFg else c.openFg, label = "badgeFg")
+    val bg by animateColorAsState(if (cancelled) MaterialTheme.colorScheme.errorContainer else if (done) c.doneBg else c.openBg, label = "badgeBg")
+    val fg by animateColorAsState(if (cancelled) MaterialTheme.colorScheme.onErrorContainer else if (done) c.doneFg else c.openFg, label = "badgeFg")
     Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(50), modifier = modifier) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (done) {
+            if (cancelled) {
+                Icon(Icons.Default.Close, null, Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+            } else if (done) {
                 Icon(Icons.Default.Check, null, Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
             } else {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(fg))
                 Spacer(Modifier.width(6.dp))
             }
-            Text(if (done) "Zrealizowane" else "Do realizacji", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(if (cancelled) "Rezygnacja" else if (done) "Zrealizowane" else "Do realizacji", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
         }
     }
 }

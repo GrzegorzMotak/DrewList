@@ -35,6 +35,7 @@ import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.OrderRepository
 import pl.motak.zamowienia.data.PhoneUtils
 import pl.motak.zamowienia.data.NotesFields
+import pl.motak.zamowienia.data.isCancelled
 import pl.motak.zamowienia.data.TitleParts
 
 /**
@@ -242,7 +243,25 @@ object CallOverlay {
         // ---- zamówienia
         if (orders.isNotEmpty()) {
             val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-            orders.forEach { o -> list.addView(orderView(ctx, o, pal)) }
+            orders.forEach { o ->
+                list.addView(orderView(ctx, o, pal) { action ->
+                    scope.launch {
+                        val app = ctx.applicationContext
+                        val repo = OrderRepository(app)
+                        withContext(Dispatchers.IO) {
+                            when (action) {
+                                OverlayAction.COMPLETE -> repo.setCompleted(o, true)
+                                OverlayAction.REOPEN -> repo.setCompleted(o, false)
+                                OverlayAction.CANCEL -> repo.setCancelled(o, true)
+                                OverlayAction.UNCANCEL -> repo.setCancelled(o, false)
+                                OverlayAction.DELETE -> repo.delete(o)
+                            }
+                        }
+                        val updated = withContext(Dispatchers.IO) { repo.findByPhone(number) }
+                        show(app, number, updated, afterCall)
+                    }
+                })
+            }
             val scroll = ScrollView(ctx).apply { addView(list) }
             val maxH = (ctx.resources.displayMetrics.heightPixels * 0.40).toInt()
             body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -405,25 +424,44 @@ object CallOverlay {
         setPadding(dp(ctx, 10), dp(ctx, 3), dp(ctx, 10), dp(ctx, 3))
     }
 
-    private fun orderView(ctx: Context, o: Order, pal: Pal): View {
+    internal enum class OverlayAction { COMPLETE, REOPEN, CANCEL, UNCANCEL, DELETE }
+
+    private fun orderView(ctx: Context, o: Order, pal: Pal, onAction: (OverlayAction) -> Unit): View {
+        val cancelled = o.isCancelled
+        val dark = isDark(ctx)
+        val errBg = if (dark) 0xFF93000A.toInt() else 0xFFFFDAD6.toInt()
+        val errFg = if (dark) 0xFFFFDAD6.toInt() else 0xFF93000A.toInt()
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(ctx, if (o.isCompleted) pal.cardDone else pal.card, 16)
             setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
         }
-        box.addView(TextView(ctx).apply {
+        val titleRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        titleRow.addView(TextView(ctx).apply {
             text = o.title.ifBlank { "(bez tytułu)" }
             textSize = 19f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (o.isCompleted) pal.sub else pal.text)
-        })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val more = TextView(ctx).apply {
+            text = "⋮"
+            textSize = 24f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(pal.sub)
+            contentDescription = "Więcej"
+            background = rounded(ctx, android.graphics.Color.TRANSPARENT, 24)
+        }
+        titleRow.addView(more, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 44)))
+        box.addView(titleRow)
         val meta = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(ctx, 6), 0, 0)
         }
         meta.addView(
-            if (o.isCompleted) badge(ctx, "✓ Zrealizowane", pal.doneBg, pal.doneFg)
+            if (cancelled) badge(ctx, "✕ Rezygnacja", errBg, errFg)
+            else if (o.isCompleted) badge(ctx, "✓ Zrealizowane", pal.doneBg, pal.doneFg)
             else badge(ctx, "● Do realizacji", pal.openBg, pal.openFg)
         )
         Format.due(o.due)?.let { d ->
@@ -433,6 +471,17 @@ object CallOverlay {
                 setTextColor(pal.sub)
                 setPadding(dp(ctx, 10), 0, 0, 0)
             })
+        }
+        if (o.isCompleted) {
+            (NotesFields.completed(o.notes) ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() })?.let { t ->
+                meta.addView(TextView(ctx).apply {
+                    text = (if (cancelled) "✕ " else "✓ ") + t.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm"))
+                    maxLines = 1
+                    textSize = 13f
+                    setTextColor(pal.sub)
+                    setPadding(dp(ctx, 10), 0, 0, 0)
+                })
+            }
         }
         box.addView(meta)
         // ---- szybkie akcje: dzwoń + nawiguj
@@ -467,6 +516,62 @@ object CallOverlay {
                 setPadding(0, dp(ctx, 6), 0, 0)
             })
         }
+        // ---- menu ⋮ (rozwijane w karcie – PopupMenu nie działa pewnie w oknie nakładki)
+        val menu = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(ctx, 10), 0, 0)
+            visibility = View.GONE
+        }
+        val confirm = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(ctx, 10), 0, 0)
+            visibility = View.GONE
+        }
+        val full = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)).apply { bottomMargin = dp(ctx, 6) } }
+        fun askConfirm(question: String, yes: String, action: OverlayAction) {
+            confirm.removeAllViews()
+            confirm.addView(TextView(ctx).apply {
+                text = question; textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(pal.text)
+                setPadding(dp(ctx, 2), 0, 0, dp(ctx, 8))
+            })
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(pill(ctx, "Anuluj", pal.tonal, pal.onTonal).apply {
+                setOnClickListener { confirm.visibility = View.GONE; menu.visibility = View.VISIBLE }
+            }, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f))
+            row.addView(pill(ctx, yes, errFg, errBg).apply {
+                setOnClickListener { isEnabled = false; alpha = 0.5f; onAction(action) }
+            }, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { leftMargin = dp(ctx, 8) })
+            confirm.addView(row)
+            menu.visibility = View.GONE
+            confirm.visibility = View.VISIBLE
+        }
+        menu.addView(pill(ctx, "✏️  Edytuj", pal.tonal, pal.onTonal).apply {
+            setOnClickListener { hide(ctx); ctx.startActivity(MainActivity.editIntent(ctx, o.localId)) }
+        }, full())
+        menu.addView(pill(ctx, if (o.isCompleted) "↺  Przywróć do realizacji" else "✓  Oznacz jako zrealizowane",
+            if (o.isCompleted) pal.tonal else pal.doneBg, if (o.isCompleted) pal.onTonal else pal.doneFg).apply {
+            setOnClickListener { isEnabled = false; alpha = 0.5f; onAction(if (o.isCompleted) OverlayAction.REOPEN else OverlayAction.COMPLETE) }
+        }, full())
+        if (cancelled) {
+            menu.addView(pill(ctx, "↺  Cofnij rezygnację", pal.tonal, pal.onTonal).apply {
+                setOnClickListener { isEnabled = false; alpha = 0.5f; onAction(OverlayAction.UNCANCEL) }
+            }, full())
+        } else {
+            menu.addView(pill(ctx, "✕  Zrezygnował", errBg, errFg).apply {
+                setOnClickListener { askConfirm("Klient zrezygnował? (nie liczy się do statystyk)", "Tak, zrezygnował", OverlayAction.CANCEL) }
+            }, full())
+        }
+        menu.addView(pill(ctx, "🗑  Usuń", errBg, errFg).apply {
+            setOnClickListener { askConfirm("Usunąć zamówienie? (także z Google Tasks)", "Usuń", OverlayAction.DELETE) }
+        }, full())
+        more.setOnClickListener {
+            val open = menu.visibility == View.VISIBLE || confirm.visibility == View.VISIBLE
+            confirm.visibility = View.GONE
+            menu.visibility = if (open) View.GONE else View.VISIBLE
+        }
+        box.addView(menu)
+        box.addView(confirm)
+
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         lp.bottomMargin = dp(ctx, 8)
         box.layoutParams = lp

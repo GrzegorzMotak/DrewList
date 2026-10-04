@@ -10,6 +10,19 @@ v1.2 (versionCode 3) – 2026-10-04
 - Formularz i szybkie zamówienie przy połączeniu: zamiast przycisku „Inne” – pole w tym samym
   rzędzie co 5mp/10mp i 25cm/33cm (napis „Inne” w tle, klawiatura numeryczna, samo „7”
   = „7mp”, „40” = „40cm”). Wpisanie odznacza przyciski, dotknięcie przycisku czyści pole.
+- Karty zamówień uproszczone: tytuł, status, uwagi, przyciski telefonu i adresu, termin.
+  Pozostałe akcje w menu ⋮ (karta w aplikacji i na ekranie połączenia): Edytuj,
+  Oznacz jako zrealizowane / Przywróć, Zrezygnował / Cofnij rezygnację, Usuń.
+  Dotknięcie karty = edycja; przesunięcie w prawo = zrealizowane, w lewo = rezygnacja.
+- „Zrezygnował” (z potwierdzeniem): zadanie odhaczone w Google Tasks + linia
+  „Status: Rezygnacja” w notatkach; czerwona plakietka „Rezygnacja”; nie liczy się do
+  statystyk (w Statystykach licznik rezygnacji w miesiącu). Cofnięcie usuwa linię.
+- Daty: „Dodano: dd.MM.yyyy HH:mm” przy nowym zamówieniu oraz „Zrealizowano: …” przy
+  odhaczeniu / rezygnacji (w notatkach, synchronizowane, ukryte w podglądzie; usuwane przy
+  przywróceniu). Statystyki liczą według daty realizacji.
+- Termin jak w Google Tasks: „Dziś”, „Jutro”, „Wybierz datę” (z możliwością usunięcia).
+  Edycja pokazuje Dodano / Termin / Zrealizowano; karta pokazuje termin i datę realizacji.
+- Baza danych v3 (nowa kolumna daty dodania, dane zachowane).
 
 v1.1 (versionCode 2) – 2026-10-04
 - Telefon i adres jako duże przyciski: dzwonienie (domyślnie ekran wybierania, bezpośrednie
