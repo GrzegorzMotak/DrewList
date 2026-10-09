@@ -52,8 +52,8 @@ class HolidaysTest {
 
     @Test fun freeDateSkipsHoliday() {
         val wd = Capacity.parseWorkDays("12345")
-        val f = Capacity.firstFree(emptyList(), 5.0, 25.0, today = d("2026-04-30"), working = { Capacity.isWorking(it, wd, emptyMap(), true) })
-        assertEquals(d("2026-05-04"), f!!.date) // 1 maja (pt) święto, 2 sob, 3 nd
+        val f = Capacity.firstFree(emptyList(), 5.0, 25.0, today = d("2026-05-01"), working = { Capacity.isWorking(it, wd, emptyMap(), true) })
+        assertEquals(d("2026-05-04"), f!!.date) // 1 maja (pt) święto, 2 sob, 3 nd (święto)
     }
 
     @Test fun warningText() {
