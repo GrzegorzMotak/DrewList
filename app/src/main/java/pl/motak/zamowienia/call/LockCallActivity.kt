@@ -211,10 +211,13 @@ fun LockCallContent(
             }
             sorted.forEach { o ->
                 val vipCard = NotesFields.isVip(o.notes)
-                GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp), border = if (vipCard) pl.motak.zamowienia.ui.VipOrange else null, borderWidth = if (vipCard) 1.5.dp else 1.dp) {
+                val cardPrice = NotesFields.price(o.notes)
+                val cardOutline = if (vipCard) pl.motak.zamowienia.ui.VipOrange else if (cardPrice != null) pl.motak.zamowienia.ui.PriceRed else null
+                GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp), border = cardOutline, borderWidth = if (cardOutline != null) 1.5.dp else 1.dp) {
                     Column(Modifier.padding(14.dp)) {
                         val prev = Format.notesPreview(o.notes).replace('\n', ' ')
                         Row(verticalAlignment = Alignment.Top) {
+                        if (vipCard) pl.motak.zamowienia.ui.VipBadge(Modifier.padding(end = 8.dp, top = 2.dp))
                         Box(Modifier.weight(1f)) {
                         val tc = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                         Text(androidx.compose.ui.text.buildAnnotatedString {
@@ -237,7 +240,7 @@ fun LockCallContent(
                             Format.due(o.due)?.let { add(Triple(it, pc(p.sub), pc(p.glass))) }
                             if (o.isCancelled) add(Triple("Rezygnacja", pc(p.error), pc(p.errorBg)))
                             else if (o.isCompleted) add(Triple("Zrealizowane", pc(p.okFg), pc(p.okBg)))
-                            if (NotesFields.isVip(o.notes)) add(Triple("VIP", pl.motak.zamowienia.ui.VipOrange, pl.motak.zamowienia.ui.VipOrange.copy(alpha = 0.18f)))
+                            NotesFields.price(o.notes)?.let { add(Triple(NotesFields.priceLabel(it), pl.motak.zamowienia.ui.PriceRed, pl.motak.zamowienia.ui.PriceRed.copy(alpha = 0.16f))) }
                             if (o.isPayLater && !o.isCancelled) add(Triple("Zapłaci później", pc(p.payFg), pc(p.payBg)))
                             if (NotesFields.isOffice(o.notes) && !o.isCancelled) add(Triple("Biuro", pc(p.infoFg), pc(p.infoBg)))
                         }

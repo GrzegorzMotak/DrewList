@@ -1,6 +1,16 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.25 (versionCode 26) – 2026-10-09
+- Formularz dodawania / edycji i formularz w nakładce: na dole lista rozwijana „Forma płatności” zamiast chipów: „Gotówka przy odbiorze” (domyślnie),
+  „Zapłaci później”, „Zapłacone w biurze”. Zapis i znaczenie bez zmian (ukryta linia „Płatność: później / biuro”; gotówka = liczy się do „gotówki przy sobie”,
+  później = niezapłacone, biuro = nie jest gotówką). Plakietki na kafelkach jak dotąd (brak plakietki dla gotówki).
+- Cena własna (ukryta linia „Cena:”): kafel ma czerwoną ramkę (1,5 dp) i czerwoną etykietę „Cena: 1 200 zł” – na liście, w Zrealizowane / Niezapłacone,
+  w nakładce, na karcie ekranu blokady i w historii klienta. Gdy zamówienie jest też VIP: ramka zostaje pomarańczowa, a czerwona etykieta ceny dochodzi obok.
+- VIP: duża pomarańczowa, pogrubiona etykieta „VIP” (16 sp) tuż przed tytułem – lista, Zrealizowane / Niezapłacone, nakładka, karta blokady, historia klienta
+  (zamiast małej plakietki przy dacie).
+- „Przelew” jako czwarta opcja – nie dodane (wymagałoby osobnej linii w notatkach i zmian w Kasie); do decyzji.
+
 v1.24 (versionCode 25) – 2026-10-09
 - Nagłówek listy: cztery ikony (słuchawka, $, statystyki, ustawienia) zastąpione jednym menu ⋮ z pozycjami (ikona + tekst):
   Dzisiejsze połączenia, Kasa, Statystyki, Samochody, Ustawienia. Status synchronizacji zostaje widoczny pod nazwą listy.

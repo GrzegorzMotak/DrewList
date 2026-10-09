@@ -71,6 +71,8 @@ object NotesFields {
     fun isVip(notes: String?) = notes.orEmpty().lineSequence().any { vipLine.matches(it) }
     /** Odległość od bazy w km (ukryta linia „Km: 30”). */
     fun km(notes: String?): Int? = lineValue(notes, kmLine)?.toIntOrNull()
+    /** Etykieta ceny własnej na kafelku: „Cena: 1 200 zł”. */
+    fun priceLabel(price: Double) = "Cena: " + Settlement.fmtZl(price)
     fun isInne(notes: String?) = notes.orEmpty().lineSequence().any { inneLine.matches(it) }
     /** Cena własna = całkowita kwota zamówienia (zł). */
     fun price(notes: String?): Double? =

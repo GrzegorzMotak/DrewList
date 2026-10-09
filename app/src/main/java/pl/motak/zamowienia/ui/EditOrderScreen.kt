@@ -494,16 +494,6 @@ fun EditOrderContent(
                     border = FilterChipDefaults.filterChipBorder(enabled = true, selected = form.vip, selectedBorderColor = VipOrange),
                 )
             }
-            Text("Płatność", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PayMode.values().forEach { m ->
-                    androidx.compose.material3.FilterChip(
-                        selected = form.payMode == m, onClick = { form.payMode = m }, label = { Text(m.label) },
-                        leadingIcon = if (form.payMode == m) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
-                    )
-                }
-            }
-
             val lists = prefs.selectedLists.toList()
             if (lists.size > 1 && canChooseList) {
                 var expanded by remember { mutableStateOf(false) }
@@ -520,6 +510,25 @@ fun EditOrderContent(
                         lists.forEach { l ->
                             DropdownMenuItem(text = { Text(prefs.listNames[l] ?: l) }, onClick = { form.listId = l; expanded = false })
                         }
+                    }
+                }
+            }
+
+            // forma płatności (na dole formularza): gotówka przy odbiorze (domyślnie) / zapłaci później / zapłacone w biurze
+            var payOpen by remember { mutableStateOf(false) }
+            ExposedDropdownMenuBox(expanded = payOpen, onExpandedChange = { payOpen = it }) {
+                OutlinedTextField(
+                    value = form.payMode.label, onValueChange = {}, readOnly = true,
+                    label = { Text("Forma płatności") },
+                    leadingIcon = { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_coin), null, Modifier.size(22.dp)) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(payOpen) },
+                    singleLine = true, shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(expanded = payOpen, onDismissRequest = { payOpen = false }) {
+                    PayMode.values().forEach { m ->
+                        DropdownMenuItem(text = { Text(m.label) }, onClick = { form.payMode = m; payOpen = false },
+                            leadingIcon = if (form.payMode == m) { { Icon(Icons.Default.Check, null) } } else null)
                     }
                 }
             }

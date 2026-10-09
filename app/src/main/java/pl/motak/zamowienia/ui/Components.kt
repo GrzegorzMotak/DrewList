@@ -104,10 +104,21 @@ fun PayLaterBadge(modifier: Modifier = Modifier) {
 /** Kolor VIP: pomarańczowa ramka kafla i etykieta (VIP to nie gwiazdka – nie przypina ani nie sortuje). */
 val VipOrange = Color(0xFFFF9800)
 
+/** Czerwony kolor ceny własnej (do rozliczenia / paragonu): ramka kafla i etykieta „Cena: … zł”. */
+val PriceRed = Color(0xFFE53935)
+
+@Composable
+fun PriceBadge(price: Double, modifier: Modifier = Modifier) {
+    TonalChip(pl.motak.zamowienia.data.NotesFields.priceLabel(price), PriceRed, PriceRed.copy(alpha = 0.16f), null, modifier)
+}
+
 /** Etykieta „VIP” (bez ikony gwiazdki). */
 @Composable
 fun VipBadge(modifier: Modifier = Modifier) {
-    TonalChip("VIP", VipOrange, VipOrange.copy(alpha = 0.18f), null, modifier)
+    Box(modifier.clip(RoundedCornerShape(50)).background(VipOrange).padding(horizontal = 12.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+        Text("VIP", color = Color(0xFF1A1000), fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp)))
+    }
 }
 
 /** „Biuro” – zapłacone w biurze (nie wchodzi do gotówki przy sobie). */

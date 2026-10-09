@@ -616,13 +616,6 @@ object CallOverlay {
         val priceField = input("Cena (zł) – całkowita kwota, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         fields += priceField
         var payMode = PayMode.CASH
-        val payPills = PayMode.values().map { m -> m to pill(ctx, m.label, pal.tonal, pal.onTonal).apply { textSize = 14f; setPadding(dp(ctx, 4), 0, dp(ctx, 4), 0) } }
-        fun refreshPay() = payPills.forEach { (m, v) ->
-            val on = m == payMode
-            v.background = rounded(ctx, if (on) pal.primary else pal.surface, 8, if (on) null else pal.outline)
-            v.setTextColor(if (on) pal.onPrimary else pal.onTonal)
-        }
-        refreshPay()
 
         // „Powtórz” / bieżące zamówienia klienta: tylko WYPEŁNIAJĄ formularz (asortyment, ilość, długość, adres, uwagi, cena, VIP) – nic nie zapisują
         val addressFieldRef = arrayOfNulls<EditText>(1)
@@ -849,13 +842,6 @@ object CallOverlay {
         starVipRow.addView(vipPill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
         quick.addView(starVipRow)
         quick.addView(label("Cena (zł)")); quick.addView(priceField, fieldLp())
-        quick.addView(label("Płatność"))
-        val payRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
-        payPills.forEachIndexed { i, (m, v) ->
-            v.setOnClickListener { payMode = m; refreshPay() }
-            payRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 6) })
-        }
-        quick.addView(payRow)
         var listId = prefs.defaultList ?: prefs.selectedLists.firstOrNull().orEmpty()
         val lists = prefs.selectedLists.map { it to (prefs.listNames[it] ?: "Lista") }.sortedBy { it.second.lowercase() }
         if (lists.size > 1) {
@@ -873,6 +859,24 @@ object CallOverlay {
             refreshLists()
             quick.addView(listRow)
         }
+        // forma płatności (na dole): rozwijana lista – gotówka przy odbiorze / zapłaci później / zapłacone w biurze
+        quick.addView(label("Forma płatności"))
+        val payHead = TextView(ctx).apply {
+            textSize = 15f; setTextColor(pal.text); gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(ctx, 14), 0, dp(ctx, 14), 0); background = rounded(ctx, pal.surface, 10, pal.outline)
+        }
+        val payList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        fun refreshPay() { payHead.text = payMode.label + "  ▾" }
+        PayMode.values().forEach { m ->
+            payList.addView(pill(ctx, m.label, pal.tonal, pal.onTonal).apply {
+                textSize = 14f; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(ctx, 14), 0, dp(ctx, 14), 0)
+                setOnClickListener { payMode = m; refreshPay(); payList.visibility = View.GONE }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 42)).apply { topMargin = dp(ctx, 4) })
+        }
+        payHead.setOnClickListener { payList.visibility = if (payList.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        refreshPay()
+        quick.addView(payHead, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)))
+        quick.addView(payList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 10) })
         fields += listOf(phoneField, addressField, notesField)
 
         val save = pill(ctx, "Zapisz zamówienie", pal.primary, pal.onPrimary)
@@ -1303,7 +1307,19 @@ object CallOverlay {
                     if (cancelled) pal.error else pal.doneFg, if (cancelled) pal.errorBg else pal.doneBg))
             }
         }
-        if (NotesFields.isVip(o.notes)) addChip(chip(ctx, "VIP", 0xFFFF9800.toInt(), 0x2EFF9800))
+        if (NotesFields.isVip(o.notes)) {
+            // duża etykieta VIP obok tytułu (pomarańczowa, pogrubiona, 16 sp)
+            val titleView = box.getChildAt(0)
+            box.removeViewAt(0)
+            val titleRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+            titleRow.addView(TextView(ctx).apply {
+                text = "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
+                background = rounded(ctx, 0xFFFF9800.toInt(), 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(ctx, 8); topMargin = dp(ctx, 1) })
+            titleRow.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            box.addView(titleRow, 0)
+        }
+        NotesFields.price(o.notes)?.let { addChip(chip(ctx, NotesFields.priceLabel(it), 0xFFE53935.toInt(), 0x29E53935)) }
         if (NotesFields.isPayLater(o.notes) && !cancelled) addChip(chip(ctx, "Zapłaci później", pal.payFg, pal.payBg))
         if (NotesFields.isOffice(o.notes) && !cancelled) addChip(chip(ctx, "Biuro", pal.infoFg, pal.infoBg))
         if (chips.childCount > 0) below.addView(chips)
@@ -1378,7 +1394,7 @@ object CallOverlay {
         val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4)) }
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = if (NotesFields.isVip(o.notes)) rounded(ctx, pal.glass, 20, 0xFFFF9800.toInt(), 1.5f) else rounded(ctx, pal.glass, 20, pal.glassBorder)
+            background = if (NotesFields.isVip(o.notes)) rounded(ctx, pal.glass, 20, 0xFFFF9800.toInt(), 1.5f) else if (NotesFields.price(o.notes) != null) rounded(ctx, pal.glass, 20, 0xFFE53935.toInt(), 1.5f) else rounded(ctx, pal.glass, 20, pal.glassBorder)
             addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }

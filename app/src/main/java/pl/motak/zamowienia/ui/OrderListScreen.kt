@@ -704,8 +704,11 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
     val big = false
     // karta "szkło"; tło nieprzezroczyste pod spodem, żeby przy przesuwaniu nie prześwitywał kolor akcji
     val vipOrder = pl.motak.zamowienia.data.NotesFields.isVip(o.notes)
+    val ownPrice = pl.motak.zamowienia.data.NotesFields.price(o.notes)
+    // ramka: VIP = pomarańczowa (ma pierwszeństwo), cena własna = czerwona
+    val outline = if (vipOrder) VipOrange else if (ownPrice != null) PriceRed else null
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
-        .glass(RoundedCornerShape(20.dp), border = if (vipOrder) VipOrange else null, borderWidth = if (vipOrder) 1.5.dp else 1.dp).clickable(onClick = toggleExpand)) {
+        .glass(RoundedCornerShape(20.dp), border = outline, borderWidth = if (outline != null) 1.5.dp else 1.dp).clickable(onClick = toggleExpand)) {
         val vpad = when (ts) { TileSize.COMPACT -> 0.dp; TileSize.NORMAL -> 1.dp; TileSize.LARGE -> 4.dp }
         Column(Modifier.animateContentSize().padding(top = vpad, bottom = vpad)) {
         // górny rząd: kółko | tytuł + uwagi | gwiazdka | menu
@@ -730,11 +733,14 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         append("  "); append(if (expanded) preview else preview.replace('\n', ' '))
                     }
                 }
-                Text(
-                    inline, style = titleStyle,
-                    maxLines = if (expanded) Int.MAX_VALUE else 2,
-                    overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.Top) {
+                    if (vipOrder) VipBadge(Modifier.padding(end = 8.dp, top = 1.dp))
+                    Text(
+                        inline, style = titleStyle, modifier = Modifier.weight(1f),
+                        maxLines = if (expanded) Int.MAX_VALUE else 2,
+                        overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
+                    )
+                }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 StarButton(o.starred, onStar)
@@ -756,12 +762,12 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                     ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }) else null
                 val vip = pl.motak.zamowienia.data.NotesFields.isVip(o.notes)
                 val office = pl.motak.zamowienia.data.NotesFields.isOffice(o.notes) && !o.isCancelled
-                if (payLater || vip || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
+                if (payLater || ownPrice != null || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
                         if (o.isCancelled) StatusBadge(true, cancelled = true)
                         else doneAt?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.formatStamp(it), pc(pal.okFg), pc(pal.okBg), Icons.Default.Check) }
-                        if (vip) VipBadge()
+                        ownPrice?.let { PriceBadge(it) }
                         if (payLater) PayLaterBadge()
                         if (office) OfficeBadge()
                         if (o.dirty) TonalChip("niezsynchronizowane", MaterialTheme.colorScheme.onSurfaceVariant, pc(pal.glass), Icons.Default.Refresh)

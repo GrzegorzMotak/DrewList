@@ -88,7 +88,7 @@ data class OrderTitle(
 }
 
 /** Stan płatności zamówienia. */
-enum class PayMode(val label: String) { CASH("Gotówka"), LATER("Zapłaci później"), OFFICE("Biuro") }
+enum class PayMode(val label: String) { CASH("Gotówka przy odbiorze"), LATER("Zapłaci później"), OFFICE("Zapłacone w biurze") }
 
 /** Ilości zamówień rozbite na asortymenty. */
 data class Qty(val mp: Double = 0.0, val pal: Double = 0.0, val scinki: Double = 0.0, val inne: Int = 0) {

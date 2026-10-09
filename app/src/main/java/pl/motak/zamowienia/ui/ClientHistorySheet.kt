@@ -1,5 +1,6 @@
 package pl.motak.zamowienia.ui
 
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -96,11 +97,14 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(e.title.ifBlank { "(bez tytułu)" } + (if (e.kind == HistoryEntry.Kind.CANCELLED) " – rezygnacja" else "") +
-                        (if (e.payLater && e.kind != HistoryEntry.Kind.CANCELLED) " – do zapłaty" else ""),
-                        style = MaterialTheme.typography.bodyLarge)
-                    if (e.vip || e.office) Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (e.vip) VipBadge()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (e.vip) { VipBadge(); Spacer(Modifier.width(8.dp)) }
+                        Text(e.title.ifBlank { "(bez tytułu)" } + (if (e.kind == HistoryEntry.Kind.CANCELLED) " – rezygnacja" else "") +
+                            (if (e.payLater && e.kind != HistoryEntry.Kind.CANCELLED) " – do zapłaty" else ""),
+                            style = MaterialTheme.typography.bodyLarge)
+                    }
+                    if (e.office || e.ownPrice != null) Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        e.ownPrice?.let { PriceBadge(it) }
                         if (e.office) OfficeBadge()
                     }
                     Text(listOfNotNull((e.date?.let { "zrealizowano " + ClientHistory.fmt(it) } ?: "bez daty"),
