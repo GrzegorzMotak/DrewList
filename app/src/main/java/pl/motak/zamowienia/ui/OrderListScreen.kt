@@ -143,8 +143,6 @@ fun OrderListScreen(vm: MainViewModel) {
         onStar = { vm.toggleStar(it) },
         onCall = { n -> pl.motak.zamowienia.call.Actions.dial(ctx, n) },
         onStats = { vm.screen.value = Screen.Stats },
-        onAddForPhone = { n -> vm.screen.value = Screen.Edit(null, pl.motak.zamowienia.data.PhoneUtils.pretty(n), vm.prefs.lastList) },
-        lookupPhone = { n -> vm.repo.findByPhone(n) },
     )
     }
 }
@@ -174,9 +172,7 @@ fun OrderListContent(
     onAlertDismiss: (pl.motak.zamowienia.data.Reminders.Item) -> Unit = {},
     onUndo: (Order) -> Unit = {},
     /** Nowe zamówienie z wypełnionym numerem (pasek numerów). */
-    onAddForPhone: (String) -> Unit = {},
     /** Wyszukanie zamówień (także zrealizowanych) dla numeru; domyślnie – tylko bieżąca lista. */
-    lookupPhone: (suspend (String) -> List<Order>)? = null,
 ) {
     // strony = wybrane listy Google Tasks (posortowane wg nazwy)
     val pages: List<Pair<String, String>> = remember(prefs.selectedLists, prefs.listNames) {
@@ -237,11 +233,6 @@ fun OrderListContent(
     val collapsed by remember(curList) { androidx.compose.runtime.derivedStateOf { curList.firstVisibleItemIndex > 0 || curList.firstVisibleItemScrollOffset > 60 } }
     val pal = LocalAppPalette.current
     // pasek numerów telefonów: dotknięcie numeru pokazuje zamówienia albo proponuje nowe
-    var phoneSheet by remember { mutableStateOf<String?>(null) }
-    phoneSheet?.let { n ->
-        PhoneLookupDialog(n, orders, lookupPhone, onOpen = { phoneSheet = null; onOpen(it) },
-            onNew = { phoneSheet = null; onAddForPhone(n) }, onCall = onCall, onDismiss = { phoneSheet = null })
-    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -327,15 +318,6 @@ fun OrderListContent(
                         unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 )
-                run {
-                    val typed = remember(query) { if (query.count { it.isDigit() } >= 9) pl.motak.zamowienia.data.PhoneUtils.splitNumbers(query).firstOrNull() else null }
-                    val strip = remember(pageSplit, pager.currentPage, typed) {
-                        val fromList = pageSplit.getOrElse(pager.currentPage.coerceIn(0, pageCount - 1)) { emptyList() }
-                            .mapNotNull { pl.motak.zamowienia.data.PhoneUtils.fromColumn(it.phones).firstOrNull() }.distinct().take(40)
-                        (listOfNotNull(typed) + fromList).distinct()
-                    }
-                    if (!collapsed && strip.isNotEmpty()) PhoneStrip(strip, typed) { phoneSheet = it }
-                }
                 if (!collapsed) Row(
                     Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -938,31 +920,6 @@ internal fun JumpFab(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
         contentColor = pc(p.accentText),
         modifier = Modifier.semantics { contentDescription = label },
     ) { Icon(icon, null, Modifier.size(24.dp)) }
-}
-
-/** Pasek numerów telefonów (przewijany poziomo). Numer wpisany w wyszukiwarce jest pierwszy. */
-@Composable
-internal fun PhoneStrip(numbers: List<String>, typed: String?, onPick: (String) -> Unit) {
-    val p = LocalAppPalette.current
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        numbers.forEach { n ->
-            val shape = RoundedCornerShape(10.dp)
-            val isTyped = n == typed
-            Row(
-                Modifier.clip(shape).background(pc(if (isTyped) p.phoneFill else p.glass))
-                    .border(1.dp, pc(if (isTyped) p.phoneLine else p.glassBorder), shape)
-                    .clickable(onClickLabel = "Sprawdź numer") { onPick(n) }.padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(androidx.compose.material.icons.Icons.Default.Phone, null, Modifier.size(13.dp), tint = pc(p.phoneLine))
-                Spacer(Modifier.width(5.dp))
-                Text(pl.motak.zamowienia.data.PhoneUtils.short(n), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-        }
-    }
 }
 
 /** Co wiemy o numerze: zamówienia (otwarte i zrealizowane) albo propozycja nowego zamówienia. */

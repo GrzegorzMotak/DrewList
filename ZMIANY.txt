@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.22 (versionCode 23) – 2026-10-09
+- Usunięty pasek numerów telefonów pod wyszukiwarką na liście (razem z nieużywanym kodem). Wyszukiwarka, ekran „Dzisiejsze połączenia”
+  (ikona słuchawki) i reszta bez zmian.
+
 v1.21 (versionCode 22) – 2026-10-09
 - Samochody: nowy ekran (Ustawienia › Samochody › „Otwórz listę samochodów”, przycisk „Samochody ›” na liście, baner, powiadomienie).
   Samochód: nazwa (np. „MAN 12.250 – KR 12345”), rejestracja (opcjonalnie), przegląd techniczny, tachograf / legalizacja (opcjonalnie), OC (opcjonalnie), notatki;
