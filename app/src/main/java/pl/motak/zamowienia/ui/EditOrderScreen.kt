@@ -76,7 +76,9 @@ import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.PhoneUtils
 import pl.motak.zamowienia.data.NotesFields
 import pl.motak.zamowienia.data.TitleParts
+import androidx.compose.foundation.shape.RoundedCornerShape
 import pl.motak.zamowienia.data.Assortment
+import pl.motak.zamowienia.data.Capacity
 import pl.motak.zamowienia.data.OrderTitle
 import pl.motak.zamowienia.data.PayMode
 import pl.motak.zamowienia.data.Stats
@@ -171,6 +173,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         }
     }
 
+    val allOpen by vm.allOpen.collectAsStateWithLifecycle()
     // stały klient: podpowiedzi po wpisaniu numeru (tylko nowe zamówienie)
     var client by remember { mutableStateOf<ClientSuggestion?>(null) }
     var autoAddress by remember { mutableStateOf<String?>(null) }
@@ -190,6 +193,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     EditOrderContent(
         isNew = id == null,
         client = client,
+        allOrders = allOpen, excludeId = id, onToggleWorkingDay = { vm.toggleWorkingDay(it) },
         addressAuto = autoAddress != null && form.address == autoAddress,
         // „Uzupełnij” wypełnia pola z ostatniego zamówienia klienta (asortyment, ilość, długość, adres, uwagi, drugi numer,
         // VIP, cena) – nic nie zapisuje; adres nadpisuje także wcześniej wpisany
@@ -261,6 +265,7 @@ fun EditOrderContent(
     onCancelOrder: (Boolean) -> Unit = {},
     createdText: String? = null, completedText: String? = null,
     client: ClientSuggestion? = null, addressAuto: Boolean = false, onRepeat: () -> Unit = {},
+    allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
 ) {
     var showDate by remember { mutableStateOf(false) }
     var confirmCancel by remember { mutableStateOf(false) }
@@ -402,6 +407,18 @@ fun EditOrderContent(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
             DueChips(form.due, onSet = { form.due = it }, onPick = { showDate = true })
+            // najbliższa wolna data (limit mp na dzień, dni pracy)
+            val newMp = Capacity.mpOf(form.title)
+            val free = remember(allOrders, newMp, excludeId, prefs.dailyLimit, prefs.workDays, prefs.dayOverrides) {
+                Capacity.firstFree(allOrders, newMp, prefs.limit, excludeId = excludeId, working = { prefs.isWorking(it) })
+            }
+            free?.let { f ->
+                androidx.compose.material3.AssistChip(
+                    onClick = { form.due = Format.dueToRfc(f.date) },
+                    label = { Text("Wolny termin: ${DateLabels.short(f.date)} (zajęte ${Stats.fmtNum(f.used)}/${Stats.fmtNum(prefs.limit)} mp)") },
+                    leadingIcon = { LoadDot(LoadColors.of(f.used + newMp, prefs.limit, true)) },
+                )
+            }
             OutlinedTextField(
                 form.price, { form.price = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
                 label = { Text("Cena (zł) – całkowita kwota zamówienia, opcjonalnie") },
@@ -456,20 +473,13 @@ fun EditOrderContent(
     }
 
     if (showDate) {
-        val initial = Format.dueDate(form.due)?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
-        val state = rememberDatePickerState(initialSelectedDateMillis = initial)
-        DatePickerDialog(
-            onDismissRequest = { showDate = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let {
-                        form.due = Format.dueToRfc(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
-                    }
-                    showDate = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { showDate = false }) { Text("Anuluj") } }
-        ) { DatePicker(state) }
+        DayPickerDialog(
+            initial = Format.dueDate(form.due), orders = allOrders, excludeId = excludeId, limit = prefs.limit,
+            isWorking = { prefs.isWorking(it) },
+            onPick = { form.due = Format.dueToRfc(it); showDate = false },
+            onToggleWorking = onToggleWorkingDay,
+            onDismiss = { showDate = false },
+        )
     }
 
     if (confirmCancel) {
@@ -488,28 +498,49 @@ fun EditOrderContent(
     }
 }
 
-/** Termin jak w Google Tasks: Dziś / Jutro / Wybierz datę, z możliwością usunięcia. */
+/** Termin: duży kafel „Wybierz datę” (pokazuje wybraną datę) + szybkie wybory Dziś / Jutro / +tydzień / +2 tygodnie / +miesiąc. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DueChips(due: String?, onSet: (String?) -> Unit, onPick: () -> Unit) {
     val today = java.time.LocalDate.now()
     val date = Format.dueDate(due)
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = date == today, onClick = { onSet(if (date == today) null else Format.dueToRfc(today)) }, label = { Text("Dziś") })
-        val tomorrow = today.plusDays(1)
-        FilterChip(selected = date == tomorrow, onClick = { onSet(if (date == tomorrow) null else Format.dueToRfc(tomorrow)) }, label = { Text("Jutro") })
-        val other = date != null && date != today && date != tomorrow
-        InputChip(
-            selected = other,
-            onClick = onPick,
-            label = { Text(if (other) Format.due(due)!! else "Wybierz datę") },
-            leadingIcon = { Icon(Icons.Default.DateRange, null, Modifier.size(InputChipDefaults.IconSize)) },
-            trailingIcon = if (date != null) {
-                { IconButton(onClick = { onSet(null) }, modifier = Modifier.size(24.dp)) {
-                    Icon(Icons.Default.Close, "Usuń termin", Modifier.size(InputChipDefaults.IconSize)) } }
-            } else null,
-        )
+    val p = LocalAppPalette.current
+    val shape = RoundedCornerShape(14.dp)
+    Surface(
+        onClick = onPick, shape = shape,
+        color = if (date != null) pc(p.accentSoft) else pc(p.glass),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (date != null) pc(p.accentBorder) else pc(p.glassBorder)),
+        modifier = Modifier.fillMaxWidth().height(60.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.DateRange, null, tint = if (date != null) pc(p.accentText) else MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Termin", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(date?.let { DateLabels.long(it) } ?: "Wybierz datę", style = MaterialTheme.typography.titleMedium,
+                    color = if (date != null) pc(p.accentText) else MaterialTheme.colorScheme.onSurface)
+            }
+            if (date != null) IconButton(onClick = { onSet(null) }) { Icon(Icons.Default.Close, "Usuń termin") }
+        }
     }
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DateLabels.quick(today).forEach { (label, d) ->
+            FilterChip(selected = date == d, onClick = { onSet(if (date == d) null else Format.dueToRfc(d)) }, label = { Text(label) })
+        }
+    }
+}
+
+/** Etykiety dat (PL) i szybkie wybory terminu – wspólne dla aplikacji i nakładki. */
+object DateLabels {
+    fun long(d: java.time.LocalDate): String =
+        d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.forLanguageTag("pl-PL")).replaceFirstChar { it.uppercase() } +
+            " " + d.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+    fun short(d: java.time.LocalDate): String =
+        d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.forLanguageTag("pl-PL")) + " " + d.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
+    fun quick(today: java.time.LocalDate): List<Pair<String, java.time.LocalDate>> = listOf(
+        "Dziś" to today, "Jutro" to today.plusDays(1), "+ tydzień" to today.plusWeeks(1),
+        "+ 2 tygodnie" to today.plusWeeks(2), "+ miesiąc" to today.plusMonths(1),
+    )
 }
 
 /** Podpowiedź dla stałego klienta (nazwa z kontaktów + historia z lokalnej bazy). */

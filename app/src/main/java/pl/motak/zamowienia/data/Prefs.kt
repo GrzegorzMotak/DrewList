@@ -134,6 +134,33 @@ class Prefs(context: Context) {
     var closeOverlayAfterCall: Boolean
         get() = sp.getBoolean("closeOverlayAfterCall", false)
         set(v) = sp.edit().putBoolean("closeOverlayAfterCall", v).apply()
+    /** Dzienny limit mp (planowanie dostaw), tekst; puste = 25. */
+    /** Ostatnie rozliczenie (ms); 0 = jeszcze nie było. */
+    var settlementSince: Long
+        get() = sp.getLong("settlementSince", 0L)
+        set(v) = sp.edit().putLong("settlementSince", v).apply()
+    /** Numer telefonu szefa do SMS z rozliczeniem. */
+    var settlementNumber: String
+        get() = sp.getString("settlementNumber", "") ?: ""
+        set(v) = sp.edit().putString("settlementNumber", v).apply()
+    /** Zapamiętana karta SIM do SMS (subscriptionId); -1 = pytaj. */
+    var settlementSubId: Int
+        get() = sp.getInt("settlementSubId", -1)
+        set(v) = sp.edit().putInt("settlementSubId", v).apply()
+    var settlementHistory: String
+        get() = sp.getString("settlementHistory", "") ?: ""
+        set(v) = sp.edit().putString("settlementHistory", v).apply()
+    var dailyLimit: String
+        get() = sp.getString("dailyLimit", "") ?: ""
+        set(v) = sp.edit().putString("dailyLimit", v).apply()
+    /** Dni pracy jako cyfry 1..6 (pn..sb); domyślnie pn–pt. Niedziela nigdy. */
+    var workDays: String
+        get() = sp.getString("workDays", "12345") ?: "12345"
+        set(v) = sp.edit().putString("workDays", v).apply()
+    /** Wyjątki od dni pracy: "yyyy-MM-dd=1|0". */
+    var dayOverrides: Set<String>
+        get() = sp.getStringSet("dayOverrides", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("dayOverrides", v).apply()
     var pricePallet: String
         get() = sp.getString("pricePallet", "") ?: ""
         set(v) = sp.edit().putString("pricePallet", v).apply()

@@ -439,6 +439,7 @@ object CallOverlay {
                                 OverlayAction.DELETE -> repo.delete(o)
                                 OverlayAction.PAY_LATER -> repo.setPayLater(o, true)
                                 OverlayAction.PAID -> repo.setPayLater(o, false)
+                                OverlayAction.STAR -> repo.setStarred(o, !o.starred)
                                 OverlayAction.OFFICE -> repo.setPayMode(o, pl.motak.zamowienia.data.PayMode.OFFICE)
                                 OverlayAction.CASH -> repo.setPayMode(o, pl.motak.zamowienia.data.PayMode.CASH)
                             }
@@ -699,30 +700,96 @@ object CallOverlay {
         // termin: Dziś / Jutro / kalendarz (wbudowany – okno dialogowe nie działa pewnie nad połączeniem)
         quick.addView(label("Termin"))
         var due: java.time.LocalDate? = null
-        val dueRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
-        val dueToday = pill(ctx, "Dziś", pal.tonal, pal.onTonal)
-        val dueTomorrow = pill(ctx, "Jutro", pal.tonal, pal.onTonal)
-        val duePick = pill(ctx, "📅 Data", pal.tonal, pal.onTonal)
         val calendar = android.widget.DatePicker(ctx).apply { visibility = View.GONE; minDate = System.currentTimeMillis() - 86_400_000L }
+        // duży kafel „Wybierz datę” z wybraną datą
+        val dueTile = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 8))
+            isClickable = true
+        }
+        val dueCaption = TextView(ctx).apply { text = "Termin"; textSize = 11.5f; setTextColor(pal.sub) }
+        val dueText = TextView(ctx).apply { textSize = 17f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
+        dueTile.addView(dueCaption); dueTile.addView(dueText)
+        val quickPills = pl.motak.zamowienia.ui.DateLabels.quick(java.time.LocalDate.now()).map { (l, d) ->
+            Triple(l.replace("tygodnie", "tyg.").replace("tydzień", "tydz.").replace("miesiąc", "mies."), d, pill(ctx, l.replace("tygodnie", "tyg.").replace("tydzień", "tydz.").replace("miesiąc", "mies."), pal.tonal, pal.onTonal).apply {
+                textSize = 13f; setPadding(dp(ctx, 2), 0, dp(ctx, 2), 0)
+            })
+        }
         fun refreshDue() {
-            val today = java.time.LocalDate.now()
-            listOf(dueToday to (due == today), dueTomorrow to (due == today.plusDays(1)),
-                duePick to (due != null && due != today && due != today.plusDays(1))).forEach { (v, on) ->
+            val d = due
+            dueTile.background = rounded(ctx, if (d != null) pal.accentSoft else pal.surface, 14, if (d != null) pal.accentBorder else pal.outline)
+            dueText.text = d?.let { "📅  " + pl.motak.zamowienia.ui.DateLabels.long(it) } ?: "📅  Wybierz datę"
+            dueText.setTextColor(if (d != null) pal.accentText else pal.text)
+            quickPills.forEach { (_, qd, v) ->
+                val on = d == qd
                 v.background = rounded(ctx, if (on) pal.primary else pal.surface, 8, if (on) null else pal.outline)
                 v.setTextColor(if (on) pal.onPrimary else pal.onTonal)
             }
-            duePick.text = if (due != null && due != today && due != today.plusDays(1)) "📅 " + due!!.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM")) else "📅 Data"
         }
-        dueToday.setOnClickListener { val d = java.time.LocalDate.now(); due = if (due == d) null else d; calendar.visibility = View.GONE; refreshDue() }
-        dueTomorrow.setOnClickListener { val d = java.time.LocalDate.now().plusDays(1); due = if (due == d) null else d; calendar.visibility = View.GONE; refreshDue() }
-        duePick.setOnClickListener { calendar.visibility = if (calendar.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        dueTile.setOnClickListener {
+            if (calendar.visibility != View.VISIBLE) {
+                // kalendarz otwiera się na bieżącym wyborze
+                val sel = due ?: java.time.LocalDate.now()
+                calendar.updateDate(sel.year, sel.monthValue - 1, sel.dayOfMonth)
+                calendar.visibility = View.VISIBLE
+            } else calendar.visibility = View.GONE
+        }
         calendar.setOnDateChangedListener { _, y, m, d -> due = java.time.LocalDate.of(y, m + 1, d); refreshDue() }
-        listOf(dueToday, dueTomorrow, duePick).forEachIndexed { i, v ->
-            dueRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { if (i > 0) leftMargin = dp(ctx, 8) })
+        quick.addView(dueTile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 62)).apply { bottomMargin = dp(ctx, 8) })
+        val dueRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
+        quickPills.forEachIndexed { i, (_, qd, v) ->
+            v.setOnClickListener { due = if (due == qd) null else qd; calendar.visibility = View.GONE; refreshDue() }
+            dueRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 5) })
         }
         quick.addView(dueRow)
         quick.addView(calendar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
         refreshDue()
+
+        // najbliższa wolna data (limit mp na dzień, dni pracy z Ustawień)
+        val planPrefs = pl.motak.zamowienia.data.Prefs(ctx)
+        val freePill = pill(ctx, "", pal.surface, pal.primary).apply {
+            visibility = View.GONE; textSize = 13.5f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(ctx, 12), 0, dp(ctx, 8), 0)
+            background = rounded(ctx, pal.surface, 10, pal.outline)
+        }
+        var allOpenOrders: List<Order> = emptyList()
+        var freeDate: java.time.LocalDate? = null
+        fun currentTitle(): String = when (assortment) {
+            Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()))
+            Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim())
+            Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
+            Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
+        }.title
+        fun refreshFree() {
+            val limit = pl.motak.zamowienia.data.Capacity.parseLimit(planPrefs.dailyLimit)
+            val wd = pl.motak.zamowienia.data.Capacity.parseWorkDays(planPrefs.workDays)
+            val ov = pl.motak.zamowienia.data.Capacity.parseOverrides(planPrefs.dayOverrides)
+            val mp = pl.motak.zamowienia.data.Capacity.mpOf(currentTitle())
+            val f = pl.motak.zamowienia.data.Capacity.firstFree(allOpenOrders, mp, limit, working = { pl.motak.zamowienia.data.Capacity.isWorking(it, wd, ov) })
+            freeDate = f?.date
+            if (f == null) { freePill.visibility = View.GONE; return }
+            val color = pl.motak.zamowienia.ui.LoadColors.of(f.used + mp, limit, true).let { android.graphics.Color.argb((it.alpha * 255).toInt(), (it.red * 255).toInt(), (it.green * 255).toInt(), (it.blue * 255).toInt()) }
+            val sp = android.text.SpannableStringBuilder("●  ")
+            sp.setSpan(android.text.style.ForegroundColorSpan(color), 0, 1, 0)
+            sp.append("Wolny termin: ${pl.motak.zamowienia.ui.DateLabels.short(f.date)} (zajęte ${Stats.fmtNum(f.used)}/${Stats.fmtNum(limit)} mp)")
+            freePill.text = sp
+            freePill.visibility = View.VISIBLE
+        }
+        freePill.setOnClickListener { freeDate?.let { due = it; calendar.visibility = View.GONE; refreshDue() } }
+        quick.addView(freePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 8) })
+        scope.launch {
+            allOpenOrders = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all().filter { !it.isCompleted } }
+            refreshFree()
+        }
+        // ilość zmienia się w różnych polach – odświeżaj podpowiedź, dopóki formularz jest w oknie
+        var wasAttached = false
+        val freeTick = object : Runnable {
+            override fun run() {
+                if (quick.isAttachedToWindow) wasAttached = true else if (wasAttached) return
+                refreshFree(); quick.postDelayed(this, 1000)
+            }
+        }
+        quick.postDelayed(freeTick, 600)
 
         // gwiazdka + lista (gdy kilka)
         val prefs = pl.motak.zamowienia.data.Prefs(ctx)
@@ -1026,7 +1093,7 @@ object CallOverlay {
         v.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.LONG_PRESS)
     }
 
-    internal enum class OverlayAction { COMPLETE, REOPEN, CANCEL, UNCANCEL, DELETE, PAY_LATER, PAID, OFFICE, CASH }
+    internal enum class OverlayAction { COMPLETE, REOPEN, CANCEL, UNCANCEL, DELETE, PAY_LATER, PAID, OFFICE, CASH, STAR }
 
     private fun orderView(ctx: Context, o: Order, pal: Pal, onAction: (OverlayAction) -> Unit): View {
         val cancelled = o.isCancelled
@@ -1070,10 +1137,13 @@ object CallOverlay {
             setPadding(0, dp(ctx, 9), 0, 0)
         }
         row.addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (o.starred) row.addView(android.widget.FrameLayout(ctx).apply {
-            addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_star, pal.primary, 21),
-                android.widget.FrameLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20), Gravity.CENTER))
-        }, LinearLayout.LayoutParams(dp(ctx, 32), dp(ctx, 42)))
+        // gwiazdka: dotknięcie włącza / wyłącza („Gwiazdka: tak” – zamówienie na górze listy), zapis i synchronizacja od razu
+        row.addView(android.widget.FrameLayout(ctx).apply {
+            contentDescription = if (o.starred) "Usuń gwiazdkę" else "Dodaj gwiazdkę"
+            addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_star, if (o.starred) pal.primary else pal.sub, 22).apply { alpha = if (o.starred) 1f else 0.45f },
+                android.widget.FrameLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22), Gravity.CENTER))
+            setOnClickListener { buzz(this); isEnabled = false; alpha = 0.5f; onAction(OverlayAction.STAR) }
+        }, LinearLayout.LayoutParams(dp(ctx, 38), dp(ctx, 42)))
         val more = android.widget.FrameLayout(ctx).apply {
             contentDescription = "Więcej"
             background = rounded(ctx, android.graphics.Color.TRANSPARENT, 24)

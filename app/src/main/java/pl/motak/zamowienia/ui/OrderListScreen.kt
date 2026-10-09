@@ -121,6 +121,7 @@ fun OrderListScreen(vm: MainViewModel) {
         onQuery = { vm.query.value = it },
         onToggleShowDone = { vm.openDone(vm.prefs.lastList) },
         onUnpaid = { vm.screen.value = Screen.Unpaid },
+        onSettlement = { vm.screen.value = Screen.Settlement },
         onUndo = { vm.undo(it) },
         hasDone = hasDone,
         onSync = { vm.syncNow() },
@@ -159,6 +160,7 @@ fun OrderListContent(
     doneOrders: List<Order> = emptyList(),
     hasDone: Boolean = doneOrders.isNotEmpty(),
     onUnpaid: () -> Unit = {},
+    onSettlement: () -> Unit = {},
     onUndo: (Order) -> Unit = {},
     /** Nowe zamówienie z wypełnionym numerem (pasek numerów). */
     onAddForPhone: (String) -> Unit = {},
@@ -322,21 +324,24 @@ fun OrderListContent(
                     if (!collapsed && strip.isNotEmpty()) PhoneStrip(strip, typed) { phoneSheet = it }
                 }
                 if (!collapsed) Row(
-                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+                    Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GlassPill("Zrealizowane ›", pc(pal.okFg), Icons.Default.Check, onToggleShowDone)
                     GlassPill("Niezapłacone ›", pc(pal.payFg), androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), onUnpaid)
+                    GlassPill("Rozliczenie ›", pc(pal.accentText), Icons.Default.Check, onSettlement)
                 }
             }
         },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val atTop = !curList.canScrollBackward
+            // jeden przycisk: strzałka w dół (na koniec listy) → przy końcu zmienia się w strzałkę w górę (na początek)
             val atEnd = !curList.canScrollForward
-            if (!atTop) JumpFab(Icons.Default.KeyboardArrowUp, "Na początek listy") { scope.launch { curList.animateScrollToItem(0) } }
-            if (!atEnd) JumpFab(Icons.Default.KeyboardArrowDown, "Na koniec listy") { scope.launch { curList.animateScrollToItem((curList.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) } }
+            if (curList.canScrollForward || curList.canScrollBackward) {
+                if (atEnd) JumpFab(Icons.Default.KeyboardArrowUp, "Na początek listy") { scope.launch { curList.animateScrollToItem(0) } }
+                else JumpFab(Icons.Default.KeyboardArrowDown, "Na koniec listy") { scope.launch { curList.animateScrollToItem((curList.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) } }
+            }
             ExtendedFloatingActionButton(
                 onClick = { onAdd(currentId) },
                 shape = RoundedCornerShape(20.dp),
@@ -379,7 +384,15 @@ fun OrderListContent(
                         }
                     }
                     groups.forEach { g ->
-                      stickyHeader(key = "h_${g.key}") { GroupHeader(g.title, g.overdue, g.orders.size, pl.motak.zamowienia.data.Stats.mpSuffix(g.orders)) }
+                      stickyHeader(key = "h_${g.key}") {
+                          val dated = !g.overdue && (g.key == "today" || g.key == "tomorrow" || g.key.startsWith("d"))
+                          val dayMp = if (dated) g.orders.sumOf { pl.motak.zamowienia.data.Capacity.mpOf(it.title) } else 0.0
+                          GroupHeader(g.title, g.overdue, g.orders.size,
+                              if (dated && dayMp > 0) " • ${pl.motak.zamowienia.data.Stats.fmtNum(dayMp)} / ${pl.motak.zamowienia.data.Stats.fmtNum(prefs.limit)} mp" +
+                                  pl.motak.zamowienia.data.Stats.qtySum(g.orders).let { q -> listOfNotNull(q.pal.takeIf { it > 0 }?.let { " • ${pl.motak.zamowienia.data.Stats.fmtNum(it)} pal" }).joinToString("") }
+                              else pl.motak.zamowienia.data.Stats.mpSuffix(g.orders),
+                              loadColor = if (dated && dayMp > 0) LoadColors.of(dayMp, prefs.limit, true) else null)
+                      }
                       itemsIndexed(g.orders, key = { _, it -> it.localId }) { i, o ->
                         SwipeableOrderCard(
                             o,
@@ -842,7 +855,7 @@ private fun DoneRow(onClick: () -> Unit) {
 
 /** Nagłówek grupy dnia (przyklejony u góry przy przewijaniu): nazwa (wersaliki) po lewej, liczba • mp po prawej. */
 @Composable
-internal fun GroupHeader(title: String, overdue: Boolean, count: Int, mp: String = "") {
+internal fun GroupHeader(title: String, overdue: Boolean, count: Int, mp: String = "", loadColor: androidx.compose.ui.graphics.Color? = null) {
     val ls = androidx.compose.ui.unit.TextUnit(0.8f, androidx.compose.ui.unit.TextUnitType.Sp)
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -854,6 +867,7 @@ internal fun GroupHeader(title: String, overdue: Boolean, count: Int, mp: String
                 color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.weight(1f),
             )
+            if (loadColor != null) { LoadDot(loadColor); Spacer(Modifier.width(6.dp)) }
             Text(("$count$mp").uppercase(), style = MaterialTheme.typography.labelMedium.copy(letterSpacing = ls), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

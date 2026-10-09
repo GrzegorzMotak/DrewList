@@ -108,6 +108,11 @@ class LockCallActivity : ComponentActivity() {
                     onOpen = { unlockThen { startActivity(MainActivity.intent(this, number, newOrder = orders.isEmpty())); finish() } },
                     onDial = { p -> unlockThen { Actions.dial(this, p) } },
                     onNavigate = { a -> unlockThen { Actions.navigate(this, a); finish() } },
+                    onStar = { o ->
+                        // zapis + synchronizacja od razu, bez odblokowywania
+                        orders = orders.map { if (it.localId == o.localId) it.copy(starred = !o.starred) else it }
+                        lifecycleScope.launch { withContext(Dispatchers.IO) { OrderRepository(this@LockCallActivity).setStarred(o, !o.starred) } }
+                    },
                 )
             }
         }
@@ -152,6 +157,7 @@ class LockCallActivity : ComponentActivity() {
 fun LockCallContent(
     number: String, name: String?, orders: List<Order>, history: ClientHistory?,
     onClose: () -> Unit, onOpen: () -> Unit, onDial: (String) -> Unit, onNavigate: (String) -> Unit,
+    onStar: (Order) -> Unit = {},
 ) {
     val p = LocalAppPalette.current
     val sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -207,12 +213,19 @@ fun LockCallContent(
                 GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     Column(Modifier.padding(14.dp)) {
                         val prev = Format.notesPreview(o.notes).replace('\n', ' ')
+                        Row(verticalAlignment = Alignment.Top) {
+                        Box(Modifier.weight(1f)) {
                         val tc = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                         Text(androidx.compose.ui.text.buildAnnotatedString {
                             withStyle(androidx.compose.ui.text.SpanStyle(color = tc, fontWeight = FontWeight.SemiBold,
                                 textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)) { append(o.title.ifBlank { "(bez tytułu)" }) }
                             if (prev.isNotBlank()) withStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Normal)) { append("  "); append(prev) }
                         }, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable { onStar(o) }, contentAlignment = Alignment.Center) {
+                            pl.motak.zamowienia.ui.StarIcon(o.starred)
+                        }
+                        }
                         val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() } ?: number
                         val address = NotesFields.address(o.notes)
                         ContactRow(phone, address, Modifier.padding(top = 10.dp), onDial = onDial, onNavigate = onNavigate)
@@ -220,7 +233,9 @@ fun LockCallContent(
                             Format.due(o.due)?.let { add(Triple(it, pc(p.sub), pc(p.glass))) }
                             if (o.isCancelled) add(Triple("Rezygnacja", pc(p.error), pc(p.errorBg)))
                             else if (o.isCompleted) add(Triple("Zrealizowane", pc(p.okFg), pc(p.okBg)))
+                            if (NotesFields.isVip(o.notes)) add(Triple("★ VIP", androidx.compose.ui.graphics.Color(0xFFFFC83D), androidx.compose.ui.graphics.Color(0x33FFC83D)))
                             if (o.isPayLater && !o.isCancelled) add(Triple("Zapłaci później", pc(p.payFg), pc(p.payBg)))
+                            if (NotesFields.isOffice(o.notes) && !o.isCancelled) add(Triple("Biuro", pc(p.infoFg), pc(p.infoBg)))
                         }
                         if (chips.isNotEmpty()) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             chips.forEach { (t, fg, bg) -> TonalChip(t, fg, bg) }

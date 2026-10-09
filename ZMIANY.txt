@@ -1,6 +1,25 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.17 (versionCode 18) – 2026-10-09
+- Gwiazdka przy każdym zamówieniu w nakładce połączenia oraz na ekranie blokady (przycisk „★ Gwiazdka” w powiadomieniu
+  i gwiazdka na karcie pełnoekranowej): ustawia „Gwiazdka: tak”, zamówienie od razu idzie na górę listy, zapis i synchronizacja z Google od ręki.
+- Lista: jeden pływający przycisk – strzałka w dół (na koniec listy, „Bez terminu”), na dole zmienia się w strzałkę w górę (na początek).
+- Termin w formularzach (nowe / edycja / nakładka): duży kafel z wybraną datą, szybkie wybory Dziś / Jutro / +tydzień / +2 tygodnie / +miesiąc;
+  kalendarz otwiera się na bieżącym wyborze.
+- Planowanie dostaw: Ustawienia › Planowanie dostaw – „Dzienny limit (mp)” (domyślnie 25), „Dni pracy” (pn–pt domyślnie, sobota do włączenia,
+  niedziela zawsze wolna), wyjątki dla konkretnych dni (robocza sobota, święto) – dotknięcie dnia w kalendarzu ustawień lub
+  długie przytrzymanie w kalendarzu terminu.
+- Podpowiedź „Wolny termin: <data> (zajęte X/25 mp)” obok kafla daty (formularz i nakładka): pierwszy dzień pracy, w którym zaplanowane otwarte
+  zamówienia (bez rezygnacji) + nowe mieszczą się w limicie; zamówienie większe niż limit – pierwszy pusty dzień. Edytowane zamówienie nie liczy się podwójnie.
+- Kalendarz terminu: dni kolorowane obciążeniem (zielony < 50%, pomarańczowy 50–99%, czerwony ≥ 100%, szary = wolny), pod numerem mp, legenda.
+  Ta sama kropka w chipie podpowiedzi i w nagłówkach dni na liście („DZIŚ • 2 • 7,5 / 25 MP”).
+- Rozliczenie (przycisk „Rozliczenie ›” na liście): oczekiwana gotówka = zamówienia opłacone gotówką od ostatniego rozliczenia
+  (bez „Biuro”, „Zapłaci później”, rezygnacji), kalkulator banknotów 500–10 zł (monety opcjonalnie) – wpisujesz tylko liczbę sztuk, różnica/nadwyżka,
+  SMS pod numer z Ustawień (wybór karty SIM przy 2 SIM; SMS: „Środa 13.10.26: 4 250 zł” albo linie dni + „Razem”, plus zaległości: suma i kto ile),
+  po wysyłce reset rozliczenia i historia z ostatnich 5 dni. Nowe uprawnienie: SEND_SMS (bez zgody: „Otwórz w aplikacji SMS”).
+- „Biuro” w menu ⋮ ekranów Zrealizowane / Niezapłacone; plakietki VIP i Biuro w historii klienta.
+
 v1.16 (versionCode 17) – 2026-10-09
 - Asortyment w formularzu (nowe / edycja / „+ Nowe” w nakładce): Drewno, Palety, Ścinki, Inne – każdy z własnymi polami.
   Tytuły: „10mp 25cm” • „6pal 25cm” • „5mp ścinki” • Inne = opis „Pellet • 3 worki” (znacznik „Asortyment: Inne” w ukrytej linii).

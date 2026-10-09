@@ -1,0 +1,62 @@
+package pl.motak.zamowienia.data
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+/**
+ * Planowanie dostaw: dzienny limit mp, dni pracy i najbliższa wolna data.
+ * Liczą się otwarte zamówienia z terminem w danym dniu (mp drewna + mp ścinek; rezygnacje i zrealizowane pomijane).
+ */
+object Capacity {
+    const val DEFAULT_LIMIT = 25.0
+    /** Domyślne dni pracy: pon–pt (1..5). Niedziela (7) nigdy nie jest dniem pracy. */
+    val DEFAULT_WORK_DAYS = setOf(1, 2, 3, 4, 5)
+
+    fun mpOf(title: String): Double = Assortment.drewnoMp(title) + Assortment.scinkiMp(title)
+
+    private fun due(o: Order): LocalDate? =
+        o.due?.takeIf { it.length >= 10 }?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+
+    /** mp zaplanowane na dzień [date] (bez [excludeId] – edytowane zamówienie nie liczy się podwójnie). */
+    fun load(orders: List<Order>, date: LocalDate, excludeId: Long? = null): Double =
+        orders.filter { !it.isCompleted && !it.deleted && (excludeId == null || it.localId != excludeId) && due(it) == date }
+            .sumOf { mpOf(it.title) }
+
+    /** Dzień pracy: wyjątek (długie przytrzymanie w kalendarzu) ma pierwszeństwo, niedziela – nigdy. */
+    fun isWorking(date: LocalDate, workDays: Set<Int>, overrides: Map<LocalDate, Boolean>): Boolean {
+        if (date.dayOfWeek == DayOfWeek.SUNDAY) return false
+        return overrides[date] ?: (date.dayOfWeek.value in workDays)
+    }
+
+    data class Free(val date: LocalDate, val used: Double)
+
+    /**
+     * Pierwszy dzień pracy od [today], w którym zaplanowane mp + [newMp] <= [limit].
+     * Gdy samo zamówienie przekracza limit – pierwszy pusty dzień pracy.
+     */
+    fun firstFree(
+        orders: List<Order>, newMp: Double, limit: Double, today: LocalDate = LocalDate.now(),
+        excludeId: Long? = null, working: (LocalDate) -> Boolean, horizonDays: Int = 366,
+    ): Free? {
+        for (i in 0 until horizonDays) {
+            val d = today.plusDays(i.toLong())
+            if (!working(d)) continue
+            val used = load(orders, d, excludeId)
+            val fits = if (newMp > limit) used == 0.0 else used + newMp <= limit + 1e-9
+            if (fits) return Free(d, used)
+        }
+        return null
+    }
+
+    fun parseLimit(s: String?): Double = Prices.parse(s.orEmpty())?.takeIf { it > 0 } ?: DEFAULT_LIMIT
+
+    fun parseWorkDays(s: String?): Set<Int> = if (s == null) DEFAULT_WORK_DAYS else s.mapNotNull { it.digitToIntOrNull() }.filter { it in 1..6 }.toSet()
+    fun encodeWorkDays(d: Set<Int>): String = d.filter { it in 1..6 }.sorted().joinToString("")
+
+    /** Wyjątki zapisane jako "2026-10-17=1" (1 = pracujemy, 0 = wolne). */
+    fun parseOverrides(set: Set<String>): Map<LocalDate, Boolean> = set.mapNotNull { s ->
+        val p = s.split('=')
+        if (p.size != 2) null else runCatching { LocalDate.parse(p[0]) to (p[1] == "1") }.getOrNull()
+    }.toMap()
+    fun encodeOverrides(m: Map<LocalDate, Boolean>): Set<String> = m.map { (d, w) -> "$d=${if (w) 1 else 0}" }.toSet()
+}

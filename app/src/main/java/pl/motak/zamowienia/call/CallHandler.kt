@@ -70,6 +70,8 @@ object CallHandler {
         }
     }
 
+    fun isSessionActive(number: String): Boolean = PhoneUtils.normalize(number)?.let { sessionActive(it) } ?: false
+
     private fun sessionActive(n: String) = synchronized(lock) { sessionNumber == n }
 
     fun onCallEnded(context: Context) {

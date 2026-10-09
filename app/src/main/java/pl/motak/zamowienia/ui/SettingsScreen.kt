@@ -77,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,7 +101,7 @@ import pl.motak.zamowienia.data.OrderRepository
 private fun granted(ctx: Context, p: String) =
     ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -302,6 +303,64 @@ fun SettingsScreen(vm: MainViewModel) {
                         CallHandler.present(ctx.applicationContext, testNumber, orders, afterCall = false, history = history, force = true)
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Pokaż test") }
+            }
+
+            // ---- planowanie dostaw: limit mp, dni pracy, wyjątki
+            CollapsibleSectionCard("Planowanie dostaw",
+                "limit " + pl.motak.zamowienia.data.Stats.fmtNum(p.limit) + " mp/dzień • " +
+                    listOf(1 to "pn", 2 to "wt", 3 to "śr", 4 to "cz", 5 to "pt", 6 to "so").filter { it.first in pl.motak.zamowienia.data.Capacity.parseWorkDays(p.workDays) }.joinToString(" ") { it.second },
+                Icons.Default.DateRange, iconColor = SectionColors.Yellow) {
+                Text("Podpowiedź „Wolny termin” szuka pierwszego dnia pracy, w którym zaplanowane mp + nowe zamówienie mieszczą się w limicie.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PriceField("Dzienny limit (mp)", p.dailyLimit.ifBlank { "25" }) { vm.prefs.dailyLimit = it }
+                SectionLabel("Dni pracy")
+                val wd = pl.motak.zamowienia.data.Capacity.parseWorkDays(p.workDays)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1 to "Pn", 2 to "Wt", 3 to "Śr", 4 to "Cz", 5 to "Pt", 6 to "So").forEach { (n, label) ->
+                        androidx.compose.material3.FilterChip(selected = n in wd,
+                            onClick = { vm.prefs.workDays = pl.motak.zamowienia.data.Capacity.encodeWorkDays(if (n in wd) wd - n else wd + n) },
+                            label = { Text(label) })
+                    }
+                    androidx.compose.material3.FilterChip(selected = false, enabled = false, onClick = {}, label = { Text("Nd – zawsze wolna") })
+                }
+                SectionLabel("Wyjątki (np. robocza sobota, święto)")
+                val allOpen by vm.allOpen.collectAsStateWithLifecycle()
+                var month by remember { mutableStateOf(java.time.YearMonth.now()) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(month.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.forLanguageTag("pl-PL")).replaceFirstChar { it.uppercase() } + " " + month.year,
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.Default.KeyboardArrowUp, "Poprzedni miesiąc") }
+                    IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.Default.KeyboardArrowDown, "Następny miesiąc") }
+                }
+                MonthGrid(month, null, allOpen, null, p.limit, { p.isWorking(it) },
+                    onTap = { vm.toggleWorkingDay(it) }, onLong = { vm.toggleWorkingDay(it) })
+                LoadLegend()
+                Text("Dotknij dzień, aby przełączyć: pracujemy / wolne (szary). To samo działa przez długie przytrzymanie w kalendarzu terminu.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            // ---- rozliczenie gotówki (SMS do szefa)
+            CollapsibleSectionCard("Rozliczenie", if (p.settlementNumber.isBlank()) "brak numeru SMS" else "SMS do ${p.settlementNumber}",
+                Icons.Default.DateRange, iconColor = SectionColors.Yellow) {
+                var num by remember { mutableStateOf(p.settlementNumber) }
+                androidx.compose.material3.OutlinedTextField(num, { num = it; vm.prefs.settlementNumber = it.trim() },
+                    label = { Text("Numer do rozliczeń (SMS)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
+                val ctxS = LocalContext.current
+                val sims = remember { pl.motak.zamowienia.call.SmsSender.sims(ctxS) }
+                if (sims.size > 1) {
+                    SectionLabel("Karta SIM do wysyłki")
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilterChip(selected = sims.none { it.subscriptionId == p.settlementSubId },
+                            onClick = { vm.prefs.settlementSubId = -1 }, label = { Text("Pytaj za każdym razem") })
+                        sims.forEach { s ->
+                            androidx.compose.material3.FilterChip(selected = p.settlementSubId == s.subscriptionId,
+                                onClick = { vm.prefs.settlementSubId = s.subscriptionId }, label = { Text(pl.motak.zamowienia.call.SmsSender.simLabel(s)) })
+                        }
+                    }
+                }
+                Text("Ekran „Rozliczenie” (przycisk na liście) liczy gotówkę od ostatniego rozliczenia i wysyła SMS.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             // ---- ceny

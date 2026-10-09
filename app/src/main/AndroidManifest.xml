@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- opcjonalne: bezpośrednie dzwonienie z przycisku (domyślnie otwiera się wybieranie numeru) -->
@@ -63,6 +64,8 @@
             android:name=".sync.MinuteSyncService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <receiver android:name=".call.StarReceiver" android:exported="false" />
 
         <receiver
             android:name=".call.PhoneStateReceiver"

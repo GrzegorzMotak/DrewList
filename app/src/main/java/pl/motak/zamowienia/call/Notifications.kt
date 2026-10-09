@@ -128,8 +128,13 @@ object Notifications {
             .setTimeoutAfter(if (afterCall) 10 * 60 * 1000L else 5 * 60 * 1000L)
             .setContentIntent(if (afterCall) open else card)
             .addAction(0, "Zadzwoń", dial)
-        if (nav != null) b.addAction(0, "Nawiguj", nav)
-        b.addAction(0, "Otwórz", open)
+        if (nav != null) b.addAction(0, "Nawiguj", nav) else b.addAction(0, "Otwórz", open)
+        // gwiazdka głównego zamówienia – bez odblokowywania (maks. 3 przyciski w powiadomieniu)
+        LockCall.mainOrder(orders)?.let { mo ->
+            val star = PendingIntent.getBroadcast(context, 15,
+                Intent(context, StarReceiver::class.java).putExtra(StarReceiver.EXTRA_ID, mo.localId).putExtra(StarReceiver.EXTRA_NUMBER, number), flags)
+            b.addAction(0, if (mo.starred) "★ Gwiazdka" else "☆ Gwiazdka", star)
+        }
         if (fullScreen) b.setFullScreenIntent(card, true)
         try { nmc.notify(ID_LOCK, b.build()) } catch (_: SecurityException) { }
     }

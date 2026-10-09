@@ -62,7 +62,10 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?,
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Historia klienta", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Historia klienta", style = MaterialTheme.typography.titleLarge)
+            if (history?.entries?.any { it.vip } == true) { Spacer(Modifier.width(10.dp)); VipBadge() }
+        }
         Text(listOfNotNull(name, phone?.let { PhoneUtils.pretty(it) }).joinToString(" • ").ifBlank { "Brak numeru telefonu" },
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val h = history
@@ -96,6 +99,10 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?,
                     Text(e.title.ifBlank { "(bez tytułu)" } + (if (e.kind == HistoryEntry.Kind.CANCELLED) " – rezygnacja" else "") +
                         (if (e.payLater && e.kind != HistoryEntry.Kind.CANCELLED) " – do zapłaty" else ""),
                         style = MaterialTheme.typography.bodyLarge)
+                    if (e.vip || e.office) Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (e.vip) VipBadge()
+                        if (e.office) OfficeBadge()
+                    }
                     Text(listOfNotNull((e.date?.let { "zrealizowano " + ClientHistory.fmt(it) } ?: "bez daty"),
                         e.paidDate?.let { "zapłacono " + ClientHistory.fmt(it) }, e.address).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

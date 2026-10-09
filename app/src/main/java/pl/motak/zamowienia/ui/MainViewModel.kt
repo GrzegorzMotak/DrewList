@@ -33,6 +33,7 @@ sealed interface Screen {
     /** Zrealizowane zamówienia jednej listy (null = wszystkie). */
     data class Done(val listId: String?) : Screen
     data object Unpaid : Screen
+    data object Settlement : Screen
 }
 
 data class PrefsState(
@@ -60,7 +61,16 @@ data class PrefsState(
     val pricePallet: String = "",
     val priceScinki: String = "",
     val closeAfterCall: Boolean = false,
-)
+    val settlementNumber: String = "",
+    val settlementSubId: Int = -1,
+    val dailyLimit: String = "",
+    val workDays: String = "12345",
+    val dayOverrides: Set<String> = emptySet(),
+) {
+    val limit: Double get() = pl.motak.zamowienia.data.Capacity.parseLimit(dailyLimit)
+    fun isWorking(d: java.time.LocalDate) = pl.motak.zamowienia.data.Capacity.isWorking(d,
+        pl.motak.zamowienia.data.Capacity.parseWorkDays(workDays), pl.motak.zamowienia.data.Capacity.parseOverrides(dayOverrides))
+}
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val repo = OrderRepository(app)
@@ -81,7 +91,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             prefs.selectedLists, prefs.defaultList, prefs.listNames,
             prefs.showAfterCall, prefs.overlayEnabled, prefs.syncIntervalMinutes,
             prefs.price, prefs.price25, prefs.price33, prefs.theme, prefs.tileSize, prefs.colorStyle,
-            prefs.callDisplay, prefs.showForUnknown, prefs.haptics, prefs.doneMode, prefs.lockDisplay, prefs.pricePallet, prefs.priceScinki, prefs.closeOverlayAfterCall,
+            prefs.callDisplay, prefs.showForUnknown, prefs.haptics, prefs.doneMode, prefs.lockDisplay, prefs.pricePallet, prefs.priceScinki, prefs.closeOverlayAfterCall, prefs.settlementNumber, prefs.settlementSubId, prefs.dailyLimit, prefs.workDays, prefs.dayOverrides,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState(theme = prefs.theme, tileSize = prefs.tileSize, colorStyle = prefs.colorStyle))
 
@@ -140,6 +150,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val ordersSource = query.map { it.isBlank() }.distinctUntilChanged().flatMapLatest { blank ->
         if (blank) AppDatabase.get(app).orders().observeOpen() else repo.observeAll()
+    }
+
+    /** Wszystkie otwarte zamówienia (bez filtra wyszukiwania) – do planowania terminów. */
+    val allOpen: StateFlow<List<Order>> = AppDatabase.get(app).orders().observeOpen()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Dzień pracy / wolny (długie przytrzymanie w kalendarzu). */
+    fun toggleWorkingDay(d: java.time.LocalDate) {
+        val cur = pl.motak.zamowienia.data.Capacity.parseOverrides(prefs.dayOverrides).toMutableMap()
+        val working = pl.motak.zamowienia.data.Capacity.isWorking(d, pl.motak.zamowienia.data.Capacity.parseWorkDays(prefs.workDays), cur)
+        if (d.dayOfWeek == java.time.DayOfWeek.SUNDAY) return
+        cur[d] = !working
+        prefs.dayOverrides = pl.motak.zamowienia.data.Capacity.encodeOverrides(cur)
     }
 
     val orders: StateFlow<List<Order>> = combine(ordersSource, query) { all, q ->
