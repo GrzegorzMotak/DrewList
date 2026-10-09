@@ -27,13 +27,29 @@ object CallHandler {
     private var sessionNumber: String? = null
     private var sessionAt = 0L
     private var shownInSession = false
+    @Volatile private var blockedNumber: String? = null
+    @Volatile private var blockedAt = 0L
     private var unlockReceiver: android.content.BroadcastReceiver? = null
 
-    fun onIncoming(context: Context, rawNumber: String?, source: String) {
+    fun onIncoming(context: Context, rawNumber: String?, source: String, subId: Int? = null, slot: Int? = null) {
         val ctx = context.applicationContext
         val n = PhoneUtils.normalize(rawNumber) ?: return
         val prefs = Prefs(ctx)
         val now = System.currentTimeMillis()
+        // filtr kart SIM: połączenie na niewybranej karcie – żadnego okna, powiadomienia ani karty blokady
+        if (!SimSupport.allowed(ctx, subId, slot)) {
+            Log.d(TAG, "ignored: call on a SIM not selected (sub=$subId slot=$slot, $source)")
+            val hadSession = synchronized(lock) { val h = sessionNumber == n; if (h) { sessionNumber = null; shownInSession = false }; h }
+            blockedNumber = n; blockedAt = now
+            if (hadSession) { // pierwsze źródło nie znało karty i już pokazało okno – schowaj je
+                prefs.lastCallNumber = null
+                scope.launch { CallOverlay.hide(ctx); LockCall.dismiss(ctx); Notifications.cancelLockCall(ctx) }
+            }
+            return
+        }
+        // to samo połączenie już odrzucone przez filtr (drugie źródło nie zna karty)
+        if (subId != null || slot != null) blockedNumber = null // karta znana i dozwolona – to nowe połączenie
+        if (blockedNumber == n && now - blockedAt < 10 * 60_000L) { Log.d(TAG, "ignored: blocked by SIM filter ($source)"); return }
         // Ten sam numer z dwóch źródeł (screening + PHONE_STATE) albo kolejne zmiany stanu (dzwoni → odebrane):
         // sesję rejestrujemy SYNCHRONICZNIE, zanim ruszy ładowanie danych – wcześniej sprawdzano dopiero
         // CallOverlay.isShowing, które jest prawdą dopiero po zapytaniach do bazy, więc oba źródła tworzyły okno.
@@ -81,6 +97,7 @@ object CallHandler {
         prefs.lastCallNumber = null
         val wasShown: Boolean
         synchronized(lock) { wasShown = shownInSession; sessionNumber = null }
+        blockedNumber = null
         unregisterUnlock(ctx)
         scope.launch {
             if (prefs.closeOverlayAfterCall) {

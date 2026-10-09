@@ -171,7 +171,7 @@ fun OnboardingScreen(vm: MainViewModel, startStep: Int, onFinish: () -> Unit) {
     val perms = remember(tick, step) { Onboarding.permissions(ctx) }
     val request: (String) -> Unit = { id ->
         when (id) {
-            "phone" -> permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG))
+            "phone" -> permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_NUMBERS))
             "contacts" -> permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
             "notif" -> if (Build.VERSION.SDK_INT >= 33) permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
             "fsi" -> runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.fullScreenSettingsIntent(ctx)) }

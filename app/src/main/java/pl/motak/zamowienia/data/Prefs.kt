@@ -131,6 +131,10 @@ class Prefs(context: Context) {
         get() = sp.getString("price25", "") ?: ""
         set(v) = sp.edit().putString("price25", v).apply()
     /** Zamknij okno nakładki po zakończeniu rozmowy (domyślnie NIE – okno zostaje do zamknięcia/zapisu). */
+    /** Karty SIM obsługiwane przez aplikację („subId:slot”); puste = wszystkie. */
+    var simFilter: Set<String>
+        get() = sp.getStringSet("simFilter", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("simFilter", v).apply()
     var closeOverlayAfterCall: Boolean
         get() = sp.getBoolean("closeOverlayAfterCall", false)
         set(v) = sp.edit().putBoolean("closeOverlayAfterCall", v).apply()

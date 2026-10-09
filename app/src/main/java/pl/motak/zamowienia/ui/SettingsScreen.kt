@@ -284,6 +284,11 @@ fun SettingsScreen(vm: MainViewModel) {
                 SwitchRow("Informacja po zakończeniu rozmowy", p.showAfterCall) { vm.prefs.showAfterCall = it }
                 SwitchRow("Pokaż także dla nieznanych numerów", p.showForUnknown) { vm.prefs.showForUnknown = it }
                 SwitchRow("Zamknij okno po zakończeniu rozmowy", p.closeAfterCall) { vm.prefs.closeOverlayAfterCall = it }
+                val sims = remember { pl.motak.zamowienia.call.SimSupport.lite(ctx) }
+                if (sims.size > 1) {
+                    var sel by remember { mutableStateOf(vm.prefs.simFilter) }
+                    SimPicker(sims, sel) { sel = it; vm.prefs.simFilter = it }
+                }
                 SectionLabel("Przy zablokowanym telefonie")
                 key(tick) {
                     LockDisplayOptions(p.lockDisplay, pl.motak.zamowienia.call.LockCall.canFullScreen(ctx),
@@ -424,7 +429,7 @@ fun SettingsScreen(vm: MainViewModel) {
                         ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
                     }
                     PermRow("Telefon i rejestr połączeń", "Zapasowe wykrywanie i info po rozmowie", okPhone) {
-                        permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG))
+                        permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_NUMBERS))
                     }
                     if (Build.VERSION.SDK_INT >= 33) {
                         PermRow("Powiadomienia", "Gdy nakładka jest niedostępna", okNotif) {
@@ -850,3 +855,23 @@ private fun DiagSection(vm: MainViewModel) {
 /** Nazwa wersji aplikacji (np. "1.12"). */
 internal fun appVersionName(ctx: android.content.Context): String =
     runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
+
+
+/** „Karta SIM dla aplikacji”: Wszystkie (domyślnie) albo wybrane karty – dla połączeń na pozostałych nie pokazujemy okna, powiadomień ani karty blokady. */
+@Composable
+fun SimPicker(sims: List<pl.motak.zamowienia.data.SimLite>, selected: Set<String>, onChange: (Set<String>) -> Unit) {
+    SectionLabel("Karta SIM dla aplikacji")
+    Row(Modifier.fillMaxWidth().clickable { onChange(emptySet()) }, verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Checkbox(checked = selected.isEmpty(), onCheckedChange = { onChange(emptySet()) })
+        Text("Wszystkie karty", style = MaterialTheme.typography.bodyLarge)
+    }
+    sims.forEach { s ->
+        Row(Modifier.fillMaxWidth().clickable { onChange(pl.motak.zamowienia.data.SimFilter.toggle(selected, s, sims)) }, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(checked = pl.motak.zamowienia.data.SimFilter.isChecked(selected, s),
+                onCheckedChange = { onChange(pl.motak.zamowienia.data.SimFilter.toggle(selected, s, sims)) })
+            Text(s.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+    Text("Połączenia na niewybranej karcie: bez okna, powiadomienia, karty na ekranie blokady i wyróżnienia w dzienniku. Gdy karty nie da się ustalić, informacja pokazuje się jak zwykle.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}

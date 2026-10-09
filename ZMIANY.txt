@@ -4,6 +4,10 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 v1.22 (versionCode 23) – 2026-10-09
 - Usunięty pasek numerów telefonów pod wyszukiwarką na liście (razem z nieużywanym kodem). Wyszukiwarka, ekran „Dzisiejsze połączenia”
   (ikona słuchawki) i reszta bez zmian.
+- Ustawienia › Połączenia › „Karta SIM dla aplikacji” (tylko telefony z 2+ kartami): „Wszystkie karty” (domyślnie) albo wybrane karty.
+  Połączenie na niewybranej karcie: bez okna, powiadomienia, karty na ekranie blokady, „po rozmowie” i wyróżnienia w „Dzisiejszych połączeniach”.
+  Karta ustalana z PHONE_STATE (subscription / slot) i z CallScreeningService (phoneAccountHandle → subscriptionId); gdy nieustalona – pokazuje jak dotąd.
+  Nowe uprawnienie READ_PHONE_NUMBERS (w kreatorze i Zgodach razem z telefonem).
 
 v1.21 (versionCode 22) – 2026-10-09
 - Samochody: nowy ekran (Ustawienia › Samochody › „Otwórz listę samochodów”, przycisk „Samochody ›” na liście, baner, powiadomienie).

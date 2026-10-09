@@ -8,7 +8,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Wpis z dziennika połączeń. */
-data class CallEntry(val number: String, val type: Type, val atMs: Long, val name: String? = null) {
+data class CallEntry(val number: String, val type: Type, val atMs: Long, val name: String? = null, val accountId: String? = null) {
     enum class Type { INCOMING, OUTGOING, MISSED }
 }
 
@@ -32,7 +32,7 @@ object CallsToday {
         runCatching {
             ctx.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
-                arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.CACHED_NAME),
+                arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.CACHED_NAME, CallLog.Calls.PHONE_ACCOUNT_ID),
                 "${CallLog.Calls.DATE} >= ? AND ${CallLog.Calls.DATE} < ?", arrayOf("$from", "$to"), "${CallLog.Calls.DATE} DESC",
             )?.use { c ->
                 while (c.moveToNext()) {
@@ -43,7 +43,7 @@ object CallsToday {
                         CallLog.Calls.MISSED_TYPE, CallLog.Calls.REJECTED_TYPE, CallLog.Calls.BLOCKED_TYPE -> CallEntry.Type.MISSED
                         else -> continue
                     }
-                    out += CallEntry(num, type, c.getLong(2), c.getString(3)?.takeIf { it.isNotBlank() })
+                    out += CallEntry(num, type, c.getLong(2), c.getString(3)?.takeIf { it.isNotBlank() }, c.getString(4))
                 }
             }
         }

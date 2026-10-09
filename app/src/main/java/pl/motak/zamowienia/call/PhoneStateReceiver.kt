@@ -16,7 +16,8 @@ class PhoneStateReceiver : BroadcastReceiver() {
             TelephonyManager.EXTRA_STATE_RINGING -> {
                 @Suppress("DEPRECATION")
                 val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
-                if (!number.isNullOrBlank()) CallHandler.onIncoming(context, number, "phone_state")
+                val (sub, slot) = SimSupport.fromPhoneState(intent)
+                if (!number.isNullOrBlank()) CallHandler.onIncoming(context, number, "phone_state", sub, slot)
             }
             TelephonyManager.EXTRA_STATE_IDLE -> CallHandler.onCallEnded(context)
         }

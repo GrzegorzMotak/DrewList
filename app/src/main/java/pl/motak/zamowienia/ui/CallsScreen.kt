@@ -53,7 +53,11 @@ fun CallsScreen(vm: MainViewModel) {
     val names = remember { mutableStateMapOf<String, String>() }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(granted, day) {
-        calls = if (granted) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CallsToday.read(ctx, LocalDate.now().minusDays(day.toLong())) } else emptyList()
+        calls = if (granted) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { 
+            val sel = vm.prefs.simFilter
+            val sims = if (sel.isEmpty()) emptyList() else pl.motak.zamowienia.call.SimSupport.lite(ctx)
+            // filtr kart SIM: połączenia na niewybranej karcie nie są wyróżniane (nieznana karta – pokazuj)
+            CallsToday.read(ctx, LocalDate.now().minusDays(day.toLong())).filter { pl.motak.zamowienia.data.SimFilter.allowsAccount(sel, sims, it.accountId) } } else emptyList()
     }
     val rows = remember(calls, all) { CallsToday.group(calls, all) }
     LaunchedEffect(rows) {
