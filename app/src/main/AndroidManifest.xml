@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- opcjonalne: bezpośrednie dzwonienie z przycisku (domyślnie otwiera się wybieranie numeru) -->
@@ -66,6 +67,14 @@
             android:foregroundServiceType="dataSync" />
 
         <receiver android:name=".call.StarReceiver" android:exported="false" />
+
+        <receiver android:name=".call.ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="pl.motak.zamowienia.REMINDERS" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".call.PhoneStateReceiver"

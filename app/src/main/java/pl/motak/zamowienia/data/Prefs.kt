@@ -150,6 +150,16 @@ class Prefs(context: Context) {
     var settlementHistory: String
         get() = sp.getString("settlementHistory", "") ?: ""
         set(v) = sp.edit().putString("settlementHistory", v).apply()
+    /** Przypomnienia o terminach samochodów: ile dni przed (domyślnie 30,14,7,1 i w dniu terminu). */
+    var reminderLeads: String
+        get() = sp.getString("reminderLeads", null) ?: Reminders.encodeLeads(Reminders.DEFAULT_LEADS)
+        set(v) = sp.edit().putString("reminderLeads", v).apply()
+    var dismissedReminders: Set<String>
+        get() = sp.getStringSet("dismissedReminders", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("dismissedReminders", v).apply()
+    var sentReminders: Set<String>
+        get() = sp.getStringSet("sentReminders", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("sentReminders", v).apply()
     var dailyLimit: String
         get() = sp.getString("dailyLimit", "") ?: ""
         set(v) = sp.edit().putString("dailyLimit", v).apply()

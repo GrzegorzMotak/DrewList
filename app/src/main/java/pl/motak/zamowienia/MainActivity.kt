@@ -26,6 +26,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_VEHICLES, false) == true) {
+            vm.screen.value = pl.motak.zamowienia.ui.Screen.Vehicles
+            intent.removeExtra(EXTRA_VEHICLES)
+            return
+        }
         val editId = intent?.getLongExtra(EXTRA_EDIT_ID, 0L) ?: 0L
         if (editId != 0L) {
             vm.openEdit(editId)
@@ -41,6 +46,13 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_PHONE = "phone"
         const val EXTRA_NEW = "new_order"
         const val EXTRA_EDIT_ID = "edit_id"
+        const val EXTRA_VEHICLES = "open_vehicles"
+
+        fun vehiclesIntent(context: Context) =
+            Intent(context, MainActivity::class.java).apply {
+                putExtra(EXTRA_VEHICLES, true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
 
         /** Otwiera edycję konkretnego zamówienia (z nakładki połączenia). */
         fun editIntent(context: Context, localId: Long) =

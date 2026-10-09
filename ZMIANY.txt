@@ -1,6 +1,17 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.21 (versionCode 22) – 2026-10-09
+- Samochody: nowy ekran (Ustawienia › Samochody › „Otwórz listę samochodów”, przycisk „Samochody ›” na liście, baner, powiadomienie).
+  Samochód: nazwa (np. „MAN 12.250 – KR 12345”), rejestracja (opcjonalnie), przegląd techniczny, tachograf / legalizacja (opcjonalnie), OC (opcjonalnie), notatki;
+  dodawanie, edycja, usuwanie. Dane lokalnie w Room (baza 5 → 6, migracja tworzy tylko nową tabelę – zamówienia i statystyki bez zmian) i w kopii JSON
+  („Pełna kopia” zawiera samochody; import dodaje brakujące wg nazwy + rejestracji).
+- Przypomnienia: powiadomienia w kanale „Przypomnienia” około 8:00 na X dni przed terminem (Ustawienia › Samochody: 60 / 30 / 14 / 7 / 3 / 1 dni i w dniu terminu;
+  domyślnie 30, 14, 7, 1 i w dniu). AlarmManager (setAndAllowWhileIdle, bez uprawnienia do dokładnych alarmów – może się spóźnić o kilka minut), harmonogram
+  przeliczany po restarcie telefonu, aktualizacji aplikacji, starcie aplikacji i każdej zmianie. Zgoda na powiadomienia – w kreatorze i w Zgodach (istniała).
+- Baner na górze listy: termin w ciągu 30 dni (pomarańczowy, do 7 dni czerwony) albo po terminie (czerwony); X ukrywa jedno przypomnienie
+  (po odnowieniu terminu – nowa data – wraca), dotknięcie otwiera Samochody.
+
 v1.20 (versionCode 21) – 2026-10-09
 - Lista: wszystkie OTWARTE zamówienia z gwiazdką (także bez terminu) są w jednej sekcji „★ Ważne” na samej górze (liczba i mp w nagłówku),
   posortowane wg terminu – z terminem najpierw (wg daty), bez terminu na końcu. Nie powtarzają się w grupach dni ani w „Bez terminu”.

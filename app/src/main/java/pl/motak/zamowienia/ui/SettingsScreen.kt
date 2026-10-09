@@ -339,6 +339,27 @@ fun SettingsScreen(vm: MainViewModel) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
+            // ---- samochody: przypomnienia o terminach
+            CollapsibleSectionCard("Samochody", "przypomnienia: " + pl.motak.zamowienia.data.Reminders.parseLeads(vm.prefs.reminderLeads).joinToString(", ") { if (it == 0) "w dniu" else "$it d" },
+                Icons.Default.DateRange, iconColor = SectionColors.Yellow) {
+                androidx.compose.material3.FilledTonalButton(onClick = { vm.screen.value = Screen.Vehicles }, Modifier.fillMaxWidth()) { Text("Otwórz listę samochodów") }
+                SectionLabel("Powiadamiaj (dni przed terminem, ok. 8:00)")
+                var leads by remember { mutableStateOf(pl.motak.zamowienia.data.Reminders.parseLeads(vm.prefs.reminderLeads).toSet()) }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pl.motak.zamowienia.data.Reminders.ALL_LEADS.sortedDescending().forEach { d ->
+                        androidx.compose.material3.FilterChip(selected = d in leads,
+                            onClick = {
+                                leads = if (d in leads) leads - d else leads + d
+                                vm.prefs.reminderLeads = pl.motak.zamowienia.data.Reminders.encodeLeads(leads)
+                                pl.motak.zamowienia.call.ReminderScheduler.run(ctx)
+                            },
+                            label = { Text(if (d == 0) "w dniu terminu" else "$d dni") })
+                    }
+                }
+                Text("Powiadomienia (kanał „Przypomnienia”) wymagają zgody na powiadomienia – sekcja Zgody poniżej. Baner na liście pokazuje terminy w ciągu 30 dni i po terminie.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
             // ---- rozliczenie gotówki (SMS do szefa)
             CollapsibleSectionCard("Rozliczenie", if (p.settlementNumber.isBlank()) "brak numeru SMS" else "SMS do ${p.settlementNumber}",
                 Icons.Default.DateRange, iconColor = SectionColors.Yellow) {

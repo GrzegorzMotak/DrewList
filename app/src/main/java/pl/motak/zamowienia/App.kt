@@ -11,6 +11,8 @@ class App : Application() {
         super.onCreate()
         pl.motak.zamowienia.diag.DiagLog.init(this, BuildConfigCompat.versionName(this))
         Notifications.createChannels(this)
+        pl.motak.zamowienia.call.ReminderScheduler.createChannel(this)
+        pl.motak.zamowienia.call.ReminderScheduler.run(this)
         val prefs = Prefs(this)
         val migrated = prefs.migrateSyncModeV16()
         if (prefs.signedIn) SyncWorker.schedulePeriodic(this, replace = migrated)

@@ -35,6 +35,7 @@ sealed interface Screen {
     data object Unpaid : Screen
     data object Settlement : Screen
     data object Calls : Screen
+    data object Vehicles : Screen
 }
 
 data class PrefsState(
@@ -158,6 +159,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Dzień pracy / wolny (długie przytrzymanie w kalendarzu). */
+    val vehicles: StateFlow<List<pl.motak.zamowienia.data.Vehicle>> = AppDatabase.get(app).vehicles().observeAll()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val dismissedReminders = MutableStateFlow(prefs.dismissedReminders)
+
+    /** Ukrywa baner dla jednego terminu (po odnowieniu terminu – nowa data – wróci). */
+    fun dismissReminder(key: String) {
+        prefs.dismissedReminders = prefs.dismissedReminders + key
+        dismissedReminders.value = prefs.dismissedReminders
+    }
+
+    fun saveVehicle(v: pl.motak.zamowienia.data.Vehicle) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val dao = AppDatabase.get(getApplication()).vehicles()
+        if (v.id == 0L) dao.insert(v) else dao.update(v)
+        pl.motak.zamowienia.call.ReminderScheduler.run(getApplication())
+    }
+
+    fun deleteVehicle(v: pl.motak.zamowienia.data.Vehicle) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        AppDatabase.get(getApplication()).vehicles().delete(v)
+        pl.motak.zamowienia.call.ReminderScheduler.run(getApplication())
+    }
+
     fun toggleWorkingDay(d: java.time.LocalDate) {
         val cur = pl.motak.zamowienia.data.Capacity.parseOverrides(prefs.dayOverrides).toMutableMap()
         val working = pl.motak.zamowienia.data.Capacity.isWorking(d, pl.motak.zamowienia.data.Capacity.parseWorkDays(prefs.workDays), cur)

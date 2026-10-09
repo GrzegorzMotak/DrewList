@@ -109,6 +109,9 @@ fun OrderListScreen(vm: MainViewModel) {
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val p by vm.prefsState.collectAsStateWithLifecycle()
     val msg by vm.message.collectAsStateWithLifecycle()
+    val vehicles by vm.vehicles.collectAsStateWithLifecycle()
+    val dismissed by vm.dismissedReminders.collectAsStateWithLifecycle()
+    val alerts = remember(vehicles, dismissed) { pl.motak.zamowienia.data.Reminders.banner(pl.motak.zamowienia.data.Reminders.items(vehicles), dismissed) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(msg) { msg?.let { snack.showSnackbar(it); vm.message(null) } }
     val ctx = LocalContext.current
@@ -123,6 +126,9 @@ fun OrderListScreen(vm: MainViewModel) {
         onUnpaid = { vm.screen.value = Screen.Unpaid },
         onSettlement = { vm.screen.value = Screen.Settlement },
         onCalls = { vm.screen.value = Screen.Calls },
+        onVehicles = { vm.screen.value = Screen.Vehicles },
+        alerts = alerts,
+        onAlertDismiss = { vm.dismissReminder(it.key) },
         onUndo = { vm.undo(it) },
         hasDone = hasDone,
         onSync = { vm.syncNow() },
@@ -163,6 +169,9 @@ fun OrderListContent(
     onUnpaid: () -> Unit = {},
     onSettlement: () -> Unit = {},
     onCalls: () -> Unit = {},
+    onVehicles: () -> Unit = {},
+    alerts: List<pl.motak.zamowienia.data.Reminders.Item> = emptyList(),
+    onAlertDismiss: (pl.motak.zamowienia.data.Reminders.Item) -> Unit = {},
     onUndo: (Order) -> Unit = {},
     /** Nowe zamówienie z wypełnionym numerem (pasek numerów). */
     onAddForPhone: (String) -> Unit = {},
@@ -334,6 +343,7 @@ fun OrderListContent(
                 ) {
                     GlassPill("Zrealizowane ›", pc(pal.okFg), Icons.Default.Check, onToggleShowDone)
                     GlassPill("Niezapłacone ›", pc(pal.payFg), androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), onUnpaid)
+                    GlassPill("Samochody ›", pc(pal.accentText), Icons.Default.Check, onVehicles)
                 }
             }
         },
@@ -377,6 +387,8 @@ fun OrderListContent(
                     state = listState,
                     contentPadding = listPadding(104.dp, top = 4.dp),
                 ) {
+                    // terminy samochodów (przegląd / tachograf / OC) – w ciągu 30 dni lub po terminie
+                    items(alerts, key = { "veh_" + it.key }) { a -> VehicleAlertBanner(a, onOpen = onVehicles, onDismiss = { onAlertDismiss(a) }) }
                     if (!prefs.signedIn) {
                         item(key = "signin") { SignInBanner(onSettings) }
                     }
