@@ -11,3 +11,9 @@
 .kotlin
 /app/schemas
 *.apk
+
+# klucze
+*.keystore
+*.jks
+*.pw
+.kspw
