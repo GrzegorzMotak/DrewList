@@ -1,6 +1,11 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.24 (versionCode 25) – 2026-10-09
+- Nagłówek listy: cztery ikony (słuchawka, $, statystyki, ustawienia) zastąpione jednym menu ⋮ z pozycjami (ikona + tekst):
+  Dzisiejsze połączenia, Kasa, Statystyki, Samochody, Ustawienia. Status synchronizacji zostaje widoczny pod nazwą listy.
+- Pigułki pod nagłówkiem: zostają „Zrealizowane ›” i „Niezapłacone ›”; „Samochody ›” przeniesione do menu (baner z terminami aut bez zmian).
+
 v1.23 (versionCode 24) – 2026-10-09
 - Dojazd: Ustawienia › Dojazd – adres bazy (wyszukiwany i zapisany jako współrzędne), edytowalna lista progów dopłat
   (domyślnie: do 15 km w cenie, do 20 km +50 zł, do 30 km +100 zł, powyżej – ręcznie; progi można dodawać, zmieniać i usuwać),

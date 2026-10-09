@@ -168,6 +168,7 @@ fun OrderListContent(
     onSettlement: () -> Unit = {},
     onCalls: () -> Unit = {},
     onVehicles: () -> Unit = {},
+    menuInitiallyOpen: Boolean = false,
     alerts: List<pl.motak.zamowienia.data.Reminders.Item> = emptyList(),
     onAlertDismiss: (pl.motak.zamowienia.data.Reminders.Item) -> Unit = {},
     onUndo: (Order) -> Unit = {},
@@ -270,11 +271,19 @@ fun OrderListContent(
                                     style = if (collapsed) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
                                 SyncIndicator(prefs, syncing, onSync)
                             }
-                            GlassIconButton(onCalls, "Dzisiejsze połączenia") { Icon(Icons.Default.Phone, "Dzisiejsze połączenia", Modifier.size(20.dp)) }
-                            GlassIconButton(onSettlement, "Kasa") { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_coin), "Kasa", Modifier.size(20.dp)) }
-                            GlassIconButton(onStats, "Statystyki") { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), "Statystyki", Modifier.size(20.dp)) }
-                            Spacer(Modifier.width(8.dp))
-                            GlassIconButton(onSettings, "Ustawienia") { Icon(Icons.Default.Settings, "Ustawienia", Modifier.size(20.dp)) }
+                            var menuOpen by remember { mutableStateOf(menuInitiallyOpen) }
+                            Box {
+                                GlassIconButton({ menuOpen = true }, "Menu") { Icon(Icons.Default.MoreVert, "Menu", Modifier.size(20.dp)) }
+                                androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                    @Composable fun item(label: String, icon: @Composable () -> Unit, onClick: () -> Unit) = androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(label) }, leadingIcon = icon, onClick = { menuOpen = false; onClick() })
+                                    item("Dzisiejsze połączenia", { Icon(Icons.Default.Phone, null) }, onCalls)
+                                    item("Kasa", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_coin), null) }, onSettlement)
+                                    item("Statystyki", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), null) }, onStats)
+                                    item("Samochody", { Icon(Icons.Default.DateRange, null) }, onVehicles)
+                                    item("Ustawienia", { Icon(Icons.Default.Settings, null) }, onSettings)
+                                }
+                            }
                         }
                         if (!collapsed) {
                             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -325,7 +334,6 @@ fun OrderListContent(
                 ) {
                     GlassPill("Zrealizowane ›", pc(pal.okFg), Icons.Default.Check, onToggleShowDone)
                     GlassPill("Niezapłacone ›", pc(pal.payFg), androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), onUnpaid)
-                    GlassPill("Samochody ›", pc(pal.accentText), Icons.Default.Check, onVehicles)
                 }
             }
         },
