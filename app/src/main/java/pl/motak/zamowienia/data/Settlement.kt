@@ -54,24 +54,20 @@ object Settlement {
     }
 
     private fun dayLong(d: LocalDate) = d.dayOfWeek.getDisplayName(TextStyle.FULL, pl).replaceFirstChar { it.uppercase() } + " " + d.format(DateTimeFormatter.ofPattern("dd.MM.yy"))
-    private fun dayShort(d: LocalDate) = d.dayOfWeek.getDisplayName(TextStyle.SHORT, pl).trimEnd('.').replaceFirstChar { it.uppercase() } + " " + d.format(DateTimeFormatter.ofPattern("dd.MM.yy"))
 
     /** Skrót nazwy do SMS-a (max [max] znaków). */
     fun shortName(s: String, max: Int = 16): String = s.trim().let { if (it.length <= max) it else it.take(max - 1).trimEnd() + "…" }
 
     /**
-     * Treść SMS: najpierw dzień tygodnia i data („Piątek 09.10.26”), potem „Gotówka: 4 250 zł”; kilka dni – linia na dzień + „Gotówka razem”.
+     * Treść SMS: linia na każdy dzień („Poniedziałek 12.10.26: 1 500 zł”), potem „Suma: …”.
      * Potem (opcjonalnie) różnica z policzonej gotówki oraz zaległości: suma i kto ile jest winien.
      */
     fun smsText(lines: List<Line>, counted: Double?, arrears: List<Debtor>, maxDebtors: Int = 6, today: LocalDate = LocalDate.now()): String {
         val total = lines.sumOf { it.amount }
         val sb = StringBuilder()
-        sb.append(dayLong(today)).append('\n')
-        when {
-            lines.isEmpty() -> sb.append("Gotówka: 0 zł")
-            lines.size == 1 -> sb.append("Gotówka: ").append(fmtZl(total))
-            else -> { lines.forEach { sb.append(dayShort(it.date)).append(": ").append(fmtZl(it.amount)).append('\n') }; sb.append("Gotówka razem: ").append(fmtZl(total)) }
-        }
+        if (lines.isEmpty()) sb.append(dayLong(today)).append(": 0 zł")
+        else lines.forEachIndexed { i, l -> if (i > 0) sb.append('\n'); sb.append(dayLong(l.date)).append(": ").append(fmtZl(l.amount)) }
+        sb.append("\nSuma: ").append(fmtZl(total))
         if (counted != null && kotlin.math.abs(counted - total) >= 0.005) {
             val diff = counted - total
             sb.append("\nW saszetce: ").append(fmtZl(counted)).append(" (").append(if (diff > 0) "+" else "").append(fmtZl(diff)).append(")")
