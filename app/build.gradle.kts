@@ -5,6 +5,14 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// raporty kompilatora Compose (stabilność klas): ./gradlew assembleDebug -PcomposeReports
+if (project.hasProperty("composeReports")) {
+    extensions.configure<org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension> {
+        reportsDestination.set(layout.buildDirectory.dir("compose_reports"))
+        metricsDestination.set(layout.buildDirectory.dir("compose_reports"))
+    }
+}
+
 android {
     namespace = "pl.motak.zamowienia"
     compileSdk = 35
@@ -13,8 +21,8 @@ android {
         applicationId = "pl.motak.zamowienia"
         minSdk = 29
         targetSdk = 35
-        versionCode = 28
-        versionName = "1.27"
+        versionCode = 29
+        versionName = "1.28"
     }
 
     buildTypes {
@@ -48,6 +56,7 @@ ksp {
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1") // profil bazowy (baseline-prof.txt)
     testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")

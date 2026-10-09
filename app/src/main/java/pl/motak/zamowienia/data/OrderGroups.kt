@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Sekcja listy jak w Google Tasks: Zaległe / Dziś / Jutro / „pon., 12 paź” / Bez terminu. */
+@androidx.compose.runtime.Immutable
 data class OrderGroup(val key: String, val title: String, val overdue: Boolean, val orders: List<Order>)
 
 object OrderGroups {
@@ -22,33 +23,45 @@ object OrderGroups {
         (NotesFields.completed(o.notes, zone) ?: o.completedAt?.let { runCatching { Instant.parse(it) }.getOrNull() })
             ?.atZone(zone)?.toLocalDate()
 
-    /** Termin (z terminem najpierw), potem kolejność z bazy. */
-    private fun sortInGroup(list: List<Order>) =
-        list.withIndex().sortedWith(compareBy({ due(it.value) ?: LocalDate.MAX }, { it.index })).map { it.value }
+    /** Zamówienie z jednokrotnie wyliczonym terminem (parsowanie daty raz na zamówienie, nie przy każdym filtrze / porównaniu). */
+    private class P(val o: Order, val due: LocalDate?)
+
+    /** Termin (z terminem najpierw), potem kolejność z bazy (sortowanie stabilne). */
+    private fun sortInGroup(list: List<P>): List<Order> = list.sortedBy { it.due ?: LocalDate.MAX }.map { it.o }
 
     const val STARRED_KEY = "starred"
 
     fun group(orders: List<Order>, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): List<OrderGroup> {
         val result = mutableListOf<OrderGroup>()
-        val allOpen = orders.filter { !it.isCompleted }
+        val ps = orders.map { P(it, if (it.isCompleted) null else due(it)) }
+        val allOpen = ps.filter { !it.o.isCompleted }
         // „★ Ważne”: wszystkie otwarte z gwiazdką, na samej górze, wg terminu (z terminem najpierw); nie powtarzają się w grupach dni
-        val starred = allOpen.filter { it.starred }
+        val starred = allOpen.filter { it.o.starred }
         if (starred.isNotEmpty()) result += OrderGroup(STARRED_KEY, "★ Ważne", false, sortInGroup(starred))
-        val open = allOpen.filter { !it.starred }
+        val open = allOpen.filter { !it.o.starred }
         val tomorrow = today.plusDays(1)
-        val overdue = open.filter { d -> due(d)?.isBefore(today) == true }
-        if (overdue.isNotEmpty()) result += OrderGroup("overdue", "Zaległe", true, sortInGroup(overdue))
-        open.filter { due(it) == today }.takeIf { it.isNotEmpty() }?.let { result += OrderGroup("today", "Dziś", false, sortInGroup(it)) }
-        open.filter { due(it) == tomorrow }.takeIf { it.isNotEmpty() }?.let { result += OrderGroup("tomorrow", "Jutro", false, sortInGroup(it)) }
-        open.filter { due(it)?.isAfter(tomorrow) == true }.groupBy { due(it)!! }.toSortedMap().forEach { (d, l) ->
-            result += OrderGroup("d$d", dayLabel(d), false, sortInGroup(l))
+        val overdue = ArrayList<P>(); val todayL = ArrayList<P>(); val tomorrowL = ArrayList<P>(); val noDue = ArrayList<P>()
+        val later = java.util.TreeMap<LocalDate, MutableList<P>>()
+        for (p in open) {
+            val d = p.due
+            when {
+                d == null -> noDue += p
+                d.isBefore(today) -> overdue += p
+                d == today -> todayL += p
+                d == tomorrow -> tomorrowL += p
+                else -> later.getOrPut(d) { ArrayList() } += p
+            }
         }
-        open.filter { due(it) == null }.takeIf { it.isNotEmpty() }?.let { result += OrderGroup("nodue", "Bez terminu", false, sortInGroup(it)) }
+        if (overdue.isNotEmpty()) result += OrderGroup("overdue", "Zaległe", true, sortInGroup(overdue))
+        if (todayL.isNotEmpty()) result += OrderGroup("today", "Dziś", false, sortInGroup(todayL))
+        if (tomorrowL.isNotEmpty()) result += OrderGroup("tomorrow", "Jutro", false, sortInGroup(tomorrowL))
+        later.forEach { (d, l) -> result += OrderGroup("d$d", dayLabel(d), false, sortInGroup(l)) }
+        if (noDue.isNotEmpty()) result += OrderGroup("nodue", "Bez terminu", false, sortInGroup(noDue))
 
         // zrealizowane: wg daty realizacji (najnowsze najpierw)
-        val done = orders.filter { it.isCompleted }
-        done.groupBy { completedAt(it, zone) }.entries
-            .sortedWith(compareByDescending<Map.Entry<LocalDate?, List<Order>>> { it.key ?: LocalDate.MIN })
+        val done = orders.filter { it.isCompleted }.map { it to completedAt(it, zone) }
+        done.groupBy { it.second }.entries
+            .sortedWith(compareByDescending<Map.Entry<LocalDate?, List<Pair<Order, LocalDate?>>>> { it.key ?: LocalDate.MIN })
             .forEach { (d, l) ->
                 val t = when (d) {
                     null -> "bez daty"
@@ -56,8 +69,24 @@ object OrderGroups {
                     today.minusDays(1) -> "wczoraj"
                     else -> dayLabel(d)
                 }
-                result += OrderGroup("done$d", "Zrealizowane – $t", false, l.sortedByDescending { completedAt(it, zone) ?: LocalDate.MIN })
+                result += OrderGroup("done$d", "Zrealizowane – $t", false, l.sortedByDescending { it.second ?: LocalDate.MIN }.map { it.first })
             }
         return result
+    }
+}
+
+/**
+ * Zachowuje te same instancje [Order] dla niezmienionych zamówień między kolejnymi odczytami z bazy, żeby Compose
+ * pomijał rekompozycję kafelków, których dane się nie zmieniły (Room zawsze tworzy nowe obiekty).
+ */
+class OrderInterner {
+    private var prev: Map<Long, Order> = emptyMap()
+    private var prevList: List<Order> = emptyList()
+    fun intern(list: List<Order>): List<Order> {
+        val r = list.map { o -> prev[o.localId]?.takeIf { it == o } ?: o }
+        prev = r.associateBy { it.localId }
+        if (r.size == prevList.size && r.indices.all { r[it] === prevList[it] }) return prevList
+        prevList = r
+        return r
     }
 }

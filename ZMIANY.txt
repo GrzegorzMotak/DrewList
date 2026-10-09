@@ -1,6 +1,22 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.28 (versionCode 29) – 2026-10-09
+- Wydajność listy (zachowanie bez zmian – zrzut listy bit w bit taki sam jak w v1.27):
+  * Grupowanie (Zaległe / Dziś / … / ★ Ważne): termin każdego zamówienia parsowany raz, nie przy każdym filtrze i porównaniu; 1000 zamówień: 6,3 ms → 1,4 ms (JVM).
+  * Obciążenie dni w nagłówkach („17,5 / 25 mp”): jedno przejście po zamówieniach zamiast osobnego przeliczenia dla każdego nagłówka podczas rysowania
+    (87 nagłówków: 14,5 ms → 2,0 ms), liczone w tle (Dispatchers.Default) razem z grupami; pierwsza klatka od razu, kolejne przeliczenia bez blokowania wątku UI.
+  * Kafelek: dane z notatek (numery, adres, VIP, cena, Biuro, podgląd uwag, data realizacji) liczone raz przy zmianie zamówienia (remember), nie przy każdej rekompozycji
+    (1000 kafelków: ok. 17 ms parsowania na każdą rekompozycję → raz na zmianę).
+  * Room zwraca nowe obiekty przy każdej zmianie w bazie – OrderInterner zachowuje poprzednie instancje niezmienionych zamówień, więc Compose pomija ich kafelki;
+    ViewModel nie emituje listy, gdy dane się nie zmieniły (np. synchronizacja bez zmian). Przefiltrowana lista liczona poza wątkiem UI (już było).
+  * LazyColumn: contentType dla nagłówków i kafelków (lepsze ponowne użycie), stabilne klucze (były). OrderGroup oznaczony jako @Immutable.
+  * Profil bazowy (baseline-prof.txt + ProfileInstaller): AOT-kompilacja klas aplikacji przy instalacji wersji release.
+  * Raporty stabilności kompilatora Compose: ./gradlew assembleDebug -PcomposeReports (app/build/compose_reports). Kafelki (OrderCard / SwipeableOrderCard) są skippable, Order jest stabilny.
+- Test porównawczy bez Androida (PerfBenchmarkTest): 1000 zamówień – czasy powyżej; sprawdza też, że nowe grupowanie daje identyczny wynik jak poprzednie,
+  że loadByDay = Capacity.load dla każdego dnia i że interner zachowuje instancje.
+- Nie zrobione / ograniczenia: pomiar na telefonie (JIT/ART) i profil bazowy wygenerowany z prawdziwego uruchomienia (obecny jest ręczny); wyszukiwanie nadal filtruje po stronie ViewModelu.
+
 v1.27 (versionCode 28) – 2026-10-09
 - Etykiety VIP i ceny: duża pomarańczowa etykieta „VIP” (pogrubiona, 16 sp) i chip z ceną własną (samą kwotą, np. „1 200 zł”, w stylu pomarańczowym)
   obok siebie w jednym rzędzie, bez nakładania. Ramka kafla: czerwona dla ceny własnej, pomarańczowa dla VIP (VIP ma pierwszeństwo).

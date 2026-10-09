@@ -22,6 +22,17 @@ object Capacity {
         orders.filter { !it.isCompleted && !it.deleted && (excludeId == null || it.localId != excludeId) && due(it) == date }
             .sumOf { mpOf(it.title) }
 
+    /** Obciążenie wszystkich dni naraz (jedno przejście, zamiast [load] osobno dla każdego nagłówka dnia). */
+    fun loadByDay(orders: List<Order>): Map<LocalDate, Double> {
+        val m = HashMap<LocalDate, Double>()
+        for (o in orders) {
+            if (o.isCompleted || o.deleted) continue
+            val d = due(o) ?: continue
+            m[d] = (m[d] ?: 0.0) + mpOf(o.title)
+        }
+        return m
+    }
+
     /** Dzień pracy: wyjątek (długie przytrzymanie w kalendarzu) ma pierwszeństwo, niedziela – nigdy. */
     fun isWorking(date: LocalDate, workDays: Set<Int>, overrides: Map<LocalDate, Boolean>): Boolean {
         if (date.dayOfWeek == DayOfWeek.SUNDAY) return false

@@ -370,7 +370,15 @@ fun OrderListContent(
             ) { page ->
                 val pageOrders = pageSplit.getOrElse(page) { emptyList() }
                 val pageDone = doneSplit.getOrElse(page) { emptyList() }
-                val groups = remember(pageOrders) { OrderGroups.group(pageOrders) }
+                // grupy i obciążenie dni: pierwszy raz od razu, kolejne przeliczenia w tle (Dispatchers.Default) – bez pracy na wątku UI przy przewijaniu
+                val firstPage = remember(page) { PageModel(OrderGroups.group(pageOrders), pl.motak.zamowienia.data.Capacity.loadByDay(pageOrders)) }
+                val model by androidx.compose.runtime.produceState(firstPage, pageOrders) {
+                    val m = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        PageModel(OrderGroups.group(pageOrders), pl.motak.zamowienia.data.Capacity.loadByDay(pageOrders))
+                    }
+                    if (m != value) value = m
+                }
+                val groups = model.groups
                 val listState = listStates[page.coerceIn(0, listStates.size - 1)]
                 LazyColumn(
                     Modifier.fillMaxSize(),
@@ -389,19 +397,19 @@ fun OrderListContent(
                         }
                     }
                     groups.forEach { g ->
-                      stickyHeader(key = "h_${g.key}") {
+                      stickyHeader(key = "h_${g.key}", contentType = "header") {
                           val dated = !g.overdue && (g.key == "today" || g.key == "tomorrow" || g.key.startsWith("d"))
                           // obciążenie dnia liczy też zamówienia z gwiazdką (są w grupie „Ważne”, ale zajmują swój dzień)
                           val dayDate = when { !dated -> null; g.key == "today" -> java.time.LocalDate.now(); g.key == "tomorrow" -> java.time.LocalDate.now().plusDays(1)
                               else -> runCatching { java.time.LocalDate.parse(g.key.drop(1)) }.getOrNull() }
-                          val dayMp = dayDate?.let { pl.motak.zamowienia.data.Capacity.load(pageOrders, it) } ?: 0.0
+                          val dayMp = dayDate?.let { model.dayLoad[it] } ?: 0.0
                           GroupHeader(g.title, g.overdue, g.orders.size,
                               if (dated && dayMp > 0) " • ${pl.motak.zamowienia.data.Stats.fmtNum(dayMp)} / ${pl.motak.zamowienia.data.Stats.fmtNum(prefs.limit)} mp" +
                                   pl.motak.zamowienia.data.Stats.qtySum(g.orders).let { q -> listOfNotNull(q.pal.takeIf { it > 0 }?.let { " • ${pl.motak.zamowienia.data.Stats.fmtNum(it)} pal" }).joinToString("") }
                               else pl.motak.zamowienia.data.Stats.mpSuffix(g.orders),
                               loadColor = if (dated && dayMp > 0) LoadColors.of(dayMp, prefs.limit, true) else null)
                       }
-                      itemsIndexed(g.orders, key = { _, it -> it.localId }) { i, o ->
+                      itemsIndexed(g.orders, key = { _, it -> it.localId }, contentType = { _, _ -> "order" }) { i, o ->
                         SwipeableOrderCard(
                             o,
                             first = i == 0, last = i == g.orders.lastIndex,
@@ -703,9 +711,10 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
     val ts = LocalTileSize.current
     val big = false
     // karta "szkło"; tło nieprzezroczyste pod spodem, żeby przy przesuwaniu nie prześwitywał kolor akcji
-    val vipOrder = pl.motak.zamowienia.data.NotesFields.isVip(o.notes)
+    val info = remember(o.notes, o.phones, o.completedAt, o.status) { TileInfo.of(o) }
+    val vipOrder = info.vip
     val labelsBottom = LocalLabelsBottom.current
-    val ownPrice = pl.motak.zamowienia.data.NotesFields.price(o.notes)
+    val ownPrice = info.price
     // ramka: VIP = pomarańczowa (ma pierwszeństwo), cena własna = czerwona
     val outline = if (vipOrder) VipOrange else if (ownPrice != null) PriceRed else null
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
@@ -717,7 +726,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
             CheckCircle(o, onToggle)
             Column(Modifier.weight(1f).padding(top = 9.dp, bottom = 4.dp)) {
                 // tytuł (pogrubiony) i uwagi (zwykłe, jaśniejsze) w jednym tekście: „5mp 25cm Uwagi”
-                val preview = if (expanded) pl.motak.zamowienia.data.NotesFields.fullText(o.notes) else Format.notesPreview(o.notes)
+                val preview = if (expanded) info.fullText else info.preview
                 val titleStyle = when (ts) {
                     TileSize.LARGE -> MaterialTheme.typography.titleLarge
                     TileSize.COMPACT -> MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
@@ -749,18 +758,17 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
         }
         // pod spodem na całą szerokość karty: telefon | adres, plakietki, szczegóły
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (ts == TileSize.COMPACT) 8.dp else 10.dp)) {
-                val numbers = pl.motak.zamowienia.data.PhoneUtils.fromColumn(o.phones)
+                val numbers = info.numbers
                 val phone = numbers.firstOrNull()
-                val address = pl.motak.zamowienia.data.NotesFields.address(o.notes)
+                val address = info.address
                 if (phone != null || address != null) {
                     ContactRow(phone, address, Modifier.padding(top = if (ts == TileSize.COMPACT) 2.dp else 4.dp), others = numbers.drop(1))
                 }
                 // plakietki: bez "Do realizacji" (oczywiste)
                 val payLater = o.isPayLater && !o.isCancelled
-                val doneAt = if (o.isCompleted) (pl.motak.zamowienia.data.NotesFields.completed(o.notes)
-                    ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }) else null
-                val vip = pl.motak.zamowienia.data.NotesFields.isVip(o.notes)
-                val office = pl.motak.zamowienia.data.NotesFields.isOffice(o.notes) && !o.isCancelled
+                val doneAt = info.completed
+                val vip = info.vip
+                val office = info.office && !o.isCancelled
                 if (payLater || (labelsBottom && (vipOrder || ownPrice != null)) || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
@@ -998,4 +1006,33 @@ fun KmLabel(o: Order, lift: androidx.compose.ui.unit.Dp = 8.dp) {
         }
     }
     km?.let { Text(pl.motak.zamowienia.data.Dojazd.tileText(it), modifier = Modifier.offset(y = -lift), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+}
+
+
+/** Wynik przeliczenia strony listy: grupy dni + obciążenie mp na dzień (liczone raz, poza wątkiem UI). */
+@androidx.compose.runtime.Immutable
+data class PageModel(val groups: List<pl.motak.zamowienia.data.OrderGroup>, val dayLoad: Map<LocalDate, Double>)
+
+/** Dane kafelka wyliczone raz na zmianę zamówienia (nie przy każdej rekompozycji). */
+@androidx.compose.runtime.Immutable
+class TileInfo(
+    val numbers: List<String>, val address: String?, val vip: Boolean, val price: Double?, val office: Boolean,
+    val preview: String, val fullText: String, val completed: java.time.Instant?,
+) {
+    companion object {
+        fun of(o: Order): TileInfo {
+            val n = o.notes
+            return TileInfo(
+                pl.motak.zamowienia.data.PhoneUtils.fromColumn(o.phones),
+                pl.motak.zamowienia.data.NotesFields.address(n),
+                pl.motak.zamowienia.data.NotesFields.isVip(n),
+                pl.motak.zamowienia.data.NotesFields.price(n),
+                pl.motak.zamowienia.data.NotesFields.isOffice(n),
+                Format.notesPreview(n),
+                pl.motak.zamowienia.data.NotesFields.fullText(n),
+                if (o.isCompleted) (pl.motak.zamowienia.data.NotesFields.completed(n)
+                    ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }) else null,
+            )
+        }
+    }
 }

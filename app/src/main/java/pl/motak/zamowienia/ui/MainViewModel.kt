@@ -157,7 +157,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Wszystkie otwarte zamówienia (bez filtra wyszukiwania) – do planowania terminów. */
+    private val allOpenInterner = pl.motak.zamowienia.data.OrderInterner()
+    private val ordersInterner = pl.motak.zamowienia.data.OrderInterner()
     val allOpen: StateFlow<List<Order>> = AppDatabase.get(app).orders().observeOpen()
+        .map { allOpenInterner.intern(it) }.flowOn(kotlinx.coroutines.Dispatchers.Default).distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Dzień pracy / wolny (długie przytrzymanie w kalendarzu). */
@@ -193,13 +196,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val orders: StateFlow<List<Order>> = combine(ordersSource, query) { all, q ->
         val qt = q.trim().lowercase()
         val qDigits = q.filter { it.isDigit() }
-        all.filter { o ->
+        ordersInterner.intern(all.filter { o ->
             // główna lista: tylko do realizacji; wyszukiwanie (np. z połączenia) pokazuje wszystkie
             (!o.isCompleted || qt.isNotEmpty()) && (qt.isEmpty() ||
                 o.title.lowercase().contains(qt) || o.notes.lowercase().contains(qt) ||
                 (qDigits.length >= 3 && o.phones.contains(qDigits.takeLast(9))))
-        }
+        })
     }.flowOn(kotlinx.coroutines.Dispatchers.Default) // filtrowanie poza wątkiem UI
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Statystyki liczone na żądanie (otwarcie ekranu) w tle, ze zrealizowanych zamówień w bazie. */

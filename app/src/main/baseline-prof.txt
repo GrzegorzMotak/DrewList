@@ -1,0 +1,6 @@
+# Ręczny profil bazowy (v1.28): ścieżka startu i przewijania listy – kompilacja AOT przy instalacji (ProfileInstaller, dołączony z Compose).
+Lpl/motak/zamowienia/**;
+HSPLpl/motak/zamowienia/ui/**;->**(**)**
+HSPLpl/motak/zamowienia/data/**;->**(**)**
+HSPLpl/motak/zamowienia/call/CallOverlay;->**(**)**
+HSPLpl/motak/zamowienia/call/CallHandler;->**(**)**
