@@ -52,12 +52,13 @@ fun ClientHistorySheet(vm: MainViewModel, order: Order, onDismiss: () -> Unit) {
         if (phone != null) { history = vm.clientHistory(phone); name = vm.contactName(phone) }
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        ClientHistoryContent(phone, name, history)
+        androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides vm.prefsState.value.labelsBottom) { ClientHistoryContent(phone, name, history) }
     }
 }
 
 @Composable
 fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?, startExpanded: Boolean = false) {
+    val lblBottom = LocalLabelsBottom.current
     var expanded by remember { mutableStateOf(startExpanded) }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
@@ -97,14 +98,14 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
+                    if (!lblBottom) VipPriceRow(e.vip, e.ownPrice, Modifier.padding(bottom = 4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (e.vip) { VipBadge(); Spacer(Modifier.width(8.dp)) }
                         Text(e.title.ifBlank { "(bez tytułu)" } + (if (e.kind == HistoryEntry.Kind.CANCELLED) " – rezygnacja" else "") +
                             (if (e.payLater && e.kind != HistoryEntry.Kind.CANCELLED) " – do zapłaty" else ""),
                             style = MaterialTheme.typography.bodyLarge)
                     }
-                    if (e.office || e.ownPrice != null) Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        e.ownPrice?.let { PriceBadge(it) }
+                    if (e.office || (lblBottom && (e.vip || e.ownPrice != null))) Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (lblBottom) { if (e.vip) VipBadge(); e.ownPrice?.let { PriceChip(it) } }
                         if (e.office) OfficeBadge()
                     }
                     Text(listOfNotNull((e.date?.let { "zrealizowano " + ClientHistory.fmt(it) } ?: "bez daty"),

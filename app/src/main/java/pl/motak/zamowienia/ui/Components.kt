@@ -107,9 +107,23 @@ val VipOrange = Color(0xFFFF9800)
 /** Czerwony kolor ceny własnej (do rozliczenia / paragonu): ramka kafla i etykieta „Cena: … zł”. */
 val PriceRed = Color(0xFFE53935)
 
+/** Położenie etykiet VIP / cena: true = na dole kafelka (obok daty). */
+val LocalLabelsBottom = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Chip ceny własnej: tylko kwota („1 200 zł”), w pomarańczowym stylu (ramka kafla zostaje czerwona). */
 @Composable
-fun PriceBadge(price: Double, modifier: Modifier = Modifier) {
-    TonalChip(pl.motak.zamowienia.data.NotesFields.priceLabel(price), PriceRed, PriceRed.copy(alpha = 0.16f), null, modifier)
+fun PriceChip(price: Double, modifier: Modifier = Modifier) {
+    TonalChip(pl.motak.zamowienia.data.Settlement.fmtZl(price), VipOrange, VipOrange.copy(alpha = 0.18f), null, modifier)
+}
+
+/** Etykiety VIP i ceny obok siebie w jednym rzędzie (nie nakładają się). */
+@Composable
+fun VipPriceRow(vip: Boolean, price: Double?, modifier: Modifier = Modifier) {
+    if (!vip && price == null) return
+    androidx.compose.foundation.layout.Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (vip) VipBadge()
+        price?.let { PriceChip(it) }
+    }
 }
 
 /** Etykieta „VIP” (bez ikony gwiazdki). */

@@ -155,6 +155,10 @@ class Prefs(context: Context) {
     var googleKey: String
         get() = sp.getString("googleKey", "") ?: ""
         set(v) = sp.edit().putString("googleKey", v).apply()
+    /** Położenie etykiet VIP i ceny: false = u góry (nad ilością drewna, domyślnie), true = na dole kafelka (obok daty). */
+    var labelsBottom: Boolean
+        get() = sp.getString("labels_pos", "top") == "bottom"
+        set(v) = sp.edit().putString("labels_pos", if (v) "bottom" else "top").apply()
     var showKm: Boolean
         get() = sp.getBoolean("showKm", true)
         set(v) = sp.edit().putBoolean("showKm", v).apply()
@@ -204,6 +208,9 @@ class Prefs(context: Context) {
     var priceScinki: String
         get() = sp.getString("priceScinki", "") ?: ""
         set(v) = sp.edit().putString("priceScinki", v).apply()
+    var price20: String
+        get() = sp.getString("price20", "") ?: ""
+        set(v) = sp.edit().putString("price20", v).apply()
     var price33: String
         get() = sp.getString("price33", "") ?: ""
         set(v) = sp.edit().putString("price33", v).apply()

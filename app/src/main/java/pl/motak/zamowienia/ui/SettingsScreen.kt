@@ -265,6 +265,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 iconColor = pc(LocalAppPalette.current.accent)) {
                 AppearanceOptions(p.theme, p.colorStyle, p.tileSize,
                     onTheme = { vm.prefs.theme = it }, onAccent = { vm.prefs.colorStyle = it }, onTile = { vm.prefs.tileSize = it })
+                LabelsPlacement(p.labelsBottom) { vm.prefs.labelsBottom = it }
             }
 
             // ---- lista: sposób oznaczania, wibracje
@@ -396,13 +397,14 @@ fun SettingsScreen(vm: MainViewModel) {
             CollapsibleSectionCard("Ceny (statystyki)",
                 listOfNotNull(p.price.takeIf { it.isNotBlank() }?.let { "drewno $it zł/mp" },
                     p.pricePallet.takeIf { it.isNotBlank() }?.let { "paleta $it zł" }, p.priceScinki.takeIf { it.isNotBlank() }?.let { "ścinki $it zł/mp" },
-                    p.price25.takeIf { it.isNotBlank() }?.let { "25cm: $it" }, p.price33.takeIf { it.isNotBlank() }?.let { "33cm: $it" })
+                    p.price20.takeIf { it.isNotBlank() }?.let { "20cm: $it" }, p.price25.takeIf { it.isNotBlank() }?.let { "25cm: $it" }, p.price33.takeIf { it.isNotBlank() }?.let { "33cm: $it" })
                     .joinToString(" • ").ifBlank { "Brak ceny" },
                 androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_money), iconColor = SectionColors.Yellow) {
-                Text("Zarobek w statystykach = ilość × cena asortymentu (drewno: dla 25/33 cm, jeśli ustawiona) albo cena własna zamówienia (pole „Cena” w formularzu = całkowita kwota).",
+                Text("Zarobek w statystykach = ilość × cena asortymentu (drewno: dla 20/25/33 cm, jeśli ustawiona) albo cena własna zamówienia (pole „Cena” w formularzu = całkowita kwota).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 PriceField("Drewno – cena za 1 mp (zł)", p.price) { vm.prefs.price = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PriceField("20cm (opcj.)", p.price20, Modifier.weight(1f)) { vm.prefs.price20 = it }
                     PriceField("25cm (opcj.)", p.price25, Modifier.weight(1f)) { vm.prefs.price25 = it }
                     PriceField("33cm (opcj.)", p.price33, Modifier.weight(1f)) { vm.prefs.price33 = it }
                 }
@@ -877,4 +879,17 @@ fun SimPicker(sims: List<pl.motak.zamowienia.data.SimLite>, selected: Set<String
     }
     Text("Połączenia na niewybranej karcie: bez okna, powiadomienia, karty na ekranie blokady i wyróżnienia w dzienniku. Gdy karty nie da się ustalić, informacja pokazuje się jak zwykle.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+
+/** „Etykiety VIP i ceny”: u góry (nad ilością drewna) albo na dole kafelka (obok daty). */
+@Composable
+fun LabelsPlacement(bottom: Boolean, onChange: (Boolean) -> Unit) {
+    SectionLabel("Etykiety VIP i ceny")
+    listOf(false to "U góry (nad ilością drewna)", true to "Na dole kafelka (obok daty)").forEach { (b, label) ->
+        Row(Modifier.fillMaxWidth().clickable { onChange(b) }, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.RadioButton(selected = bottom == b, onClick = { onChange(b) })
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
 }

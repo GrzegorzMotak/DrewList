@@ -1,6 +1,17 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.27 (versionCode 28) – 2026-10-09
+- Etykiety VIP i ceny: duża pomarańczowa etykieta „VIP” (pogrubiona, 16 sp) i chip z ceną własną (samą kwotą, np. „1 200 zł”, w stylu pomarańczowym)
+  obok siebie w jednym rzędzie, bez nakładania. Ramka kafla: czerwona dla ceny własnej, pomarańczowa dla VIP (VIP ma pierwszeństwo).
+  Ustawienia › Wygląd › „Etykiety VIP i ceny”: „U góry (nad ilością drewna)” (domyślnie) albo „Na dole kafelka (obok daty)”.
+  Działa na liście, w Zrealizowane / Niezapłacone, nakładce, karcie ekranu blokady i historii klienta. Usunięta stara etykieta VIP przed tytułem,
+  dzięki czemu uwagi mają pełną szerokość (do 2 linii także na kafelkach VIP).
+- Długość 20 cm obok 25 / 33 cm (+Inne) w formularzach Drewno i Palety (dodawanie, edycja, nakładka); ilość 3 mp obok 5 / 10 mp (+Inne) w Drewnie.
+  Parsowanie i statystyki rozpoznają 20cm / 3mp. Ustawienia › Ceny: nowe pole „20cm (opcj.)” obok 25 / 33 cm (brak = cena ogólna za mp).
+- Cena orientacyjna w formularzu (także w nakładce): „Cena orientacyjna: 3 × 300 = 900 zł” wg wybranej ilości, długości i cen z Ustawień
+  (drewno, palety, ścinki) oraz przycisk „Wstaw do ceny” (wpisuje kwotę w pole Cena).
+
 v1.26 (versionCode 27) – 2026-10-09
 - Uwagi widoczne w jednej linii z tytułem (lista, Zrealizowane / Niezapłacone, nakładka, karta ekranu blokady) mają ten sam rozmiar, grubość i kolor co tytuł
   (ilość / długość), a nie mniejszy szary tekst; rozdzielone „ • ”. Historia klienta nie pokazuje uwag przy tytule – bez zmian.

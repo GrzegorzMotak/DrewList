@@ -225,6 +225,7 @@ object CallOverlay {
     /** Tylko do zrzutów ekranu (Paparazzi nie zapisuje SharedPreferences). */
     @androidx.annotation.VisibleForTesting internal var styleForTest: String? = null
     @androidx.annotation.VisibleForTesting internal var darkForTest: Boolean? = null
+    @androidx.annotation.VisibleForTesting internal var labelsBottomForTest: Boolean? = null
 
     /** Ikona wektorowa podbarwiona. */
     private fun icon(ctx: Context, res: Int, color: Int, sizeDp: Int = 18) = android.widget.ImageView(ctx).apply {
@@ -842,6 +843,28 @@ object CallOverlay {
         starVipRow.addView(vipPill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
         quick.addView(starVipRow)
         quick.addView(label("Cena (zł)")); quick.addView(priceField, fieldLp())
+        // cena orientacyjna (ilość × cena z Ustawień) z przyciskiem wstawienia do pola Cena
+        val estView = TextView(ctx).apply { textSize = 13f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 2), dp(ctx, 2), 0, dp(ctx, 2)) }
+        val estBtn = pill(ctx, "Wstaw do ceny", pal.surface, pal.primary).apply { visibility = View.GONE; background = rounded(ctx, pal.surface, 8, pal.primary) }
+        quick.addView(estView); quick.addView(estBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 36)).apply { bottomMargin = dp(ctx, 8) })
+        var estTotal = 0.0
+        fun refreshEst() {
+            val e = Stats.estimate(currentTitle(), pl.motak.zamowienia.data.Prices.from(distPrefs))
+            if (e == null) { estView.visibility = View.GONE; estBtn.visibility = View.GONE; return }
+            estTotal = e.second
+            estView.text = "Cena orientacyjna: " + e.first; estView.visibility = View.VISIBLE
+            val totalTxt = Stats.fmtNum(e.second).replace(Regex("[\\s\\u00a0\\u202f]"), "")
+            estBtn.visibility = if (priceField.text.toString() == totalTxt) View.GONE else View.VISIBLE
+        }
+        estBtn.setOnClickListener { priceField.setText(Stats.fmtNum(estTotal).replace(Regex("[\\s\\u00a0\\u202f]"), "")); refreshEst() }
+        var estAttached = false
+        val estTick = object : Runnable {
+            override fun run() {
+                if (quick.isAttachedToWindow) estAttached = true else if (estAttached) return
+                refreshEst(); quick.postDelayed(this, 700)
+            }
+        }
+        quick.postDelayed(estTick, 500)
         var listId = prefs.defaultList ?: prefs.selectedLists.firstOrNull().orEmpty()
         val lists = prefs.selectedLists.map { it to (prefs.listNames[it] ?: "Lista") }.sortedBy { it.second.lowercase() }
         if (lists.size > 1) {
@@ -1307,19 +1330,28 @@ object CallOverlay {
                     if (cancelled) pal.error else pal.doneFg, if (cancelled) pal.errorBg else pal.doneBg))
             }
         }
-        if (NotesFields.isVip(o.notes)) {
-            // duża etykieta VIP obok tytułu (pomarańczowa, pogrubiona, 16 sp)
-            val titleView = box.getChildAt(0)
-            box.removeViewAt(0)
-            val titleRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
-            titleRow.addView(TextView(ctx).apply {
+        // etykiety VIP i ceny obok siebie: u góry (nad ilością) albo na dole (obok daty) wg Ustawień › Wygląd
+        run {
+            val vipNow = NotesFields.isVip(o.notes); val priceNow = NotesFields.price(o.notes)
+            if (!vipNow && priceNow == null) return@run
+            val orange = 0xFFFF9800.toInt()
+            fun vipView() = TextView(ctx).apply {
                 text = "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
-                background = rounded(ctx, 0xFFFF9800.toInt(), 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(ctx, 8); topMargin = dp(ctx, 1) })
-            titleRow.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            box.addView(titleRow, 0)
+                background = rounded(ctx, orange, 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
+            }
+            fun priceView() = chip(ctx, pl.motak.zamowienia.data.Settlement.fmtZl(priceNow ?: 0.0), orange, 0x2EFF9800)
+            val bottom = labelsBottomForTest ?: pl.motak.zamowienia.data.Prefs(ctx).labelsBottom
+            val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(ctx, 8) } }
+            if (bottom) {
+                if (vipNow) addChip(vipView().also { it.layoutParams = lp() })
+                if (priceNow != null) addChip(priceView())
+            } else {
+                val rowTop = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(ctx, 4)) }
+                if (vipNow) rowTop.addView(vipView(), lp())
+                if (priceNow != null) rowTop.addView(priceView(), lp())
+                box.addView(rowTop, 0)
+            }
         }
-        NotesFields.price(o.notes)?.let { addChip(chip(ctx, NotesFields.priceLabel(it), 0xFFE53935.toInt(), 0x29E53935)) }
         if (NotesFields.isPayLater(o.notes) && !cancelled) addChip(chip(ctx, "Zapłaci później", pal.payFg, pal.payBg))
         if (NotesFields.isOffice(o.notes) && !cancelled) addChip(chip(ctx, "Biuro", pal.infoFg, pal.infoBg))
         if (chips.childCount > 0) below.addView(chips)

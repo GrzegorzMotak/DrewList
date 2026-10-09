@@ -479,6 +479,14 @@ fun EditOrderContent(
                     leadingIcon = { LoadDot(LoadColors.of(f.used + newMp, prefs.limit, true)) },
                 )
             }
+            val est = remember(form.title, prefs.price, prefs.price20, prefs.price25, prefs.price33, prefs.pricePallet, prefs.priceScinki) { Stats.estimate(form.title, pl.motak.zamowienia.data.Prices.from(prefs)) }
+            est?.let { (txt, total) ->
+                val totalTxt = Stats.fmtNum(total).replace(Regex("[\\s\\u00a0\\u202f]"), "")
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    androidx.compose.material3.AssistChip(onClick = {}, label = { Text("Cena orientacyjna: $txt") })
+                    if (form.price != totalTxt) androidx.compose.material3.TextButton(onClick = { form.price = totalTxt }) { Text("Wstaw do ceny") }
+                }
+            }
             OutlinedTextField(
                 form.price, { form.price = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
                 label = { Text("Cena (zł) – całkowita kwota zamówienia, opcjonalnie") },

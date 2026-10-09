@@ -36,7 +36,7 @@ data class StatsResult(
     val unpaidOrders: List<Order> = emptyList(),
 )
 
-data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pallet: Double? = null, val scinki: Double? = null) {
+data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pallet: Double? = null, val scinki: Double? = null, val p20: Double? = null) {
     /** Domyślna cena jednostkowa wg asortymentu (drewno: mp, palety: szt., ścinki: mp). */
     fun forTitle(title: String): Double? {
         when (Assortment.ofTitle(title)) {
@@ -46,6 +46,7 @@ data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pal
         }
         val len = TitleParts.parse(title).length
         return when (len) {
+            "20cm" -> p20 ?: base
             "25cm" -> p25 ?: base
             "33cm" -> p33 ?: base
             else -> base
@@ -54,7 +55,8 @@ data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pal
 
     companion object {
         fun parse(s: String): Double? = s.trim().replace(Regex("[\\s\\u00a0\\u202f]"), "").replace(',', '.').toDoubleOrNull()
-        fun from(prefs: Prefs) = Prices(parse(prefs.price), parse(prefs.price25), parse(prefs.price33), parse(prefs.pricePallet), parse(prefs.priceScinki))
+        fun from(prefs: Prefs) = Prices(parse(prefs.price), parse(prefs.price25), parse(prefs.price33), parse(prefs.pricePallet), parse(prefs.priceScinki), parse(prefs.price20))
+        fun from(p: pl.motak.zamowienia.ui.PrefsState) = Prices(parse(p.price), parse(p.price25), parse(p.price33), parse(p.pricePallet), parse(p.priceScinki), parse(p.price20))
     }
 }
 
@@ -174,7 +176,7 @@ object Stats {
             year = acc(dated.filter { it.second.year == today.year }.map { it.first }),
             weekDays = weekDays.toList(),
             yearMonths = months.toList(),
-            missingPrice = (prices.base == null && prices.p25 == null && prices.p33 == null) || plannedMissing ||
+            missingPrice = (prices.base == null && prices.p25 == null && prices.p33 == null && prices.p20 == null) || plannedMissing ||
                 deliveries.any { it.pricePerMp == null && it.mp > 0 },
             cancelledMonth = orders.filter { !it.deleted && it.isCancelled }.distinctBy { it.remoteId ?: "local:${it.localId}" }.count { o ->
                 completionDateOrNull(o)?.let { it.year == today.year && it.month == today.month } == true
@@ -187,6 +189,15 @@ object Stats {
 
     /** " • 42,5 mp" albo "" gdy suma = 0. */
     fun mpSuffix(orders: List<Order>): String = qtySum(orders).let { if (it.isZero) "" else " • " + it.label() }
+
+    /** Cena orientacyjna dla tytułu: „3 × 300 = 900 zł” (null, gdy brak ilości albo ceny w Ustawieniach / asortyment „Inne”). */
+    fun estimate(title: String, prices: Prices): Pair<String, Double>? {
+        if (Assortment.ofTitle(title) == Assortment.INNE) return null
+        val units = units(title); val unit = prices.forTitle(title) ?: return null
+        if (units <= 0 || unit <= 0) return null
+        val total = units * unit
+        return (fmtNum(units) + " × " + fmtNum(unit) + " = " + Settlement.fmtZl(total)) to total
+    }
 
     fun fmtNum(v: Double): String = DecimalFormat("#,##0.##", pl).format(v)
 

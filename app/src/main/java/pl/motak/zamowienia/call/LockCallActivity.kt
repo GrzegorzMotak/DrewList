@@ -102,6 +102,7 @@ class LockCallActivity : ComponentActivity() {
         val sysDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         setContent {
             ZamowieniaTheme(dark = prefs.isDark(sysDark), style = prefs.colorStyle) {
+              androidx.compose.runtime.CompositionLocalProvider(pl.motak.zamowienia.ui.LocalLabelsBottom provides prefs.labelsBottom) {
                 LockCallContent(
                     number = number, name = name, orders = orders, history = history,
                     onClose = { finish() },
@@ -114,6 +115,7 @@ class LockCallActivity : ComponentActivity() {
                         lifecycleScope.launch { withContext(Dispatchers.IO) { OrderRepository(this@LockCallActivity).setStarred(o, !o.starred) } }
                     },
                 )
+              }
             }
         }
     }
@@ -216,8 +218,9 @@ fun LockCallContent(
                 GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp), border = cardOutline, borderWidth = if (cardOutline != null) 1.5.dp else 1.dp) {
                     Column(Modifier.padding(14.dp)) {
                         val prev = Format.notesPreview(o.notes).replace('\n', ' ')
+                        val lblBottom = pl.motak.zamowienia.ui.LocalLabelsBottom.current
+                        if (!lblBottom) pl.motak.zamowienia.ui.VipPriceRow(vipCard, cardPrice, Modifier.padding(bottom = 4.dp))
                         Row(verticalAlignment = Alignment.Top) {
-                        if (vipCard) pl.motak.zamowienia.ui.VipBadge(Modifier.padding(end = 8.dp, top = 2.dp))
                         Box(Modifier.weight(1f)) {
                         val tc = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                         Text(androidx.compose.ui.text.buildAnnotatedString {
@@ -240,12 +243,13 @@ fun LockCallContent(
                             Format.due(o.due)?.let { add(Triple(it, pc(p.sub), pc(p.glass))) }
                             if (o.isCancelled) add(Triple("Rezygnacja", pc(p.error), pc(p.errorBg)))
                             else if (o.isCompleted) add(Triple("Zrealizowane", pc(p.okFg), pc(p.okBg)))
-                            NotesFields.price(o.notes)?.let { add(Triple(NotesFields.priceLabel(it), pl.motak.zamowienia.ui.PriceRed, pl.motak.zamowienia.ui.PriceRed.copy(alpha = 0.16f))) }
                             if (o.isPayLater && !o.isCancelled) add(Triple("Zapłaci później", pc(p.payFg), pc(p.payBg)))
                             if (NotesFields.isOffice(o.notes) && !o.isCancelled) add(Triple("Biuro", pc(p.infoFg), pc(p.infoBg)))
                         }
-                        if (chips.isNotEmpty()) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            chips.forEach { (t, fg, bg) -> TonalChip(t, fg, bg) }
+                        if (chips.isNotEmpty() || (lblBottom && (vipCard || cardPrice != null))) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            chips.take(1).forEach { (t, fg, bg) -> TonalChip(t, fg, bg) }
+                            if (lblBottom) { if (vipCard) pl.motak.zamowienia.ui.VipBadge(); cardPrice?.let { pl.motak.zamowienia.ui.PriceChip(it) } }
+                            chips.drop(1).forEach { (t, fg, bg) -> TonalChip(t, fg, bg) }
                         }
                     }
                 }

@@ -9,8 +9,8 @@ data class TitleParts(val amount: String, val length: String) {
 
     companion object {
         const val OTHER = "Inne"
-        val AMOUNTS = listOf("5mp", "10mp")
-        val LENGTHS = listOf("25cm", "33cm")
+        val AMOUNTS = listOf("3mp", "5mp", "10mp")
+        val LENGTHS = listOf("20cm", "25cm", "33cm")
         private val lengthToken = Regex("""(\d+(?:[.,]\d+)?)\s*cm\b""", RegexOption.IGNORE_CASE)
         private val amountOnly = Regex("""^(\d+(?:[.,]\d+)?)\s*mp$""", RegexOption.IGNORE_CASE)
 

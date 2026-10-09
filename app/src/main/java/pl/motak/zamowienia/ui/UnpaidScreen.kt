@@ -82,7 +82,7 @@ fun UnpaidContent(
     val groups = remember(unpaid) { OrderGroups.group(unpaid) }
     val qty = remember(unpaid) { Stats.qtySum(unpaid) }
     val amount = remember(unpaid, prices) { unpaid.sumOf { Stats.amount(it, prices) } }
-    androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics) {
     val buzzUndo = rememberBuzz(undo = true)
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     val undoScope = androidx.compose.runtime.rememberCoroutineScope()
