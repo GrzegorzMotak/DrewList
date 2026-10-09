@@ -1,5 +1,6 @@
 package pl.motak.zamowienia.call
 
+import androidx.compose.ui.text.withStyle
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -205,12 +206,13 @@ fun LockCallContent(
             sorted.forEach { o ->
                 GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     Column(Modifier.padding(14.dp)) {
-                        Text(o.title.ifBlank { "(bez tytułu)" }, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                            textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-                        val prev = Format.notesPreview(o.notes)
-                        if (prev.isNotBlank()) Text(prev, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        val prev = Format.notesPreview(o.notes).replace('\n', ' ')
+                        val tc = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                        Text(androidx.compose.ui.text.buildAnnotatedString {
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = tc, fontWeight = FontWeight.SemiBold,
+                                textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)) { append(o.title.ifBlank { "(bez tytułu)" }) }
+                            if (prev.isNotBlank()) withStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Normal)) { append("  "); append(prev) }
+                        }, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() } ?: number
                         val address = NotesFields.address(o.notes)
                         ContactRow(phone, address, Modifier.padding(top = 10.dp), onDial = onDial, onNavigate = onNavigate)

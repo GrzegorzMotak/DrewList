@@ -1,5 +1,6 @@
 package pl.motak.zamowienia.ui
 
+import androidx.compose.ui.text.withStyle
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
@@ -656,29 +657,29 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
         Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.Top) {
             CheckCircle(o, onToggle)
             Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 6.dp)) {
+                // tytuł (pogrubiony) i uwagi (zwykłe, jaśniejsze) w jednym tekście: „5mp 25cm Uwagi”
+                val preview = if (expanded) pl.motak.zamowienia.data.NotesFields.fullText(o.notes) else Format.notesPreview(o.notes)
+                val titleStyle = when (ts) {
+                    TileSize.LARGE -> MaterialTheme.typography.titleLarge
+                    TileSize.COMPACT -> MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    else -> MaterialTheme.typography.titleMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(17f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
+                val titleColor = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                val noteColor = MaterialTheme.colorScheme.onSurfaceVariant
+                val inline = androidx.compose.ui.text.buildAnnotatedString {
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = titleColor, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)) {
+                        append(o.title.ifBlank { "(bez tytułu)" })
+                    }
+                    if (preview.isNotBlank()) withStyle(androidx.compose.ui.text.SpanStyle(color = noteColor, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)) {
+                        append("  "); append(if (expanded) preview else preview.replace('\n', ' '))
+                    }
+                }
                 Text(
-                    o.title.ifBlank { "(bez tytułu)" },
-                    style = when (ts) {
-                        TileSize.LARGE -> MaterialTheme.typography.titleLarge
-                        TileSize.COMPACT -> MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        else -> MaterialTheme.typography.titleMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(17f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    },
-                    color = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                    inline, style = titleStyle,
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
                 )
-                // rozwinięty: cała treść uwag (także linia, z której zgadnięto adres), bez skracania
-                val preview = if (expanded) pl.motak.zamowienia.data.NotesFields.fullText(o.notes) else Format.notesPreview(o.notes)
-                if (preview.isNotBlank() && (ts != TileSize.COMPACT || expanded)) {
-                    Text(
-                        preview, maxLines = if (expanded) Int.MAX_VALUE else 2,
-                        overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
-                        style = if (ts == TileSize.LARGE || big) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
             }
             StarButton(o.starred, onStar)
             OrderMenu(o, onClick, onToggle, onCancel, onDelete, onStar)

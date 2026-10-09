@@ -927,22 +927,24 @@ object CallOverlay {
                 android.widget.FrameLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22), Gravity.CENTER))
         }
         row.addView(more, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 48)))
+        // tytuł (pogrubiony) + uwagi (zwykłe, jaśniejsze) w jednym tekście: „5mp 25cm Uwagi”
+        val preview = Format.notesPreview(o.notes).replace('\n', ' ')
         box.addView(TextView(ctx).apply {
-            text = o.title.ifBlank { "(bez tytułu)" }
-            textSize = 17f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(if (o.isCompleted) pal.sub else pal.text)
-            if (o.isCompleted) paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+            val t = o.title.ifBlank { "(bez tytułu)" }
+            val sp = android.text.SpannableStringBuilder(t)
+            val titleColor = if (o.isCompleted) pal.sub else pal.text
+            sp.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, t.length, 0)
+            sp.setSpan(android.text.style.ForegroundColorSpan(titleColor), 0, t.length, 0)
+            if (o.isCompleted) sp.setSpan(android.text.style.StrikethroughSpan(), 0, t.length, 0)
+            if (preview.isNotBlank()) {
+                val st = sp.length
+                sp.append("  ").append(preview)
+                sp.setSpan(android.text.style.StyleSpan(Typeface.NORMAL), st, sp.length, 0)
+                sp.setSpan(android.text.style.ForegroundColorSpan(pal.sub), st, sp.length, 0)
+            }
+            text = sp
+            textSize = 16f
         })
-        val preview = Format.notesPreview(o.notes)
-        if (preview.isNotBlank()) {
-            box.addView(TextView(ctx).apply {
-                text = preview // całe uwagi (nakładka jest przewijana)
-                textSize = 14f
-                setTextColor(pal.sub)
-                setPadding(0, dp(ctx, 2), 0, 0)
-            })
-        }
         // ---- telefon (wypełniony akcentem) / adres (antracyt, ikona w kolorze akcentu): duże przyciski
         val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }
         val address = NotesFields.address(o.notes)

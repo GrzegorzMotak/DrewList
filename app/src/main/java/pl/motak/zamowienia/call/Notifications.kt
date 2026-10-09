@@ -86,6 +86,7 @@ object Notifications {
             o != null -> {
                 val mp = pl.motak.zamowienia.data.Stats.mp(o.title)
                 o.title.ifBlank { "(bez tytułu)" } +
+                    Format.notesPreview(o.notes).replace('\n', ' ').take(90).let { if (it.isNotBlank()) "  $it" else "" } +
                     (if (mp > 0 && !o.title.contains("mp")) " • " + pl.motak.zamowienia.data.Stats.fmtMp(mp) else "") +
                     (if (o.isCompleted) " • zrealizowane" else "") +
                     (if (orders.size > 1) "  (+${orders.size - 1})" else "")

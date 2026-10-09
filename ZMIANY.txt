@@ -11,6 +11,9 @@ v1.14 (versionCode 15) – 2026-10-04
   • Nic.
 - Po odblokowaniu działa dotychczasowa nakładka. Powiadomienie i karta znikają po zakończeniu rozmowy.
 - Nowy kanał powiadomień „Dzwoniący klient (ekran blokady)” – wysoka ważność, widoczny na ekranie blokady, bez dźwięku.
+- Uwagi wyświetlane w tej samej linii co tytuł („5mp 25cm Uwagi”): tytuł pogrubiony, uwagi zwykłą, jaśniejszą czcionką,
+  zawijane (zwinięte do 2 linii, rozwinięte w całości) – na liście, w Zrealizowanych, Niezapłaconych, nakładce
+  (wszystkie tryby), karcie pełnoekranowej i powiadomieniu na ekranie blokady. Linie Tel:/Adres: nadal ukryte.
 - Zgody: wskazówka dla Samsunga (One UI) – włącz „Pokaż zawartość” powiadomień na ekranie blokady.
 
 v1.13 (versionCode 14) – 2026-10-04
