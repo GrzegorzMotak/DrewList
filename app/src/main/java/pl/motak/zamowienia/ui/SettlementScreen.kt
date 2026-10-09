@@ -146,6 +146,7 @@ fun SettlementScreen(vm: MainViewModel) {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + number.trim())).putExtra("sms_body", text)) }
         },
         onReset = { confirmReset = true },
+        header = { KasaEarnings(vm, all, prices) },
     )
 }
 
@@ -156,14 +157,17 @@ fun SettlementContent(
     counts: MutableMap<Int, Int>, coins: Boolean, onCoins: (Boolean) -> Unit,
     number: String, onNumber: (String) -> Unit, smsText: String, history: List<Settlement.Entry>,
     onBack: () -> Unit, onSend: () -> Unit, onOpenSms: () -> Unit, onReset: () -> Unit,
+    header: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
 ) {
     val counted = Settlement.countedTotal(counts)
     val anyCounted = counts.values.any { it > 0 }
     val diff = counted - expected
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Rozliczenie") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wróć") } })
+        GlassTopBar("Kasa", onBack, "Zarobek, rozliczenie, zaległości")
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            header()
+            Text("Rozliczenie", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Powinno być w saszetce", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

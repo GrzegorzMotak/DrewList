@@ -1,6 +1,13 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.18 (versionCode 19) – 2026-10-09
+- Nowa ikona „$” na górnym pasku listy → ekran „Kasa”: wszystko o pieniądzach – zarobek (dziś, tydzień, miesiąc, rok) jako Gotówka / Biuro / Do zapłaty,
+  gotówka dzień po dniu (7 dni), Rozliczenie (kalkulator banknotów, SMS, historia 5 dni, zaległości). Przycisk „Rozliczenie ›” zniknął z listy.
+- Statystyki (ikona wykresu) – tylko ilości dostaw: mp drewna / palety / mp ścinek, widoki Dzień / Tydzień / Miesiąc / Rok, strzałki do przeglądania okresów,
+  wykres (wybór serii Drewno / Palety / Ścinki), dotknięcie słupka otwiera dostawy z tego dnia / miesiąca, lista dostaw w okresie.
+  Usunięto kwoty zł, gotówkę, Biuro i „Do zapłaty”. Rezygnacje nadal pomijane.
+
 v1.17 (versionCode 18) – 2026-10-09
 - Gwiazdka przy każdym zamówieniu w nakładce połączenia oraz na ekranie blokady (przycisk „★ Gwiazdka” w powiadomieniu
   i gwiazdka na karcie pełnoekranowej): ustawia „Gwiazdka: tak”, zamówienie od razu idzie na górę listy, zapis i synchronizacja z Google od ręki.

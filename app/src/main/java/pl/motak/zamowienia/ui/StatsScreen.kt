@@ -50,112 +50,119 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.motak.zamowienia.data.Period
 import pl.motak.zamowienia.data.Stats
 import pl.motak.zamowienia.data.StatsResult
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.mutableStateOf
+import pl.motak.zamowienia.data.NotesFields
+import pl.motak.zamowienia.data.QtyStats
+import pl.motak.zamowienia.data.isCancelled
 import java.time.LocalDate
 
 @Composable
 fun StatsScreen(vm: MainViewModel) {
-    val st by vm.stats.collectAsStateWithLifecycle()
-    androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadStats() }
-    val s = st ?: run {
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.CircularProgressIndicator()
-        }
-        return
-    }
-    StatsContent(s, onBack = { vm.screen.value = Screen.List }, onSettings = { vm.screen.value = Screen.Settings })
+    val all by vm.repo.observeAll().collectAsStateWithLifecycle(emptyList())
+    val items = remember(all) { QtyStats.items(all) }
+    val cancelled = remember(all) { all.count { it.isCompleted && !it.deleted && it.isCancelled && Stats.completionDateOrNull(it)?.let { d -> d.month == LocalDate.now().month && d.year == LocalDate.now().year } == true } }
+    StatsContent(items, cancelled, onBack = { vm.screen.value = Screen.List })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, today: LocalDate = LocalDate.now()) {
-    Scaffold(topBar = {
-        GlassTopBar("Statystyki", onBack, "Zrealizowane dostawy i zarobek")
-    }) { pad ->
+fun StatsContent(
+    items: List<QtyStats.Item>, cancelledMonth: Int, onBack: () -> Unit, today: LocalDate = LocalDate.now(),
+    initialMode: QtyStats.Mode = QtyStats.Mode.WEEK, initialShowList: Boolean = false,
+) {
+    var mode by remember { mutableStateOf(initialMode) }
+    var anchor by remember { mutableStateOf(today) }
+    var kind by remember { mutableStateOf(QtyStats.Kind.DREWNO) }
+    var showList by remember { mutableStateOf(initialShowList) }
+    val pal = LocalAppPalette.current
+    val (from, to) = QtyStats.range(mode, anchor)
+    val total = QtyStats.sum(items, from, to)
+    val buckets = QtyStats.buckets(mode, anchor)
+    val values = QtyStats.series(items, buckets, kind)
+    val highlight = buckets.indexOfFirst { today in it.from..it.to }.takeIf { mode != QtyStats.Mode.DAY } ?: buckets.indexOfFirst { anchor in it.from..it.to }
+    val periodLabel = when (mode) {
+        QtyStats.Mode.DAY -> DateLabels.long(anchor)
+        QtyStats.Mode.WEEK -> "${from.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))} – ${to.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))}"
+        QtyStats.Mode.MONTH -> anchor.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.forLanguageTag("pl-PL")).replaceFirstChar { it.uppercase() } + " ${anchor.year}"
+        QtyStats.Mode.YEAR -> "Rok ${anchor.year}"
+    }
+    val list = QtyStats.inRange(items, from, to).sortedWith(compareByDescending<QtyStats.Item> { it.date }.thenBy { it.order.title })
+    Scaffold(topBar = { GlassTopBar("Statystyki", onBack, "Ilości zrealizowanych dostaw") }) { padd ->
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.padding(padd).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // ---- Dzisiaj (wyróżnione)
-            val pal = LocalAppPalette.current
-            GlassPanel(Modifier.fillMaxWidth(), border = pc(pal.accentBorder).copy(alpha = 0.5f)) {
-                Column(Modifier.padding(20.dp)) {
-                    Text("DZISIAJ", style = MaterialTheme.typography.labelLarge, color = pc(pal.accentText))
-                    Text(Stats.fmtMoney(s.today.money), style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = pc(pal.accentText))
-                    Text("${qtyLabel(s.today)} • ${dostawy(s.today.count)} zrealizowanych", style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.secondary)
-                    if (s.today.office > 0) Text("Biuro: ${Stats.fmtMoney(s.today.office)} (poza gotówką)", style = MaterialTheme.typography.bodyMedium,
-                        color = pc(pal.infoFg))
-                    Spacer(Modifier.height(12.dp))
-                    Surface(shape = MaterialTheme.shapes.medium, color = pc(pal.tile), border = androidx.compose.foundation.BorderStroke(1.dp, pc(pal.glassBorder))) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.DateRange, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text("Zaplanowane na dziś (${s.plannedToday.count})", style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${qtyLabel(s.plannedToday)} • ${Stats.fmtMoney(s.plannedToday.money)}",
-                                    style = MaterialTheme.typography.titleMedium)
-                            }
-                        }
-                    }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                QtyStats.Mode.entries.forEachIndexed { i, m ->
+                    SegmentedButton(selected = mode == m, onClick = { mode = m; showList = false },
+                        shape = SegmentedButtonDefaults.itemShape(i, QtyStats.Mode.entries.size)) { Text(m.label, maxLines = 1) }
                 }
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PeriodCard("Ten tydzień", s.week, Modifier.weight(1f))
-                PeriodCard("Ten miesiąc", s.month, Modifier.weight(1f))
+            GlassPanel(Modifier.fillMaxWidth(), border = pc(pal.accentBorder).copy(alpha = 0.5f)) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { anchor = QtyStats.shift(mode, anchor, -1); showList = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Poprzedni okres") }
+                        Text(periodLabel, Modifier.weight(1f).clickable { anchor = today; showList = false }, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            style = MaterialTheme.typography.titleMedium, color = pc(pal.accentText))
+                        IconButton(onClick = { anchor = QtyStats.shift(mode, anchor, 1); showList = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Następny okres", Modifier.rotate(180f)) }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        QtyBlock(Stats.fmtNum(total.mp), "mp drewna")
+                        QtyBlock(Stats.fmtNum(total.pal), "palet")
+                        QtyBlock(Stats.fmtNum(total.scinki), "mp ścinek")
+                    }
+                    Text(dostawy(list.size) + (if (total.inne > 0) " • ${total.inne} inne" else ""), Modifier.fillMaxWidth().padding(top = 6.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            PeriodCard("Rok ${today.year}", s.year, Modifier.fillMaxWidth())
-            if (s.unpaid.count > 0) UnpaidCard(s)
-            if (s.cancelledMonth > 0) {
-                Text(
-                    "Rezygnacje w tym miesiącu: ${s.cancelledMonth} (nie są liczone w statystykach)",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-
-            // ---- wykres
-            var tab by remember { mutableIntStateOf(0) }
             FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        listOf("Tydzień", "Rok").forEachIndexed { i, label ->
-                            SegmentedButton(
-                                selected = tab == i, onClick = { tab = i },
-                                shape = SegmentedButtonDefaults.itemShape(i, 2),
-                            ) { Text(label) }
-                        }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QtyStats.Kind.entries.forEach { k -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k.label, maxLines = 1) }) }
                     }
-                    if (tab == 0) BarChart(s.weekDays, listOf("pn", "wt", "śr", "cz", "pt", "sb", "nd"), today.dayOfWeek.value - 1)
-                    else BarChart(s.yearMonths, listOf("sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"), today.monthValue - 1)
-                    Text("mp zrealizowanych dostaw • dane zapisane tylko w telefonie",
+                    BarChart(values, buckets.map { it.label }, highlight, onBar = { i ->
+                        val b = buckets[i]
+                        if (mode == QtyStats.Mode.YEAR) { mode = QtyStats.Mode.MONTH; anchor = b.from } else { mode = QtyStats.Mode.DAY; anchor = b.from }
+                        showList = true
+                    })
+                    Text("Dotknij słupka, aby zobaczyć dostawy z tego okresu • dane zapisane tylko w telefonie",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            TextButton(onClick = onSettings) { Text("Zmień ceny w Ustawieniach") }
+            FlatCard(onClick = { showList = !showList }, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text((if (showList) "▴ " else "▾ ") + "Dostawy w okresie (${list.size})", style = MaterialTheme.typography.titleMedium)
+                    if (showList) {
+                        if (list.isEmpty()) Text("Brak dostaw w tym okresie.", style = MaterialTheme.typography.bodyMedium)
+                        list.forEach { i ->
+                            Text(listOfNotNull(pl.motak.zamowienia.data.ClientHistory.fmt(i.date), i.order.title.ifBlank { "(bez tytułu)" },
+                                NotesFields.address(i.order.notes)).joinToString(" • "), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+            if (cancelledMonth > 0) Text("Rezygnacje w tym miesiącu: $cancelledMonth (nie są liczone w statystykach)",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
     }
 }
 
 @Composable
-private fun PeriodCard(title: String, p: Period, modifier: Modifier = Modifier) {
-    FlatCard(shape = MaterialTheme.shapes.large, modifier = modifier) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(4.dp))
-            Text(qtyLabel(p), style = MaterialTheme.typography.headlineSmall.copy(fontSize = if (p.pal > 0 || p.scinki > 0 || p.inne > 0) 17.sp else 24.sp))
-            Text("Gotówka: " + Stats.fmtMoney(p.money), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            if (p.office > 0) Text("Biuro: " + Stats.fmtMoney(p.office), style = MaterialTheme.typography.bodyMedium, color = pc(LocalAppPalette.current.infoFg))
-            Text(dostawy(p.count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (p.unpaidMp > 0) Text("w tym ${Stats.fmtMp(p.unpaidMp)} do zapłaty (bez kwoty)", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary)
-        }
+private fun QtyBlock(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun BarChart(values: List<Double>, labels: List<String>, highlight: Int) {
+private fun BarChart(values: List<Double>, labels: List<String>, highlight: Int, onBar: (Int) -> Unit = {}) {
     val max = (values.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
     val barColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val hiColor = MaterialTheme.colorScheme.primary
@@ -164,13 +171,13 @@ private fun BarChart(values: List<Double>, labels: List<String>, highlight: Int)
         Row(Modifier.fillMaxWidth()) {
             values.forEach { v ->
                 Text(
-                    if (v > 0) Stats.fmtMp(v).removeSuffix(" mp") else "",
+                    if (v > 0 && values.size <= 12) Stats.fmtNum(v) else "",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f), maxLines = 1,
                 )
             }
         }
-        Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(150.dp).pointerInput(values.size) { detectTapGestures { o -> onBar(((o.x / size.width) * values.size).toInt().coerceIn(0, values.size - 1)) } }) {
             val n = values.size
             val slot = size.width / n
             val bw = slot * 0.6f
@@ -206,28 +213,3 @@ fun dostawy(n: Int): String {
     return "$n $word"
 }
 
-/** "Do zapłaty" – zrealizowane z "Zapłaci później"; po rozwinięciu lista. Zarobek liczony dopiero po "Zapłacono". */
-@Composable
-private fun UnpaidCard(s: StatsResult) {
-    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    FlatCard(onClick = { open = !open }, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PayLaterBadge()
-                Spacer(Modifier.width(8.dp))
-                Text(if (open) "▴" else "▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text("Do zapłaty: ${qtyLabel(s.unpaid)} • ${Stats.fmtMoney(s.unpaid.money)} (${dostawy(s.unpaid.count)})",
-                style = MaterialTheme.typography.titleMedium)
-            Text("Nie liczone w zarobku. Po „Zapłacono” zarobek liczy się w dniu zapłaty.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (open) s.unpaidOrders.forEach { o ->
-                val date = Stats.completionDateOrNull(o)?.let { pl.motak.zamowienia.data.ClientHistory.fmt(it) } ?: "bez daty"
-                val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }
-                Text(listOfNotNull(date, o.title.ifBlank { "(bez tytułu)" }, phone).joinToString(" • "), style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
-}
-
-private fun qtyLabel(p: Period) = p.qty.label().ifBlank { "0 mp" }

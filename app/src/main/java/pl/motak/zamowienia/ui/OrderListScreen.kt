@@ -268,6 +268,7 @@ fun OrderListContent(
                                     style = if (collapsed) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
                                 SyncIndicator(prefs, syncing, onSync)
                             }
+                            GlassIconButton(onSettlement, "Kasa") { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_coin), "Kasa", Modifier.size(20.dp)) }
                             GlassIconButton(onStats, "Statystyki") { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), "Statystyki", Modifier.size(20.dp)) }
                             Spacer(Modifier.width(8.dp))
                             GlassIconButton(onSettings, "Ustawienia") { Icon(Icons.Default.Settings, "Ustawienia", Modifier.size(20.dp)) }
@@ -330,7 +331,6 @@ fun OrderListContent(
                 ) {
                     GlassPill("Zrealizowane ›", pc(pal.okFg), Icons.Default.Check, onToggleShowDone)
                     GlassPill("Niezapłacone ›", pc(pal.payFg), androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), onUnpaid)
-                    GlassPill("Rozliczenie ›", pc(pal.accentText), Icons.Default.Check, onSettlement)
                 }
             }
         },
