@@ -103,6 +103,14 @@ class EditFormState(
     /** Cena własna = całkowita kwota zamówienia (zł); puste = cena domyślna z Ustawień. */
     var price by mutableStateOf("")
     var payMode by mutableStateOf(PayMode.CASH)
+    /** Dokument: null = brak, paragon albo faktura (+ NIP i firma). */
+    var docKind by mutableStateOf<pl.motak.zamowienia.data.DocKind?>(null)
+    var nip by mutableStateOf("")
+    var firma by mutableStateOf("")
+    val nipOk: Boolean get() = docKind != pl.motak.zamowienia.data.DocKind.INVOICE || nip.isBlank() || pl.motak.zamowienia.data.Nip.isValid(nip)
+    fun docInfo(): pl.motak.zamowienia.data.DocInfo? = docKind?.let { k ->
+        pl.motak.zamowienia.data.DocInfo(k, pl.motak.zamowienia.data.Nip.digits(nip).takeIf { it.isNotEmpty() }, firma.trim().ifEmpty { null })
+    }
     var amountChoice by mutableStateOf("")
     var amountCustom by mutableStateOf("")
     var lengthChoice by mutableStateOf("")
@@ -154,10 +162,10 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     var loaded by remember { mutableStateOf<Order?>(null) }
     var ready by remember { mutableStateOf(id == null) }
     val form = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver(
-        save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address, it.assortment.name, it.vip.toString(), it.price, it.payMode.name) }, // title -> setTitle
+        save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address, it.assortment.name, it.vip.toString(), it.price, it.payMode.name, it.docKind?.key ?: "", it.nip, it.firma) }, // title -> setTitle
         restore = {
             EditFormState(it[0], it[1], it[2], it[3].ifBlank { null }, it[4].toBoolean(), it[5], it[6], Assortment.valueOf(it[7])).also { f ->
-                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10])
+                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10]); f.docKind = pl.motak.zamowienia.data.DocKind.of(it[11]); f.nip = it[12]; f.firma = it[13]
             }
         }
     )) {
@@ -176,6 +184,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 form.cancelled = o.isCompleted && NotesFields.isCancelled(o.notes)
                 form.starred = o.starred
                 form.payMode = NotesFields.payMode(o.notes)
+                NotesFields.doc(o.notes).let { d -> form.docKind = d?.kind; form.nip = d?.nip?.let { pl.motak.zamowienia.data.Nip.format(it) }.orEmpty(); form.firma = d?.firma.orEmpty() }
                 form.notes = NotesFields.withoutExtra(NotesFields.withoutPayLines(NotesFields.withoutStarLine(NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes)))))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
                 form.phone = PhoneUtils.fromColumn(o.phones).ifEmpty { PhoneUtils.extractAll(o.notes) }.joinToString(", ") { PhoneUtils.pretty(it) }
             }
@@ -257,6 +266,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 e.notes?.let { form.notes = it }
                 e.ownPrice?.let { form.price = Stats.fmtNum(it).replace(" ", "") }
                 if (e.vip) form.vip = true
+                e.doc?.let { d -> form.docKind = d.kind; form.nip = d.nip?.let { pl.motak.zamowienia.data.Nip.format(it) }.orEmpty(); form.firma = d.firma.orEmpty() }
                 val typed = PhoneUtils.splitNumbers(form.phone)
                 val all = (typed + e.phones).distinct()
                 if (all.size > typed.size) form.phone = all.joinToString(", ") { PhoneUtils.pretty(it) }
@@ -282,7 +292,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
             vm.setCancelled(
                 base.copy(
                     title = form.title.trim(),
-                    notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km), form.address)), form.payMode),
+                    notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km, form.docInfo()), form.address)), form.payMode),
                     due = form.due,
                     starred = form.starred,
                     listId = if (base.remoteId == null) form.listId else base.listId,
@@ -296,7 +306,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 base.copy(
                     title = form.title.trim(),
                     notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes,
-                        NotesFields.withCancelled(NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km), form.address), form.cancelled && form.done)), form.payMode),
+                        NotesFields.withCancelled(NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km, form.docInfo()), form.address), form.cancelled && form.done)), form.payMode),
                     due = form.due,
                     status = if (form.done) Order.STATUS_DONE else Order.STATUS_OPEN,
                     starred = form.starred,
@@ -376,7 +386,7 @@ fun EditOrderContent(
                             val warn = if (d != null && !form.done) pl.motak.zamowienia.data.Holidays.warning(d, prefs.isWorking(d), prefs.holidayName(d)) else null
                             if (warn != null) offDayWarning = warn else onSave()
                         },
-                        enabled = form.title.isNotBlank(),
+                        enabled = form.title.isNotBlank() && form.nipOk,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = MaterialTheme.shapes.medium,
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
@@ -505,6 +515,30 @@ fun EditOrderContent(
                     leadingIcon = if (form.vip) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = VipOrange) } } else null,
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = VipOrange.copy(alpha = 0.22f), selectedLabelColor = VipOrange),
                     border = FilterChipDefaults.filterChipBorder(enabled = true, selected = form.vip, selectedBorderColor = VipOrange),
+                )
+            }
+            // dokument: Brak / Paragon / Faktura (NIP z walidacją sumy kontrolnej, nazwa firmy)
+            Text("Dokument", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf<Pair<pl.motak.zamowienia.data.DocKind?, String>>(null to "Brak", pl.motak.zamowienia.data.DocKind.RECEIPT to "Paragon", pl.motak.zamowienia.data.DocKind.INVOICE to "Faktura").forEach { (k, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = form.docKind == k, onClick = { form.docKind = k }, label = { Text(label) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = VipOrange.copy(alpha = 0.22f), selectedLabelColor = VipOrange),
+                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = form.docKind == k, selectedBorderColor = VipOrange),
+                    )
+                }
+            }
+            if (form.docKind == pl.motak.zamowienia.data.DocKind.INVOICE) {
+                OutlinedTextField(
+                    form.nip, { form.nip = it.filter { c -> c.isDigit() || c == ' ' || c == '-' } }, Modifier.fillMaxWidth(),
+                    label = { Text("NIP") }, placeholder = { Text("123-456-78-90") },
+                    singleLine = true, shape = MaterialTheme.shapes.small, isError = !form.nipOk,
+                    supportingText = { if (!form.nipOk) Text("Niepoprawny NIP (10 cyfr, suma kontrolna)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                )
+                OutlinedTextField(
+                    form.firma, { form.firma = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Nazwa firmy (opcjonalnie)") }, singleLine = true, shape = MaterialTheme.shapes.small,
                 )
             }
             val lists = prefs.selectedLists.toList()

@@ -1,6 +1,18 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.31 (versionCode 32) – 2026-10-09
+- Dokument przy zamówieniu: „Brak” (domyślnie) / „Paragon” / „Faktura” w formularzu dodawania/edycji i w formularzu okna rozmowy.
+  Faktura: pole NIP (spacje i myślniki dozwolone, prefiks PL pomijany; walidacja 10 cyfr + suma kontrolna – niepoprawny NIP blokuje zapis)
+  i opcjonalna „Nazwa firmy”. „Uzupełnij” z historii kopiuje też dokument.
+- Zapis w ukrytych liniach notatek (synchronizuje się z Google Tasks, nie widać ich w uwagach): „Dokument: paragon|faktura”, „NIP: 1234563218”, „Firma: …”.
+- Pomarańczowa etykieta „PARAGON” / „FAKTURA • NIP 123-456-78-90” w rzędzie etykiet z VIP i ceną (u góry albo na dole wg „Etykiety VIP i ceny”):
+  lista, Zrealizowane / Niezapłacone, okno rozmowy, karta ekranu blokady i historia klienta. Dotknięcie etykiety z NIP kopiuje numer do schowka (bez myślników).
+  Długa etykieta z NIP idzie do osobnej linii nad tytułem, żeby się nie ucinała. Dokument nie zmienia kolejności ani statusu.
+- Testy: DocumentTest (suma kontrolna NIP, formatowanie, zapis/odczyt linii, ukrycie w podglądzie uwag, brak wpływu na sortowanie).
+- Uwaga: ręcznie wpisane uwagi zaczynające się od „Dokument:”, „NIP:” lub „Firma:” są traktowane jak linie ukryte (jak „Cena:” / „VIP:”).
+- Niesprawdzone na telefonie: kopiowanie NIP w oknie rozmowy, zapis z okna rozmowy; zapis bez NIP dla faktury jest dozwolony.
+
 v1.30 (versionCode 31) – 2026-10-09
 - Polskie święta liczone offline (Holidays): stałe (1 I, 6 I, 1 V, 3 V, 15 VIII, 1 XI, 11 XI, 24 XII od 2025, 25 i 26 XII) i ruchome
   (Wielkanoc, Poniedziałek Wielkanocny, Zielone Świątki = Wielkanoc+49, Boże Ciało = Wielkanoc+60) z nazwami.

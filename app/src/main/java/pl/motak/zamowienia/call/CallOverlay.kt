@@ -883,6 +883,35 @@ object CallOverlay {
             refreshLists()
             quick.addView(listRow)
         }
+        // dokument: Brak / Paragon / Faktura (+ NIP z sumą kontrolną i nazwa firmy)
+        quick.addView(label("Dokument"))
+        var docKind: pl.motak.zamowienia.data.DocKind? = null
+        val nipField = input("NIP (10 cyfr, spacje i myślniki dozwolone)", InputType.TYPE_CLASS_PHONE)
+        val firmaField = input("Nazwa firmy (opcjonalnie)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+        fields += listOf(nipField, firmaField)
+        val docPills = listOf<Pair<pl.motak.zamowienia.data.DocKind?, TextView>>(
+            null to pill(ctx, "Brak", pal.surface, pal.onTonal),
+            pl.motak.zamowienia.data.DocKind.RECEIPT to pill(ctx, "Paragon", pal.surface, pal.onTonal),
+            pl.motak.zamowienia.data.DocKind.INVOICE to pill(ctx, "Faktura", pal.surface, pal.onTonal),
+        )
+        fun refreshDoc() {
+            docPills.forEach { (k, v) ->
+                val sel = k == docKind
+                v.background = rounded(ctx, pal.surface, 8, if (sel) 0xFFFF9800.toInt() else pal.outline, if (sel) 1.5f else 1f)
+                v.setTextColor(if (sel) 0xFFFF9800.toInt() else pal.onTonal)
+            }
+            val inv = docKind == pl.motak.zamowienia.data.DocKind.INVOICE
+            nipField.visibility = if (inv) View.VISIBLE else View.GONE
+            firmaField.visibility = if (inv) View.VISIBLE else View.GONE
+        }
+        val docRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        docPills.forEachIndexed { i, (k, v) ->
+            v.setOnClickListener { docKind = k; nipField.error = null; refreshDoc() }
+            docRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 8) })
+        }
+        quick.addView(docRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
+        quick.addView(nipField, fieldLp()); quick.addView(firmaField, fieldLp())
+        refreshDoc()
         // forma płatności (na dole): rozwijana lista – gotówka przy odbiorze / zapłaci później / zapłacone w biurze
         quick.addView(label("Forma płatności"))
         val payHead = TextView(ctx).apply {
@@ -932,6 +961,9 @@ object CallOverlay {
                 if (assortment == Assortment.DREWNO) fields.first().error = "Wybierz ilość / długość"
                 else android.widget.Toast.makeText(ctx.applicationContext, "Uzupełnij ilość / opis", android.widget.Toast.LENGTH_SHORT).show()
                 formScroll.smoothScrollTo(0, 0)
+            } else if (docKind == pl.motak.zamowienia.data.DocKind.INVOICE && nipField.text.isNotBlank() && !pl.motak.zamowienia.data.Nip.isValid(nipField.text.toString())) {
+                nipField.error = "Niepoprawny NIP (suma kontrolna)"
+                formScroll.smoothScrollTo(0, nipField.top)
             } else if (due != null && warnedOffDay != due && Format.dueToRfc(due) != null && run {
                     val wd = pl.motak.zamowienia.data.Capacity.parseWorkDays(planPrefs.workDays)
                     val ov = pl.motak.zamowienia.data.Capacity.parseOverrides(planPrefs.dayOverrides)
@@ -952,7 +984,8 @@ object CallOverlay {
                 val order = Order(
                     title = t,
                     notes = NotesFields.applyPayMode("", NotesFields.withAddress(
-                        NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm), addrText), payMode),
+                        NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm,
+                            docKind?.let { k -> pl.motak.zamowienia.data.DocInfo(k, pl.motak.zamowienia.data.Nip.digits(nipField.text.toString()).takeIf { it.isNotEmpty() }, firmaField.text.toString().trim().ifEmpty { null }) }), addrText), payMode),
                     due = Format.dueToRfc(due),
                     starred = starred,
                     listId = listId,
@@ -1345,23 +1378,31 @@ object CallOverlay {
         }
         // etykiety VIP i ceny obok siebie: u góry (nad ilością) albo na dole (obok daty) wg Ustawień › Wygląd
         run {
-            val vipNow = NotesFields.isVip(o.notes); val priceNow = NotesFields.price(o.notes)
-            if (!vipNow && priceNow == null) return@run
+            val vipNow = NotesFields.isVip(o.notes); val priceNow = NotesFields.price(o.notes); val docNow = NotesFields.doc(o.notes)
+            if (!vipNow && priceNow == null && docNow == null) return@run
             val orange = 0xFFFF9800.toInt()
             fun vipView() = TextView(ctx).apply {
                 text = "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
                 background = rounded(ctx, orange, 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
             }
             fun priceView() = chip(ctx, pl.motak.zamowienia.data.Settlement.fmtZl(priceNow ?: 0.0), orange, 0x2EFF9800)
+            fun docView() = chip(ctx, docNow!!.label, orange, 0x2EFF9800).apply {
+                docNow.nip?.let { nip -> setOnClickListener {
+                    (ctx.getSystemService(android.content.ClipboardManager::class.java)).setPrimaryClip(android.content.ClipData.newPlainText("NIP", nip))
+                    android.widget.Toast.makeText(ctx.applicationContext, "Skopiowano NIP " + pl.motak.zamowienia.data.Nip.format(nip), android.widget.Toast.LENGTH_SHORT).show()
+                } }
+            }
             val bottom = labelsBottomForTest ?: pl.motak.zamowienia.data.Prefs(ctx).labelsBottom
             val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(ctx, 8) } }
             if (bottom) {
                 if (vipNow) addChip(vipView().also { it.layoutParams = lp() })
                 if (priceNow != null) addChip(priceView())
+                if (docNow != null) addChip(docView())
             } else {
                 val rowTop = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(ctx, 4)) }
                 if (vipNow) rowTop.addView(vipView(), lp())
                 if (priceNow != null) rowTop.addView(priceView(), lp())
+                if (docNow != null) rowTop.addView(docView(), lp())
                 box.addView(rowTop, 0)
             }
         }

@@ -27,6 +27,8 @@ data class HistoryEntry(
     val assortment: Assortment = Assortment.DREWNO,
     /** Numery telefonów zamówienia (pierwszy = główny). */
     val phones: List<String> = emptyList(),
+    /** Dokument (paragon / faktura + NIP). */
+    val doc: DocInfo? = null,
 ) {
     enum class Kind { OPEN, DONE, CANCELLED }
 }
@@ -91,7 +93,7 @@ data class ClientHistory(val phone: String, val entries: List<HistoryEntry>, val
                 HistoryEntry(o.title, date, kind, Stats.mp(o.title), NotesFields.address(o.notes), o.localId, NotesFields.isPayLater(o.notes),
                     NotesFields.paidAt(o.notes, zone)?.atZone(zone)?.toLocalDate(),
                     NotesFields.preview(o.notes).ifBlank { null },
-                    NotesFields.isVip(o.notes), NotesFields.price(o.notes), NotesFields.isOffice(o.notes), Assortment.of(o.title, o.notes), PhoneUtils.fromColumn(o.phones))
+                    NotesFields.isVip(o.notes), NotesFields.price(o.notes), NotesFields.isOffice(o.notes), Assortment.of(o.title, o.notes), PhoneUtils.fromColumn(o.phones), NotesFields.doc(o.notes))
             }
             val known = orders.map { it.localId }.toSet()
             val knownRemote = orders.mapNotNull { it.remoteId }.toSet()

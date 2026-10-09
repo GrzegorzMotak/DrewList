@@ -63,11 +63,20 @@ object NotesFields {
         } else applyPay(base, notes, mode == PayMode.LATER)
 
     // ---- VIP, cena własna, asortyment „Inne” (ukryte linie)
-    private val extraLine = Regex("""^\s*(vip|cena|asortyment|km)\s*:.*$""", RegexOption.IGNORE_CASE)
+    private val extraLine = Regex("""^\s*(vip|cena|asortyment|km|dokument|nip|firma)\s*:.*$""", RegexOption.IGNORE_CASE)
     private val vipLine = Regex("""^\s*vip\s*:\s*tak\s*$""", RegexOption.IGNORE_CASE)
     private val priceLine = Regex("""^\s*cena\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
     private val kmLine = Regex("""^\s*km\s*:\s*(\d+)\s*$""", RegexOption.IGNORE_CASE)
     private val inneLine = Regex("""^\s*asortyment\s*:\s*inne\s*$""", RegexOption.IGNORE_CASE)
+    private val docLine = Regex("""^\s*dokument\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
+    private val nipLine = Regex("""^\s*nip\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
+    private val firmaLine = Regex("""^\s*firma\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
+    /** Dokument z ukrytych linii „Dokument: paragon|faktura”, „NIP: …”, „Firma: …” (null = brak dokumentu). */
+    fun doc(notes: String?): DocInfo? {
+        val kind = DocKind.of(lineValue(notes, docLine)) ?: return null
+        if (kind == DocKind.RECEIPT) return DocInfo(kind)
+        return DocInfo(kind, Nip.digits(lineValue(notes, nipLine)).takeIf { it.isNotEmpty() }, lineValue(notes, firmaLine))
+    }
     fun isVip(notes: String?) = notes.orEmpty().lineSequence().any { vipLine.matches(it) }
     /** Odległość od bazy w km (ukryta linia „Km: 30”). */
     fun km(notes: String?): Int? = lineValue(notes, kmLine)?.toIntOrNull()
@@ -79,9 +88,11 @@ object NotesFields {
         lineValue(notes, priceLine)?.replace("zł", "", ignoreCase = true)?.trim()?.let { Prices.parse(it) }
     fun withoutExtra(notes: String): String = notes.lineSequence().filterNot { extraLine.matches(it) }.joinToString("\n").trim()
     /** Dopisuje ukryte linie VIP / Cena / Asortyment (po jednej, na początku). */
-    fun withExtra(notes: String, vip: Boolean, price: String?, inne: Boolean, km: Int? = null): String {
+    fun withExtra(notes: String, vip: Boolean, price: String?, inne: Boolean, km: Int? = null, doc: DocInfo? = null): String {
         val p = price?.let { Prices.parse(it) }
-        val lines = listOfNotNull(if (vip) "VIP: tak" else null, p?.let { "Cena: " + Stats.fmtNum(it) }, if (inne) "Asortyment: Inne" else null, km?.let { "Km: $it" })
+        val lines = listOfNotNull(if (vip) "VIP: tak" else null, p?.let { "Cena: " + Stats.fmtNum(it) }, if (inne) "Asortyment: Inne" else null, km?.let { "Km: $it" },
+            doc?.let { "Dokument: " + it.kind.key }, doc?.takeIf { it.kind == DocKind.INVOICE }?.nip?.let { "NIP: $it" },
+            doc?.takeIf { it.kind == DocKind.INVOICE }?.firma?.replace(Regex("\\s*[\\r\\n]+\\s*"), " ")?.trim()?.takeIf { it.isNotEmpty() }?.let { "Firma: $it" })
         val rest = withoutExtra(notes)
         return (lines + listOf(rest).filter { it.isNotEmpty() }).joinToString("\n")
     }

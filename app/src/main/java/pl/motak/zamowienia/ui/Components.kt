@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.Alignment
@@ -79,13 +80,13 @@ fun GlassPanel(
 
 /** Kolorowa plakietka (tło tonalne). */
 @Composable
-fun TonalChip(text: String, fg: Color, bg: Color, icon: ImageVector? = null, modifier: Modifier = Modifier) {
+fun TonalChip(text: String, fg: Color, bg: Color, icon: ImageVector? = null, modifier: Modifier = Modifier, maxLines: Int = 1, compact: Boolean = false) {
     Row(
         modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(13.dp), tint = fg); Spacer(Modifier.width(4.dp)) }
-        Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1)
+        Text(text, style = if (compact) MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, letterSpacing = 0.sp) else MaterialTheme.typography.labelMedium, color = fg, maxLines = maxLines, softWrap = maxLines > 1)
     }
 }
 
@@ -118,12 +119,29 @@ fun PriceChip(price: Double, modifier: Modifier = Modifier) {
 
 /** Etykiety VIP i ceny obok siebie w jednym rzędzie (nie nakładają się). */
 @Composable
-fun VipPriceRow(vip: Boolean, price: Double?, modifier: Modifier = Modifier) {
-    if (!vip && price == null) return
-    androidx.compose.foundation.layout.Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (vip) VipBadge()
-        price?.let { PriceChip(it) }
+fun VipPriceRow(vip: Boolean, price: Double?, modifier: Modifier = Modifier, doc: pl.motak.zamowienia.data.DocInfo? = null) {
+    if (!vip && price == null && doc == null) return
+    // VIP i cena obok siebie; dokument (długa etykieta z NIP) w osobnej linii, gdy są też VIP / cena – nic się nie ucina
+    androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (vip || price != null || doc?.nip == null) androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (vip) VipBadge()
+            price?.let { PriceChip(it) }
+            if (doc?.nip == null) doc?.let { DocChip(it) } // krótka etykieta (PARAGON / FAKTURA) obok VIP i ceny
+        }
+        if (doc?.nip != null) DocChip(doc)
     }
+}
+
+/** Etykieta dokumentu („PARAGON” / „FAKTURA • NIP …”); przy NIP dotknięcie kopiuje numer do schowka. Nie wpływa na sortowanie. */
+@Composable
+fun DocChip(doc: pl.motak.zamowienia.data.DocInfo, modifier: Modifier = Modifier) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val m = if (doc.nip != null) modifier.clickable {
+        clipboard.setText(androidx.compose.ui.text.AnnotatedString(doc.nip))
+        android.widget.Toast.makeText(ctx, "Skopiowano NIP " + pl.motak.zamowienia.data.Nip.format(doc.nip), android.widget.Toast.LENGTH_SHORT).show()
+    } else modifier
+    TonalChip(doc.label, VipOrange, VipOrange.copy(alpha = 0.18f), null, m, maxLines = 2, compact = true) // przy wąskim kafelku NIP przechodzi do 2. linii
 }
 
 /** Etykieta „VIP” (bez ikony gwiazdki). */

@@ -214,12 +214,13 @@ fun LockCallContent(
             sorted.forEach { o ->
                 val vipCard = NotesFields.isVip(o.notes)
                 val cardPrice = NotesFields.price(o.notes)
+                val cardDoc = NotesFields.doc(o.notes)
                 val cardOutline = if (vipCard) pl.motak.zamowienia.ui.VipOrange else if (cardPrice != null) pl.motak.zamowienia.ui.PriceRed else null
                 GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp), border = cardOutline, borderWidth = if (cardOutline != null) 1.5.dp else 1.dp) {
                     Column(Modifier.padding(14.dp)) {
                         val prev = Format.notesPreview(o.notes).replace('\n', ' ')
                         val lblBottom = pl.motak.zamowienia.ui.LocalLabelsBottom.current
-                        if (!lblBottom) pl.motak.zamowienia.ui.VipPriceRow(vipCard, cardPrice, Modifier.padding(bottom = 4.dp))
+                        if (!lblBottom) pl.motak.zamowienia.ui.VipPriceRow(vipCard, cardPrice, Modifier.padding(bottom = 4.dp), cardDoc)
                         Row(verticalAlignment = Alignment.Top) {
                         Box(Modifier.weight(1f)) {
                         val tc = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
@@ -246,9 +247,9 @@ fun LockCallContent(
                             if (o.isPayLater && !o.isCancelled) add(Triple("Zapłaci później", pc(p.payFg), pc(p.payBg)))
                             if (NotesFields.isOffice(o.notes) && !o.isCancelled) add(Triple("Biuro", pc(p.infoFg), pc(p.infoBg)))
                         }
-                        if (chips.isNotEmpty() || (lblBottom && (vipCard || cardPrice != null))) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (chips.isNotEmpty() || (lblBottom && (vipCard || cardPrice != null || cardDoc != null))) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             chips.take(1).forEach { (t, fg, bg) -> TonalChip(t, fg, bg) }
-                            if (lblBottom) { if (vipCard) pl.motak.zamowienia.ui.VipBadge(); cardPrice?.let { pl.motak.zamowienia.ui.PriceChip(it) } }
+                            if (lblBottom) { if (vipCard) pl.motak.zamowienia.ui.VipBadge(); cardPrice?.let { pl.motak.zamowienia.ui.PriceChip(it) }; cardDoc?.let { pl.motak.zamowienia.ui.DocChip(it) } }
                             chips.drop(1).forEach { (t, fg, bg) -> TonalChip(t, fg, bg) }
                         }
                     }

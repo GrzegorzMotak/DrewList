@@ -98,14 +98,14 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    if (!lblBottom) VipPriceRow(e.vip, e.ownPrice, Modifier.padding(bottom = 4.dp))
+                    if (!lblBottom) VipPriceRow(e.vip, e.ownPrice, Modifier.padding(bottom = 4.dp), e.doc)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(e.title.ifBlank { "(bez tytułu)" } + (if (e.kind == HistoryEntry.Kind.CANCELLED) " – rezygnacja" else "") +
                             (if (e.payLater && e.kind != HistoryEntry.Kind.CANCELLED) " – do zapłaty" else ""),
                             style = MaterialTheme.typography.bodyLarge)
                     }
-                    if (e.office || (lblBottom && (e.vip || e.ownPrice != null))) Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (lblBottom) { if (e.vip) VipBadge(); e.ownPrice?.let { PriceChip(it) } }
+                    if (e.office || (lblBottom && (e.vip || e.ownPrice != null || e.doc != null))) Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (lblBottom) { if (e.vip) VipBadge(); e.ownPrice?.let { PriceChip(it) }; e.doc?.let { DocChip(it) } }
                         if (e.office) OfficeBadge()
                     }
                     Text(listOfNotNull((e.date?.let { "zrealizowano " + ClientHistory.fmt(it) } ?: "bez daty"),
