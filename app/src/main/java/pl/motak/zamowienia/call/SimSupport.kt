@@ -14,6 +14,14 @@ import pl.motak.zamowienia.data.SimLite
 object SimSupport {
     fun active(ctx: Context): List<SubscriptionInfo> = SmsSender.sims(ctx)
 
+    fun hasPermission(ctx: Context) = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** Liczba modemów (gniazd) telefonu – awaryjna informacja, gdy lista kart jest krótsza (np. nieaktywny eSIM). 0 = nieznana. */
+    fun modemCount(ctx: Context): Int = runCatching {
+        val tm = ctx.getSystemService(TelephonyManager::class.java) ?: return 0
+        if (android.os.Build.VERSION.SDK_INT >= 30) tm.activeModemCount else @Suppress("DEPRECATION") tm.phoneCount
+    }.getOrDefault(0)
+
     fun lite(ctx: Context): List<SimLite> = active(ctx).map { SimLite(it.subscriptionId, it.simSlotIndex, runCatching { it.iccId }.getOrNull(), label(it)) }
 
     @Suppress("DEPRECATION")

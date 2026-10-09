@@ -107,6 +107,8 @@ object Onboarding {
         return buildList {
             add(Perm("phone", "Telefon i rejestr połączeń", "Rozpoznaje dzwoniący numer i pokazuje informację po rozmowie.",
                 granted(ctx, Manifest.permission.READ_PHONE_STATE) && granted(ctx, Manifest.permission.READ_CALL_LOG), true))
+            add(Perm("sim", "Karty SIM", "Lista kart i numerów – pozwala wybrać, na której karcie aplikacja reaguje na połączenia (Ustawienia › Połączenia).",
+                granted(ctx, Manifest.permission.READ_PHONE_STATE) && (Build.VERSION.SDK_INT < 26 || granted(ctx, Manifest.permission.READ_PHONE_NUMBERS)), false))
             add(Perm("screening", "Identyfikacja połączeń", "Numer klienta jeszcze przed odebraniem. Nie blokuje żadnych połączeń.",
                 rm?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true, true))
             add(Perm("overlay", "Wyświetlanie nad aplikacjami", "Panel z zamówieniami klienta nad ekranem połączenia.",
@@ -172,6 +174,7 @@ fun OnboardingScreen(vm: MainViewModel, startStep: Int, onFinish: () -> Unit) {
     val request: (String) -> Unit = { id ->
         when (id) {
             "phone" -> permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_NUMBERS))
+            "sim" -> permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS))
             "contacts" -> permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
             "notif" -> if (Build.VERSION.SDK_INT >= 33) permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
             "fsi" -> runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.fullScreenSettingsIntent(ctx)) }

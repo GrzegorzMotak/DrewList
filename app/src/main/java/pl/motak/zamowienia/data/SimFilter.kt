@@ -50,3 +50,23 @@ object SimFilter {
         return keys.any { it.subId == sim.subId }
     }
 }
+
+/** Stan sekcji „Karta SIM dla aplikacji” w Ustawieniach – sekcja jest zawsze widoczna, zmienia się tylko treść. */
+object SimSection {
+    enum class State { NO_PERMISSION, NONE, ONE, MULTI }
+
+    fun state(permissionGranted: Boolean, simCount: Int): State = when {
+        !permissionGranted -> State.NO_PERMISSION
+        simCount <= 0 -> State.NONE
+        simCount == 1 -> State.ONE
+        else -> State.MULTI
+    }
+
+    /** Linia objaśniająca pod nagłówkiem; [modems] = liczba modemów (gniazd) telefonu, 0 = nieznana. */
+    fun info(state: State, simCount: Int, modems: Int): String = when (state) {
+        State.NO_PERMISSION -> "Aby wybrać kartę SIM, aplikacja musi móc odczytać listę kart (zgoda „Telefon”)."
+        State.NONE -> "Nie wykryto kart SIM." + if (modems > 1) " Telefon ma $modems gniazda – karta może być nieaktywna lub niewidoczna dla aplikacji." else ""
+        State.ONE -> "Wykryto 1 kartę SIM." + if (modems > 1) " Telefon ma $modems gniazda – druga karta lub eSIM jest nieaktywna albo niewidoczna dla aplikacji (włącz ją w Ustawieniach telefonu i dotknij „Odśwież”)." else " Wybór karty ma sens przy dwóch kartach."
+        State.MULTI -> "Wykryto $simCount karty SIM. Wybierz, na których aplikacja ma reagować na połączenia."
+    }
+}

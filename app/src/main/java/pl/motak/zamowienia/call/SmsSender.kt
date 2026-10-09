@@ -17,7 +17,11 @@ object SmsSender {
     @SuppressLint("MissingPermission")
     fun sims(ctx: Context): List<SubscriptionInfo> {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return emptyList()
-        return runCatching { ctx.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty() }.getOrDefault(emptyList())
+        val sm = ctx.getSystemService(SubscriptionManager::class.java) ?: return emptyList()
+        val active = runCatching { sm.activeSubscriptionInfoList.orEmpty() }.getOrDefault(emptyList())
+        // lista „dostępnych” (m.in. eSIM, gdy aplikacja ma uprawnienia operatora) – dołączana bez duplikatów
+        val accessible = runCatching { sm.accessibleSubscriptionInfoList.orEmpty() }.getOrDefault(emptyList())
+        return (active + accessible.filter { a -> active.none { it.subscriptionId == a.subscriptionId } }).sortedBy { it.simSlotIndex }
     }
 
     fun simLabel(i: SubscriptionInfo) = "SIM ${i.simSlotIndex + 1}: ${i.displayName}"

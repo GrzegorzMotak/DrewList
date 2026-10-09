@@ -285,11 +285,14 @@ fun SettingsScreen(vm: MainViewModel) {
                 SwitchRow("Informacja po zakończeniu rozmowy", p.showAfterCall) { vm.prefs.showAfterCall = it }
                 SwitchRow("Pokaż także dla nieznanych numerów", p.showForUnknown) { vm.prefs.showForUnknown = it }
                 SwitchRow("Zamknij okno po zakończeniu rozmowy", p.closeAfterCall) { vm.prefs.closeOverlayAfterCall = it }
-                val sims = remember { pl.motak.zamowienia.call.SimSupport.lite(ctx) }
-                if (sims.size > 1) {
-                    var sel by remember { mutableStateOf(vm.prefs.simFilter) }
-                    SimPicker(sims, sel) { sel = it; vm.prefs.simFilter = it }
-                }
+                // sekcja SIM jest zawsze widoczna; lista kart odświeżana po powrocie z zezwoleń i przyciskiem „Odśwież”
+                var simTick by remember { mutableIntStateOf(0) }
+                val simPerm = remember(tick, simTick) { pl.motak.zamowienia.call.SimSupport.hasPermission(ctx) }
+                val sims = remember(tick, simTick) { pl.motak.zamowienia.call.SimSupport.lite(ctx) }
+                val modems = remember(tick, simTick) { pl.motak.zamowienia.call.SimSupport.modemCount(ctx) }
+                var sel by remember { mutableStateOf(vm.prefs.simFilter) }
+                SimSettingsSection(simPerm, sims, modems, sel, onChange = { sel = it; vm.prefs.simFilter = it }, onRefresh = { simTick++ },
+                    onRequest = { permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS)) })
                 SectionLabel("Przy zablokowanym telefonie")
                 key(tick) {
                     LockDisplayOptions(p.lockDisplay, pl.motak.zamowienia.call.LockCall.canFullScreen(ctx),
@@ -430,6 +433,10 @@ fun SettingsScreen(vm: MainViewModel) {
                     }
                     PermRow("Wyświetlanie nad aplikacjami", "Okienko nad ekranem połączenia", okOverlay) {
                         ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+                    }
+                    val okSim = granted(ctx, Manifest.permission.READ_PHONE_STATE) && (Build.VERSION.SDK_INT < 26 || granted(ctx, Manifest.permission.READ_PHONE_NUMBERS))
+                    PermRow("Karty SIM (odczyt listy i numerów)", "Wybór karty SIM dla aplikacji (opcjonalne)", okSim) {
+                        permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS))
                     }
                     PermRow("Telefon i rejestr połączeń", "Zapasowe wykrywanie i info po rozmowie", okPhone) {
                         permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_NUMBERS))
@@ -860,10 +867,27 @@ internal fun appVersionName(ctx: android.content.Context): String =
     runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
 
 
+/** Sekcja „Karta SIM dla aplikacji” – zawsze widoczna: zgoda / liczba kart / wybór kart + „Odśwież”. */
+@Composable
+fun SimSettingsSection(
+    permission: Boolean, sims: List<pl.motak.zamowienia.data.SimLite>, modems: Int, selected: Set<String>,
+    onChange: (Set<String>) -> Unit, onRefresh: () -> Unit, onRequest: () -> Unit,
+) {
+    val st = pl.motak.zamowienia.data.SimSection.state(permission, sims.size)
+    SectionLabel("Karta SIM dla aplikacji")
+    Text(pl.motak.zamowienia.data.SimSection.info(st, sims.size, modems), style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (st == pl.motak.zamowienia.data.SimSection.State.NO_PERMISSION) {
+        androidx.compose.material3.FilledTonalButton(onClick = onRequest, Modifier.fillMaxWidth()) { Text("Zezwól na odczyt kart SIM") }
+    }
+    if (st == pl.motak.zamowienia.data.SimSection.State.MULTI) SimPicker(sims, selected, onChange)
+    else if (sims.isNotEmpty()) sims.forEach { Text("• " + it.label, style = MaterialTheme.typography.bodyLarge) }
+    androidx.compose.material3.OutlinedButton(onClick = onRefresh, Modifier.fillMaxWidth()) { Text("Odśwież") }
+}
+
 /** „Karta SIM dla aplikacji”: Wszystkie (domyślnie) albo wybrane karty – dla połączeń na pozostałych nie pokazujemy okna, powiadomień ani karty blokady. */
 @Composable
 fun SimPicker(sims: List<pl.motak.zamowienia.data.SimLite>, selected: Set<String>, onChange: (Set<String>) -> Unit) {
-    SectionLabel("Karta SIM dla aplikacji")
     Row(Modifier.fillMaxWidth().clickable { onChange(emptySet()) }, verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.Checkbox(checked = selected.isEmpty(), onCheckedChange = { onChange(emptySet()) })
         Text("Wszystkie karty", style = MaterialTheme.typography.bodyLarge)

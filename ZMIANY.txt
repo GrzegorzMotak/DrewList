@@ -1,6 +1,19 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.32 (versionCode 33) – 2026-10-09
+- Poprawka: brak wyboru karty SIM w Ustawieniach › Połączenia. Przyczyna: sekcja była pokazywana tylko gdy lista kart miała ≥2 pozycje,
+  a lista (SubscriptionManager.getActiveSubscriptionInfoList) bez zgody READ_PHONE_STATE jest pusta; do tego była liczona raz przy otwarciu ekranu
+  i nie odświeżała się po udzieleniu zgody.
+- Sekcja „Karta SIM dla aplikacji” jest teraz ZAWSZE widoczna:
+  * brak zgody → opis + przycisk „Zezwól na odczyt kart SIM” (READ_PHONE_STATE + READ_PHONE_NUMBERS);
+  * 0 kart → „Nie wykryto kart SIM”; 1 karta → „Wykryto 1 kartę SIM” (+ podpowiedź o nieaktywnym eSIM, gdy telefon ma 2 modemy);
+  * 2+ karty → wybór kart (nazwa, gniazdo, numer jeśli dostępny);
+  * przycisk „Odśwież”; lista odświeża się też po powrocie z okna zgody.
+- Lista kart łączy aktywne i „dostępne” subskrypcje (getAccessibleSubscriptionInfoList), liczba modemów (activeModemCount / phoneCount) służy do podpowiedzi.
+- Zgody: nowa pozycja „Karty SIM (odczyt listy i numerów)” w onboardingu i w Ustawienia › Zgody ze statusem (opcjonalna).
+- Testy: SimSectionTest (stany sekcji i teksty). Niesprawdzone na telefonie: realne dane z Samsunga S21 (dual SIM/eSIM).
+
 v1.31 (versionCode 32) – 2026-10-09
 - Dokument przy zamówieniu: „Brak” (domyślnie) / „Paragon” / „Faktura” w formularzu dodawania/edycji i w formularzu okna rozmowy.
   Faktura: pole NIP (spacje i myślniki dozwolone, prefiks PL pomijany; walidacja 10 cyfr + suma kontrolna – niepoprawny NIP blokuje zapis)
