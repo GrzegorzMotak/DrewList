@@ -148,6 +148,14 @@ class Prefs(context: Context) {
     var distTiers: String
         get() = sp.getString("distTiers", null) ?: Dojazd.encodeTiers(Dojazd.DEFAULT_TIERS)
         set(v) = sp.edit().putString("distTiers", v).apply()
+    /** Domyślne auto do dostaw: "male" (do 5 mp) albo "duze" (do 10 mp). */
+    var defaultVehicle: String
+        get() = sp.getString("defaultVehicle", "male") ?: "male"
+        set(v) = sp.edit().putString("defaultVehicle", v).apply()
+    /** Ostrzegaj, gdy zamówienie ma więcej mp niż wybrane auto. */
+    var vehicleWarn: Boolean
+        get() = sp.getBoolean("vehicleWarn", true)
+        set(v) = sp.edit().putBoolean("vehicleWarn", v).apply()
     /** "osm" (domyślnie) albo "google". */
     var distProvider: String
         get() = sp.getString("distProvider", "osm") ?: "osm"

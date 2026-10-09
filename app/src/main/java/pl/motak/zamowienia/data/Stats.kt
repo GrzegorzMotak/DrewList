@@ -83,8 +83,11 @@ object Stats {
     }
     fun qtySum(orders: List<Order>): Qty = orders.filterNot { it.isCancelled }.fold(Qty()) { a, o -> a + qty(o) }
 
-    /** Kwota zamówienia: cena własna (całkowita) albo ilość × cena domyślna z Ustawień. */
-    fun amount(o: Order, prices: Prices): Double =
+    /** Kwota zamówienia: cena własna (całkowita) albo ilość × cena domyślna z Ustawień, plus dostawa (transport). */
+    fun amount(o: Order, prices: Prices): Double = goodsAmount(o, prices) + (NotesFields.delivery(o.notes) ?: 0.0)
+
+    /** Kwota towaru bez dostawy. */
+    fun goodsAmount(o: Order, prices: Prices): Double =
         NotesFields.price(o.notes) ?: (if (Assortment.of(o.title, o.notes) == Assortment.INNE) 0.0 else units(o.title) * (prices.forTitle(o.title) ?: 0.0))
 
     /**

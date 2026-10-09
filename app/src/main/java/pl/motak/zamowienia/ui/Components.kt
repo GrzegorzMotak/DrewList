@@ -119,13 +119,14 @@ fun PriceChip(price: Double, modifier: Modifier = Modifier) {
 
 /** Etykiety VIP i ceny obok siebie w jednym rzędzie (nie nakładają się). */
 @Composable
-fun VipPriceRow(vip: Boolean, price: Double?, modifier: Modifier = Modifier, doc: pl.motak.zamowienia.data.DocInfo? = null) {
-    if (!vip && price == null && doc == null) return
+fun VipPriceRow(vip: Boolean, price: Double?, modifier: Modifier = Modifier, doc: pl.motak.zamowienia.data.DocInfo? = null, delivery: Double? = null) {
+    if (!vip && price == null && doc == null && delivery == null) return
     // VIP i cena obok siebie; dokument (długa etykieta z NIP) w osobnej linii, gdy są też VIP / cena – nic się nie ucina
     androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (vip || price != null || doc?.nip == null) androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (vip || price != null || delivery != null || doc?.nip == null) androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (vip) VipBadge()
             price?.let { PriceChip(it) }
+            delivery?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.deliveryLabel(it), VipOrange, VipOrange.copy(alpha = 0.18f), null, Modifier, compact = true) }
             if (doc?.nip == null) doc?.let { DocChip(it) } // krótka etykieta (PARAGON / FAKTURA) obok VIP i ceny
         }
         if (doc?.nip != null) DocChip(doc)

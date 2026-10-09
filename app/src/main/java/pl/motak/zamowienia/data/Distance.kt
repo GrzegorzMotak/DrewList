@@ -23,6 +23,18 @@ sealed interface Fee {
     data object Manual : Fee
 }
 
+/** Auto do dostawy: małe (do 5 mp) albo duże (do 10 mp). */
+enum class Vehicle(val key: String, val label: String, val maxMp: Double) {
+    SMALL("male", "Małe auto (do 5 mp)", 5.0), LARGE("duze", "Duże auto (do 10 mp)", 10.0);
+    val short get() = if (this == SMALL) "małe" else "duże"
+    companion object {
+        fun of(s: String?): Vehicle? = when (s?.trim()?.lowercase()) { "male", "małe", "mały", "small" -> SMALL; "duze", "duże", "duży", "large" -> LARGE; else -> null }
+        /** Ostrzeżenie, gdy zamówienie ([mp]) nie mieści się w aucie; null = OK. */
+        fun warning(mp: Double, v: Vehicle): String? =
+            if (mp > v.maxMp + 1e-9) "Zamówienie ${Stats.fmtNum(mp)} mp przekracza ${v.short} auto (max ${Stats.fmtNum(v.maxMp)} mp)" else null
+    }
+}
+
 /** Logika dojazdu: progi dopłat, odległość w linii prostej, etykiety. Czysta – testowana jednostkowo. */
 object Dojazd {
     val DEFAULT_TIERS = listOf(Tier(15.0, 0.0), Tier(20.0, 50.0), Tier(30.0, 100.0))
@@ -74,6 +86,9 @@ object Dojazd {
     /** Cena domyślna zamówienia (ilość × cena z Ustawień); 0 gdy nieznana. */
     fun defaultTotal(title: String, prices: Prices): Double =
         if (Assortment.ofTitle(title) == Assortment.INNE) 0.0 else Stats.units(title) * (prices.forTitle(title) ?: 0.0)
+
+    /** Kwota dostawy do pola formularza z progu dopłaty (puste, gdy w cenie / ręcznie). */
+    fun deliveryText(fee: Fee?): String = (fee as? Fee.Surcharge)?.let { fmt(it.amount) } ?: ""
 
     fun surchargeNote(surcharge: Double) = "Dopłata za dojazd: " + Settlement.fmtZl(surcharge)
 

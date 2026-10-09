@@ -103,6 +103,10 @@ class EditFormState(
     /** Cena własna = całkowita kwota zamówienia (zł); puste = cena domyślna z Ustawień. */
     var price by mutableStateOf("")
     var payMode by mutableStateOf(PayMode.CASH)
+    /** Dostawa (transport), zł – doliczana do kwoty zamówienia; puste = brak. */
+    var delivery by mutableStateOf("")
+    /** Wybrane auto; null = domyślne z Ustawień. */
+    var vehicle by mutableStateOf<pl.motak.zamowienia.data.Vehicle?>(null)
     /** Dokument: null = brak, paragon albo faktura (+ NIP i firma). */
     var docKind by mutableStateOf<pl.motak.zamowienia.data.DocKind?>(null)
     var nip by mutableStateOf("")
@@ -162,10 +166,10 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     var loaded by remember { mutableStateOf<Order?>(null) }
     var ready by remember { mutableStateOf(id == null) }
     val form = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver(
-        save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address, it.assortment.name, it.vip.toString(), it.price, it.payMode.name, it.docKind?.key ?: "", it.nip, it.firma) }, // title -> setTitle
+        save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address, it.assortment.name, it.vip.toString(), it.price, it.payMode.name, it.docKind?.key ?: "", it.nip, it.firma, it.delivery, it.vehicle?.key ?: "") }, // title -> setTitle
         restore = {
             EditFormState(it[0], it[1], it[2], it[3].ifBlank { null }, it[4].toBoolean(), it[5], it[6], Assortment.valueOf(it[7])).also { f ->
-                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10]); f.docKind = pl.motak.zamowienia.data.DocKind.of(it[11]); f.nip = it[12]; f.firma = it[13]
+                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10]); f.docKind = pl.motak.zamowienia.data.DocKind.of(it[11]); f.nip = it[12]; f.firma = it[13]; f.delivery = it[14]; f.vehicle = pl.motak.zamowienia.data.Vehicle.of(it[15])
             }
         }
     )) {
@@ -184,6 +188,8 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 form.cancelled = o.isCompleted && NotesFields.isCancelled(o.notes)
                 form.starred = o.starred
                 form.payMode = NotesFields.payMode(o.notes)
+                form.delivery = NotesFields.delivery(o.notes)?.let { Stats.fmtNum(it).replace(Regex("[\\s\\u00a0\\u202f]"), "") } ?: ""
+                form.vehicle = NotesFields.vehicle(o.notes)
                 NotesFields.doc(o.notes).let { d -> form.docKind = d?.kind; form.nip = d?.nip?.let { pl.motak.zamowienia.data.Nip.format(it) }.orEmpty(); form.firma = d?.firma.orEmpty() }
                 form.notes = NotesFields.withoutExtra(NotesFields.withoutPayLines(NotesFields.withoutStarLine(NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes)))))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
                 form.phone = PhoneUtils.fromColumn(o.phones).ifEmpty { PhoneUtils.extractAll(o.notes) }.joinToString(", ") { PhoneUtils.pretty(it) }
@@ -212,7 +218,15 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         dist = r
         if (r != null) form.km = pl.motak.zamowienia.data.Dojazd.kmInt(r.km)
     }
+    var autoDelivery by remember { mutableStateOf<String?>(null) }
+    val defVehicle = remember { pl.motak.zamowienia.data.Vehicle.of(dojPrefs.defaultVehicle) ?: pl.motak.zamowienia.data.Vehicle.SMALL }
     val distFee = dist?.let { pl.motak.zamowienia.data.Dojazd.feeFor(it.km, pl.motak.zamowienia.data.Dojazd.parseTiers(dojPrefs.distTiers)) }
+    // dostawa: kwota z progu dopłaty wpisuje się sama, dopóki użytkownik jej nie zmieni ręcznie
+    LaunchedEffect(distFee, ready) {
+        if (!ready) return@LaunchedEffect
+        val t = pl.motak.zamowienia.data.Dojazd.deliveryText(distFee)
+        if (distFee != null && (form.delivery.isBlank() || form.delivery == autoDelivery)) { form.delivery = t; autoDelivery = t.ifBlank { null } }
+    }
     // stały klient: podpowiedzi po wpisaniu numeru (tylko nowe zamówienie)
     var client by remember { mutableStateOf<ClientSuggestion?>(null) }
     var autoAddress by remember { mutableStateOf<String?>(null) }
@@ -247,7 +261,8 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         allOrders = allOpen, excludeId = id, onToggleWorkingDay = { vm.toggleWorkingDay(it) },
         addressAuto = autoAddress != null && form.address == autoAddress,
         distText = dist?.let { d -> pl.motak.zamowienia.data.Dojazd.chipText(d.km, d.approx, distFee!!) },
-        canAddSurcharge = distFee is pl.motak.zamowienia.data.Fee.Surcharge && !surchargeDone,
+        canAddSurcharge = false,
+        defaultVehicle = defVehicle, vehicleWarn = remember { dojPrefs.vehicleWarn },
         onAddSurcharge = {
             (distFee as? pl.motak.zamowienia.data.Fee.Surcharge)?.let { f ->
                 val def = pl.motak.zamowienia.data.Dojazd.defaultTotal(form.title, pl.motak.zamowienia.data.Prices.from(dojPrefs))
@@ -292,7 +307,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
             vm.setCancelled(
                 base.copy(
                     title = form.title.trim(),
-                    notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km, form.docInfo()), form.address)), form.payMode),
+                    notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km, form.docInfo(), form.delivery.takeIf { it.isNotBlank() }, form.vehicle ?: defVehicle.takeIf { form.delivery.isNotBlank() }), form.address)), form.payMode),
                     due = form.due,
                     starred = form.starred,
                     listId = if (base.remoteId == null) form.listId else base.listId,
@@ -306,7 +321,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 base.copy(
                     title = form.title.trim(),
                     notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes,
-                        NotesFields.withCancelled(NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km, form.docInfo()), form.address), form.cancelled && form.done)), form.payMode),
+                        NotesFields.withCancelled(NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km, form.docInfo(), form.delivery.takeIf { it.isNotBlank() }, form.vehicle ?: defVehicle.takeIf { form.delivery.isNotBlank() }), form.address), form.cancelled && form.done)), form.payMode),
                     due = form.due,
                     status = if (form.done) Order.STATUS_DONE else Order.STATUS_OPEN,
                     starred = form.starred,
@@ -328,6 +343,7 @@ fun EditOrderContent(
     createdText: String? = null, completedText: String? = null,
     client: ClientSuggestion? = null, addressAuto: Boolean = false, onRepeat: () -> Unit = {},
     distText: String? = null, canAddSurcharge: Boolean = false, onAddSurcharge: () -> Unit = {},
+    defaultVehicle: pl.motak.zamowienia.data.Vehicle = pl.motak.zamowienia.data.Vehicle.SMALL, vehicleWarn: Boolean = true,
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
 ) {
     var offDayWarning by remember { mutableStateOf<String?>(null) }
@@ -509,6 +525,24 @@ fun EditOrderContent(
                 singleLine = true, shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
+            // dostawa (transport): kwota doliczana do rozliczenia, auto małe / duże
+            OutlinedTextField(
+                form.delivery, { form.delivery = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
+                label = { Text("Dostawa, zł") },
+                placeholder = { Text("np. 50 – wypełnia się z odległości, można zmienić") },
+                supportingText = { Text("Doliczana do kwoty zamówienia i rozliczenia; na kafelku jako +dostawa") },
+                singleLine = true, shape = MaterialTheme.shapes.small,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+            val vSel = form.vehicle ?: defaultVehicle
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pl.motak.zamowienia.data.Vehicle.values().forEach { v ->
+                    androidx.compose.material3.FilterChip(selected = vSel == v, onClick = { form.vehicle = v }, label = { Text(v.label) })
+                }
+            }
+            if (vehicleWarn) pl.motak.zamowienia.data.Vehicle.warning(Capacity.mpOf(form.title), vSel)?.let {
+                Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.FilterChip(
                     selected = form.vip, onClick = { form.vip = !form.vip }, label = { Text("VIP") },

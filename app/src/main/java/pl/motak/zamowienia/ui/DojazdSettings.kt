@@ -88,6 +88,17 @@ fun DojazdSection(prefs: Prefs, initiallyExpanded: Boolean = false) {
             TextButton(onClick = { tiers.add("" to "0") }) { Text("+ Dodaj próg") }
             Text("powyżej: ręcznie", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        SectionLabel("Auto do dostaw")
+        Text("małe auto – do 5 mp, duże auto – do 10 mp; te same progi dopłat. W formularzu zamówienia wybierasz auto osobno.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        var defVeh by remember { mutableStateOf(prefs.defaultVehicle) }
+        var vWarn by remember { mutableStateOf(prefs.vehicleWarn) }
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pl.motak.zamowienia.data.Vehicle.values().forEach { v ->
+                FilterChip(selected = defVeh == v.key, onClick = { defVeh = v.key; prefs.defaultVehicle = v.key }, label = { Text(v.label) })
+            }
+        }
+        Text("Domyślne auto dla nowych zamówień", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SwitchRow("Ostrzegaj, gdy zamówienie jest większe niż auto", vWarn) { vWarn = it; prefs.vehicleWarn = it }
         SectionLabel("Dostawca map")
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = provider == "osm", onClick = { provider = "osm"; prefs.distProvider = "osm" }, label = { Text("OpenStreetMap") })
