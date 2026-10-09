@@ -1,6 +1,13 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.33 (versionCode 34) – 2026-10-09
+- Kasa: na górze DUŻA kwota gotówki z dziś, pod nią mniejsza kwota – razem gotówka ze wszystkich dni między rozliczeniami
+  (od ostatniego rozliczenia) wraz z datą rozliczenia.
+- Usunięto z Kasy: „Zaplanowane na dziś”, statystyki ten tydzień / miesiąc / rok, kartę „Gotówka dzień po dniu”
+  oraz osobną kartę „Powinno być w saszetce” (ta informacja jest teraz w kwocie pod „dziś”).
+- Bez zmian: kalkulator banknotów, SMS, zaległości, historia rozliczeń.
+
 v1.32 (versionCode 33) – 2026-10-09
 - Poprawka: brak wyboru karty SIM w Ustawieniach › Połączenia. Przyczyna: sekcja była pokazywana tylko gdy lista kart miała ≥2 pozycje,
   a lista (SubscriptionManager.getActiveSubscriptionInfoList) bez zgody READ_PHONE_STATE jest pusta; do tego była liczona raz przy otwarciu ekranu

@@ -146,7 +146,7 @@ fun SettlementScreen(vm: MainViewModel) {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + number.trim())).putExtra("sms_body", text)) }
         },
         onReset = { confirmReset = true },
-        header = { KasaEarnings(vm, all, prices) },
+        header = { KasaEarnings(vm, all, prices, expected, since) },
     )
 }
 
@@ -168,16 +168,6 @@ fun SettlementContent(
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             header()
             Text("Rozliczenie", style = MaterialTheme.typography.titleLarge)
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Powinno być w saszetce", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(Settlement.fmtZl(expected), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(if (sinceMs == 0L) "od ostatnich 7 dni (jeszcze nie było rozliczenia)" else "od ostatniego rozliczenia: " +
-                        java.time.Instant.ofEpochMilli(sinceMs).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yy HH:mm")),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    lines.forEach { Text("${it.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.forLanguageTag("pl-PL"))} ${it.date.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))}: ${Settlement.fmtZl(it.amount)} (${it.count} zam.)", style = MaterialTheme.typography.bodyMedium) }
-                }
-            }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Policz gotówkę – wpisz liczbę sztuk", style = MaterialTheme.typography.titleSmall)
