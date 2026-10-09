@@ -63,7 +63,9 @@ object NotesFields {
         } else applyPay(base, notes, mode == PayMode.LATER)
 
     // ---- VIP, cena własna, asortyment „Inne” (ukryte linie)
-    private val extraLine = Regex("""^\s*(vip|cena|asortyment|km|dokument|nip|firma)\s*:.*$""", RegexOption.IGNORE_CASE)
+    private val extraLine = Regex("""^\s*(?:(?:vip|cena|asortyment|km|dokument|nip|firma)\s*:.*|dostawa\s*:\s*[\d\s.,]+(?:zł)?\s*|auto\s*:\s*(?:małe|duże|male|duze)\s*)$""", RegexOption.IGNORE_CASE)
+    private val deliveryLine = Regex("""^\s*dostawa\s*:\s*([\d\s.,]+?)\s*(?:zł)?\s*$""", RegexOption.IGNORE_CASE)
+    private val vehicleLine = Regex("""^\s*auto\s*:\s*(małe|duże|male|duze)\s*$""", RegexOption.IGNORE_CASE)
     private val vipLine = Regex("""^\s*vip\s*:\s*tak\s*$""", RegexOption.IGNORE_CASE)
     private val priceLine = Regex("""^\s*cena\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
     private val kmLine = Regex("""^\s*km\s*:\s*(\d+)\s*$""", RegexOption.IGNORE_CASE)
@@ -80,6 +82,14 @@ object NotesFields {
     fun isVip(notes: String?) = notes.orEmpty().lineSequence().any { vipLine.matches(it) }
     /** Odległość od bazy w km (ukryta linia „Km: 30”). */
     fun km(notes: String?): Int? = lineValue(notes, kmLine)?.toIntOrNull()
+    /** Kwota dostawy (transport) z ukrytej linii „Dostawa: 50” – doliczana do kwoty zamówienia. */
+    fun delivery(notes: String?): Double? =
+        lineValue(notes, deliveryLine)?.let { Prices.parse(it) }?.takeIf { it > 0 }
+    /** Auto z ukrytej linii „Auto: małe|duże”. */
+    fun vehicle(notes: String?): DeliveryCar? = lineValue(notes, vehicleLine)?.let { DeliveryCar.of(it) }
+    /** Etykieta dostawy na kafelku: „+dostawa 50 zł”. */
+    fun deliveryLabel(amount: Double) = "+dostawa " + Settlement.fmtZl(amount)
+
     /** Etykieta ceny własnej na kafelku: „Cena: 1 200 zł”. */
     fun priceLabel(price: Double) = "Cena: " + Settlement.fmtZl(price)
     fun isInne(notes: String?) = notes.orEmpty().lineSequence().any { inneLine.matches(it) }
@@ -88,9 +98,11 @@ object NotesFields {
         lineValue(notes, priceLine)?.replace("zł", "", ignoreCase = true)?.trim()?.let { Prices.parse(it) }
     fun withoutExtra(notes: String): String = notes.lineSequence().filterNot { extraLine.matches(it) }.joinToString("\n").trim()
     /** Dopisuje ukryte linie VIP / Cena / Asortyment (po jednej, na początku). */
-    fun withExtra(notes: String, vip: Boolean, price: String?, inne: Boolean, km: Int? = null, doc: DocInfo? = null): String {
+    fun withExtra(notes: String, vip: Boolean, price: String?, inne: Boolean, km: Int? = null, doc: DocInfo? = null, delivery: String? = null, vehicle: DeliveryCar? = null): String {
         val p = price?.let { Prices.parse(it) }
         val lines = listOfNotNull(if (vip) "VIP: tak" else null, p?.let { "Cena: " + Stats.fmtNum(it) }, if (inne) "Asortyment: Inne" else null, km?.let { "Km: $it" },
+            delivery?.let { Prices.parse(it) }?.takeIf { it > 0 }?.let { "Dostawa: " + Stats.fmtNum(it).replace(Regex("[\\s\\u00a0\\u202f]"), "") },
+            vehicle?.let { "Auto: " + it.short },
             doc?.let { "Dokument: " + it.kind.key }, doc?.takeIf { it.kind == DocKind.INVOICE }?.nip?.let { "NIP: $it" },
             doc?.takeIf { it.kind == DocKind.INVOICE }?.firma?.replace(Regex("\\s*[\\r\\n]+\\s*"), " ")?.trim()?.takeIf { it.isNotEmpty() }?.let { "Firma: $it" })
         val rest = withoutExtra(notes)

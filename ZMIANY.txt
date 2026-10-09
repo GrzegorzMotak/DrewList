@@ -1,6 +1,16 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.34 (versionCode 35) – 2026-10-09
+- Dostawa (transport): nowe pole „Dostawa, zł” w formularzu zamówienia i w oknie rozmowy. Kwota wpisuje się sama z progu dopłaty
+  (Ustawienia › Dojazd) po wpisaniu adresu, można ją zmienić ręcznie; zapisywana przy zamówieniu (ukryta linia „Dostawa:”).
+  Zastępuje przycisk „Dodaj dopłatę do ceny”.
+- Kwota dostawy jest doliczana do kwoty zamówienia, więc wchodzi do Kasy (dziś, między rozliczeniami), SMS-a z rozliczeniem,
+  zaległości i kwot w statystykach.
+- Kafelek (i karta w oknie rozmowy): etykieta „+dostawa 50 zł”.
+- Ustawienia › Dojazd › „Auto do dostaw”: małe auto (do 5 mp) i duże (do 10 mp), domyślne auto, ostrzeżenie gdy zamówienie
+  przekracza pojemność. Auto wybierane w formularzu (zapis: linia „Auto:”). Progi dopłat wspólne dla obu aut.
+
 v1.33 (versionCode 34) – 2026-10-09
 - Kasa: na górze DUŻA kwota gotówki z dziś, pod nią mniejsza kwota – razem gotówka ze wszystkich dni między rozliczeniami
   (od ostatniego rozliczenia) wraz z datą rozliczenia.

@@ -616,6 +616,11 @@ object CallOverlay {
         refreshVip()
         val priceField = input("Cena (zł) – całkowita kwota, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         fields += priceField
+        val deliveryField = input("Dostawa, zł – doliczana do kwoty, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        fields += deliveryField
+        var deliveryAuto: String? = null
+        var vehicleSel: pl.motak.zamowienia.data.DeliveryCar? = null
+        val vehiclePill = TextView(ctx)
         var payMode = PayMode.CASH
 
         // „Powtórz” / bieżące zamówienia klienta: tylko WYPEŁNIAJĄ formularz (asortyment, ilość, długość, adres, uwagi, cena, VIP) – nic nie zapisują
@@ -698,7 +703,8 @@ object CallOverlay {
         var distJob: Runnable? = null
         val distPrefs = pl.motak.zamowienia.data.Prefs(ctx)
         distBtn.setOnClickListener {
-            val fee = overlayFee as? pl.motak.zamowienia.data.Fee.Surcharge ?: return@setOnClickListener
+            return@setOnClickListener
+            @Suppress("UNREACHABLE_CODE") val fee = overlayFee as? pl.motak.zamowienia.data.Fee.Surcharge ?: return@setOnClickListener
             val def = pl.motak.zamowienia.data.Dojazd.defaultTotal(titleNow[0](), pl.motak.zamowienia.data.Prices.from(distPrefs))
             val np = pl.motak.zamowienia.data.Dojazd.applySurcharge(priceField.text.toString(), def, fee.amount)
             if (np != null) priceField.setText(np)
@@ -720,7 +726,10 @@ object CallOverlay {
                             val fee = pl.motak.zamowienia.data.Dojazd.feeFor(r.km, pl.motak.zamowienia.data.Dojazd.parseTiers(distPrefs.distTiers))
                             overlayKm = pl.motak.zamowienia.data.Dojazd.kmInt(r.km); overlayFee = fee
                             distView.text = "📍 " + pl.motak.zamowienia.data.Dojazd.chipText(r.km, r.approx, fee); distView.visibility = View.VISIBLE
-                            distBtn.visibility = if (fee is pl.motak.zamowienia.data.Fee.Surcharge) View.VISIBLE else View.GONE
+                            distBtn.visibility = View.GONE
+                            val t = pl.motak.zamowienia.data.Dojazd.deliveryText(fee)
+                            val cur = deliveryField.text.toString()
+                            if (cur.isBlank() || cur == deliveryAuto) { deliveryField.setText(t); deliveryAuto = t.ifBlank { null } }
                         }
                     }
                 }
@@ -844,6 +853,28 @@ object CallOverlay {
         starVipRow.addView(vipPill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
         quick.addView(starVipRow)
         quick.addView(label("Cena (zł)")); quick.addView(priceField, fieldLp())
+        // dostawa (transport) i auto: małe do 5 mp / duże do 10 mp
+        run {
+            val dp0 = pl.motak.zamowienia.data.Prefs(ctx)
+            val defV = pl.motak.zamowienia.data.DeliveryCar.of(dp0.defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL
+            val warnView = TextView(ctx).apply { textSize = 13f; setTextColor(pal.error); visibility = View.GONE; setPadding(dp(ctx, 2), dp(ctx, 2), 0, dp(ctx, 4)) }
+            fun refreshVeh() {
+                val cur = vehicleSel ?: defV
+                vehiclePill.text = "🚚  " + cur.label + "  (zmień)"
+                val w = if (dp0.vehicleWarn) pl.motak.zamowienia.data.DeliveryCar.warning(pl.motak.zamowienia.data.Capacity.mpOf(currentTitle()), cur) else null
+                warnView.text = w?.let { "⚠ $it" }.orEmpty(); warnView.visibility = if (w != null) View.VISIBLE else View.GONE
+            }
+            vehiclePill.apply {
+                gravity = Gravity.CENTER; textSize = 15f; setTextColor(pal.onTonal); background = rounded(ctx, pal.surface, 8, pal.outline)
+                setOnClickListener { vehicleSel = if ((vehicleSel ?: defV) == pl.motak.zamowienia.data.DeliveryCar.SMALL) pl.motak.zamowienia.data.DeliveryCar.LARGE else pl.motak.zamowienia.data.DeliveryCar.SMALL; refreshVeh() }
+            }
+            quick.addView(label("Dostawa, zł")); quick.addView(deliveryField, fieldLp())
+            quick.addView(vehiclePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 4) })
+            quick.addView(warnView)
+            refreshVeh()
+            val tick = object : Runnable { override fun run() { if (!quick.isAttachedToWindow) return; refreshVeh(); quick.postDelayed(this, 900) } }
+            quick.post(tick)
+        }
         // cena orientacyjna (ilość × cena z Ustawień) z przyciskiem wstawienia do pola Cena
         val estView = TextView(ctx).apply { textSize = 13f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 2), dp(ctx, 2), 0, dp(ctx, 2)) }
         val estBtn = pill(ctx, "Wstaw do ceny", pal.surface, pal.primary).apply { visibility = View.GONE; background = rounded(ctx, pal.surface, 8, pal.primary) }
@@ -985,7 +1016,9 @@ object CallOverlay {
                     title = t,
                     notes = NotesFields.applyPayMode("", NotesFields.withAddress(
                         NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm,
-                            docKind?.let { k -> pl.motak.zamowienia.data.DocInfo(k, pl.motak.zamowienia.data.Nip.digits(nipField.text.toString()).takeIf { it.isNotEmpty() }, firmaField.text.toString().trim().ifEmpty { null }) }), addrText), payMode),
+                            docKind?.let { k -> pl.motak.zamowienia.data.DocInfo(k, pl.motak.zamowienia.data.Nip.digits(nipField.text.toString()).takeIf { it.isNotEmpty() }, firmaField.text.toString().trim().ifEmpty { null }) },
+                            delivery = deliveryField.text.toString().takeIf { it.isNotBlank() },
+                            vehicle = vehicleSel ?: (pl.motak.zamowienia.data.DeliveryCar.of(pl.motak.zamowienia.data.Prefs(ctx).defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL).takeIf { deliveryField.text.toString().isNotBlank() }), addrText), payMode),
                     due = Format.dueToRfc(due),
                     starred = starred,
                     listId = listId,
@@ -1378,14 +1411,15 @@ object CallOverlay {
         }
         // etykiety VIP i ceny obok siebie: u góry (nad ilością) albo na dole (obok daty) wg Ustawień › Wygląd
         run {
-            val vipNow = NotesFields.isVip(o.notes); val priceNow = NotesFields.price(o.notes); val docNow = NotesFields.doc(o.notes)
-            if (!vipNow && priceNow == null && docNow == null) return@run
+            val vipNow = NotesFields.isVip(o.notes); val priceNow = NotesFields.price(o.notes); val docNow = NotesFields.doc(o.notes); val delNow = NotesFields.delivery(o.notes)
+            if (!vipNow && priceNow == null && docNow == null && delNow == null) return@run
             val orange = 0xFFFF9800.toInt()
             fun vipView() = TextView(ctx).apply {
                 text = "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
                 background = rounded(ctx, orange, 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
             }
             fun priceView() = chip(ctx, pl.motak.zamowienia.data.Settlement.fmtZl(priceNow ?: 0.0), orange, 0x2EFF9800)
+            fun delView() = chip(ctx, NotesFields.deliveryLabel(delNow ?: 0.0), orange, 0x2EFF9800)
             fun docView() = chip(ctx, docNow!!.label, orange, 0x2EFF9800).apply {
                 docNow.nip?.let { nip -> setOnClickListener {
                     (ctx.getSystemService(android.content.ClipboardManager::class.java)).setPrimaryClip(android.content.ClipData.newPlainText("NIP", nip))
@@ -1397,11 +1431,13 @@ object CallOverlay {
             if (bottom) {
                 if (vipNow) addChip(vipView().also { it.layoutParams = lp() })
                 if (priceNow != null) addChip(priceView())
+                if (delNow != null) addChip(delView())
                 if (docNow != null) addChip(docView())
             } else {
                 val rowTop = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(ctx, 4)) }
                 if (vipNow) rowTop.addView(vipView(), lp())
                 if (priceNow != null) rowTop.addView(priceView(), lp())
+                if (delNow != null) rowTop.addView(delView(), lp())
                 if (docNow != null) rowTop.addView(docView(), lp())
                 box.addView(rowTop, 0)
             }
