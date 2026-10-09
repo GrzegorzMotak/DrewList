@@ -44,6 +44,7 @@ fun AppRoot(vm: MainViewModel) {
                 is Screen.Done -> DoneScreen(vm, s.listId)
                 Screen.Unpaid -> UnpaidScreen(vm)
                 Screen.Settlement -> SettlementScreen(vm)
+                Screen.Calls -> CallsScreen(vm)
             }
         }
     }

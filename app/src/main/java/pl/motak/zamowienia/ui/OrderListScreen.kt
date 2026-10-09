@@ -122,6 +122,7 @@ fun OrderListScreen(vm: MainViewModel) {
         onToggleShowDone = { vm.openDone(vm.prefs.lastList) },
         onUnpaid = { vm.screen.value = Screen.Unpaid },
         onSettlement = { vm.screen.value = Screen.Settlement },
+        onCalls = { vm.screen.value = Screen.Calls },
         onUndo = { vm.undo(it) },
         hasDone = hasDone,
         onSync = { vm.syncNow() },
@@ -161,6 +162,7 @@ fun OrderListContent(
     hasDone: Boolean = doneOrders.isNotEmpty(),
     onUnpaid: () -> Unit = {},
     onSettlement: () -> Unit = {},
+    onCalls: () -> Unit = {},
     onUndo: (Order) -> Unit = {},
     /** Nowe zamówienie z wypełnionym numerem (pasek numerów). */
     onAddForPhone: (String) -> Unit = {},
@@ -268,6 +270,7 @@ fun OrderListContent(
                                     style = if (collapsed) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
                                 SyncIndicator(prefs, syncing, onSync)
                             }
+                            GlassIconButton(onCalls, "Dzisiejsze połączenia") { Icon(Icons.Default.Phone, "Dzisiejsze połączenia", Modifier.size(20.dp)) }
                             GlassIconButton(onSettlement, "Kasa") { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_coin), "Kasa", Modifier.size(20.dp)) }
                             GlassIconButton(onStats, "Statystyki") { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), "Statystyki", Modifier.size(20.dp)) }
                             Spacer(Modifier.width(8.dp))

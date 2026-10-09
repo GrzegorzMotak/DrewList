@@ -34,6 +34,7 @@ sealed interface Screen {
     data class Done(val listId: String?) : Screen
     data object Unpaid : Screen
     data object Settlement : Screen
+    data object Calls : Screen
 }
 
 data class PrefsState(

@@ -1,6 +1,16 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.19 (versionCode 20) – 2026-10-09
+- Ikona słuchawki na górnym pasku listy → „Dzisiejsze połączenia” (dziennik połączeń, zgoda READ_CALL_LOG – ta sama co w Zgodach/kreatorze,
+  na ekranie jest też przycisk zgody): ikona rodzaju (↙ przychodzące, ↗ wychodzące, ✕ nieodebrane), godzina ostatniego połączenia, nazwa z kontaktów,
+  liczba połączeń z tego numeru (×N, jedna pozycja na numer), przełącznik Dziś / Wczoraj.
+  Status numeru (dopasowanie po znormalizowanym numerze, także drugi numer): „Jest zamówienie” (dotknięcie otwiera zamówienie / listę zamówień klienta),
+  „Tylko historia” (same zrealizowane), „Brak zamówienia” + przycisk „Dodaj zamówienie” (formularz z wpisanym numerem). Rezygnacje się nie liczą.
+- Pasek numerów pod wyszukiwarką zostaje (służy do wyszukiwania numerów z listy) – nie dubluje nowego ekranu.
+- Nowe zamówienie dla znanego numeru: adres, długość (25/33/Inne) i asortyment wypełniają się automatycznie z ostatniego zamówienia klienta
+  (raz na numer, tylko gdy formularz jest jeszcze pusty; da się zmienić, nic nie jest zapisywane). Ilość nadal przez „Uzupełnij”.
+
 v1.18 (versionCode 19) – 2026-10-09
 - Nowa ikona „$” na górnym pasku listy → ekran „Kasa”: wszystko o pieniądzach – zarobek (dziś, tydzień, miesiąc, rok) jako Gotówka / Biuro / Do zapłaty,
   gotówka dzień po dniu (7 dni), Rozliczenie (kalkulator banknotów, SMS, historia 5 dni, zaległości). Przycisk „Rozliczenie ›” zniknął z listy.

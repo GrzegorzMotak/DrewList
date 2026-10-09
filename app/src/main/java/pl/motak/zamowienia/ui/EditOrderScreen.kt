@@ -134,6 +134,13 @@ class EditFormState(
         }
     }
 
+    fun setLength(l: String) {
+        when {
+            l in TitleParts.LENGTHS -> { lengthChoice = l; lengthCustom = "" }
+            l.isNotBlank() -> { lengthChoice = TitleParts.OTHER; lengthCustom = l }
+        }
+    }
+
     val amount: String get() = if (amountChoice == TitleParts.OTHER) TitleParts.normalizeAmount(amountCustom) else amountChoice
     val length: String get() = if (lengthChoice == TitleParts.OTHER) TitleParts.normalizeLength(lengthCustom) else lengthChoice
     val title: String get() = OrderTitle(assortment, amount, length, palQty, innerDesc, innerQty, innerUnit).title
@@ -177,6 +184,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     // stały klient: podpowiedzi po wpisaniu numeru (tylko nowe zamówienie)
     var client by remember { mutableStateOf<ClientSuggestion?>(null) }
     var autoAddress by remember { mutableStateOf<String?>(null) }
+    var autoFilledFor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(form.phone, ready) {
         if (id != null || !ready) return@LaunchedEffect
         val n = PhoneUtils.splitNumbers(form.phone).firstOrNull()
@@ -187,6 +195,17 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         // adres z poprzedniego zamówienia, jeśli pole puste (albo wpisany wcześniej automatycznie)
         val addr = h?.lastAddress
         if (addr != null && (form.address.isBlank() || form.address == autoAddress)) { form.address = addr; autoAddress = addr }
+        // długość i asortyment z ostatniego zamówienia – raz na numer i tylko, gdy formularz jest jeszcze pusty (edytowalne, bez zapisu)
+        val e = h?.let { it.last ?: it.entries.firstOrNull() }
+        if (e != null && autoFilledFor != n) {
+            autoFilledFor = n
+            val untouched = form.amountChoice.isBlank() && form.lengthChoice.isBlank() && form.palQty.isBlank() && form.innerDesc.isBlank() && form.innerQty.isBlank()
+            if (untouched) {
+                val (a, len) = pl.motak.zamowienia.data.CallsToday.prefillFrom(e.title, e.assortment)
+                form.assortment = a
+                if (a != Assortment.INNE) form.setLength(len)
+            }
+        }
         client = if (h == null && name == null) null else ClientSuggestion(name, h)
     }
 
