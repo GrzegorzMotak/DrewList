@@ -18,6 +18,8 @@ data class HistoryEntry(
     val payLater: Boolean = false,
     /** Data zapłaty (po "Zapłacono"). */
     val paidDate: LocalDate? = null,
+    /** Uwagi (bez linii Tel:/Adres:/meta) – do „Powtórz”. */
+    val notes: String? = null,
 ) {
     enum class Kind { OPEN, DONE, CANCELLED }
 }
@@ -80,7 +82,8 @@ data class ClientHistory(val phone: String, val entries: List<HistoryEntry>, val
                 else (NotesFields.created(o.notes, zone) ?: parseInstant(o.createdAt))?.atZone(zone)?.toLocalDate()
                     ?: o.due?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
                 HistoryEntry(o.title, date, kind, Stats.mp(o.title), NotesFields.address(o.notes), o.localId, NotesFields.isPayLater(o.notes),
-                    NotesFields.paidAt(o.notes, zone)?.atZone(zone)?.toLocalDate())
+                    NotesFields.paidAt(o.notes, zone)?.atZone(zone)?.toLocalDate(),
+                    NotesFields.preview(o.notes).ifBlank { null })
             }
             val known = orders.map { it.localId }.toSet()
             val knownRemote = orders.mapNotNull { it.remoteId }.toSet()
@@ -103,8 +106,13 @@ class ClientHistoryRepo(context: Context) {
     /** Historia dla numeru (null, gdy numer nieprawidłowy). Wywoływać poza wątkiem UI. */
     suspend fun forPhone(raw: String?, excludeLocalId: Long? = null): ClientHistory? {
         val n = PhoneUtils.normalize(raw) ?: return null
-        val orders = db.orders().byPhone(n).filter { it.localId != excludeLocalId }
-        val deliveries = db.deliveries().byPhone(n).filter { it.orderLocalId != excludeLocalId }
+        var orders = db.orders().byPhone(n)
+        // drugi numer klienta: dołącz zamówienia pod pozostałymi numerami tych zamówień
+        val others = orders.flatMap { PhoneUtils.fromColumn(it.phones) }.distinct().filter { it != n }
+        for (o in others) orders = orders + db.orders().byPhone(o)
+        orders = orders.distinctBy { it.localId }.filter { it.localId != excludeLocalId }
+        val deliveries = (listOf(n) + others).flatMap { db.deliveries().byPhone(it) }.distinctBy { it.id }
+            .filter { it.orderLocalId != excludeLocalId }
         return ClientHistory.build(n, orders, deliveries, prices = Prices.from(prefs))
     }
 }

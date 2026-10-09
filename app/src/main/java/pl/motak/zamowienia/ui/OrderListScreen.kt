@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -131,6 +135,8 @@ fun OrderListScreen(vm: MainViewModel) {
         onStar = { vm.toggleStar(it) },
         onCall = { n -> pl.motak.zamowienia.call.Actions.dial(ctx, n) },
         onStats = { vm.screen.value = Screen.Stats },
+        onAddForPhone = { n -> vm.screen.value = Screen.Edit(null, pl.motak.zamowienia.data.PhoneUtils.pretty(n), vm.prefs.lastList) },
+        lookupPhone = { n -> vm.repo.findByPhone(n) },
     )
     }
 }
@@ -154,6 +160,10 @@ fun OrderListContent(
     hasDone: Boolean = doneOrders.isNotEmpty(),
     onUnpaid: () -> Unit = {},
     onUndo: (Order) -> Unit = {},
+    /** Nowe zamówienie z wypełnionym numerem (pasek numerów). */
+    onAddForPhone: (String) -> Unit = {},
+    /** Wyszukanie zamówień (także zrealizowanych) dla numeru; domyślnie – tylko bieżąca lista. */
+    lookupPhone: (suspend (String) -> List<Order>)? = null,
 ) {
     // strony = wybrane listy Google Tasks (posortowane wg nazwy)
     val pages: List<Pair<String, String>> = remember(prefs.selectedLists, prefs.listNames) {
@@ -213,6 +223,12 @@ fun OrderListContent(
     val curList = listStates[pager.currentPage.coerceIn(0, pageCount - 1)]
     val collapsed by remember(curList) { androidx.compose.runtime.derivedStateOf { curList.firstVisibleItemIndex > 0 || curList.firstVisibleItemScrollOffset > 60 } }
     val pal = LocalAppPalette.current
+    // pasek numerów telefonów: dotknięcie numeru pokazuje zamówienia albo proponuje nowe
+    var phoneSheet by remember { mutableStateOf<String?>(null) }
+    phoneSheet?.let { n ->
+        PhoneLookupDialog(n, orders, lookupPhone, onOpen = { phoneSheet = null; onOpen(it) },
+            onNew = { phoneSheet = null; onAddForPhone(n) }, onCall = onCall, onDismiss = { phoneSheet = null })
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -295,6 +311,15 @@ fun OrderListContent(
                         unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 )
+                run {
+                    val typed = remember(query) { if (query.count { it.isDigit() } >= 9) pl.motak.zamowienia.data.PhoneUtils.splitNumbers(query).firstOrNull() else null }
+                    val strip = remember(pageSplit, pager.currentPage, typed) {
+                        val fromList = pageSplit.getOrElse(pager.currentPage.coerceIn(0, pageCount - 1)) { emptyList() }
+                            .mapNotNull { pl.motak.zamowienia.data.PhoneUtils.fromColumn(it.phones).firstOrNull() }.distinct().take(40)
+                        (listOfNotNull(typed) + fromList).distinct()
+                    }
+                    if (!collapsed && strip.isNotEmpty()) PhoneStrip(strip, typed) { phoneSheet = it }
+                }
                 if (!collapsed) Row(
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -306,6 +331,11 @@ fun OrderListContent(
             }
         },
         floatingActionButton = {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val atTop = !curList.canScrollBackward
+            val atEnd = !curList.canScrollForward
+            if (!atTop) JumpFab(Icons.Default.KeyboardArrowUp, "Na początek listy") { scope.launch { curList.animateScrollToItem(0) } }
+            if (!atEnd) JumpFab(Icons.Default.KeyboardArrowDown, "Na koniec listy") { scope.launch { curList.animateScrollToItem((curList.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) } }
             ExtendedFloatingActionButton(
                 onClick = { onAdd(currentId) },
                 shape = RoundedCornerShape(20.dp),
@@ -315,6 +345,7 @@ fun OrderListContent(
                 text = { Text("Nowe", style = MaterialTheme.typography.titleMedium) },
                 modifier = Modifier.semantics { contentDescription = "Nowe zamówienie" },
             )
+            }
         },
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
@@ -533,7 +564,7 @@ internal fun SwipeableOrderCard(
     val threshold = width * SWIPE_THRESHOLD
     val c = LocalStatusColors.current
     val shape = rowShape(first, last)
-    Box(modifier.padding(horizontal = 12.dp, vertical = 4.dp).clip(shape).onSizeChanged { width = it.width.coerceAtLeast(1) }) {
+    Box(modifier.padding(horizontal = 12.dp, vertical = 3.dp).clip(shape).onSizeChanged { width = it.width.coerceAtLeast(1) }) {
         val v = offset.value
         if (v != 0f) {
             val progress = (kotlin.math.abs(v) / threshold).coerceIn(0f, 1f)
@@ -651,12 +682,12 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
     val big = false
     // karta "szkło"; tło nieprzezroczyste pod spodem, żeby przy przesuwaniu nie prześwitywał kolor akcji
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).glass(RoundedCornerShape(20.dp)).clickable(onClick = toggleExpand)) {
-        val vpad = when (ts) { TileSize.COMPACT -> 0.dp; TileSize.NORMAL -> 2.dp; TileSize.LARGE -> 6.dp }
+        val vpad = when (ts) { TileSize.COMPACT -> 0.dp; TileSize.NORMAL -> 1.dp; TileSize.LARGE -> 4.dp }
         Column(Modifier.animateContentSize().padding(top = vpad, bottom = vpad)) {
         // górny rząd: kółko | tytuł + uwagi | gwiazdka | menu
         Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.Top) {
             CheckCircle(o, onToggle)
-            Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 6.dp)) {
+            Column(Modifier.weight(1f).padding(top = 9.dp, bottom = 4.dp)) {
                 // tytuł (pogrubiony) i uwagi (zwykłe, jaśniejsze) w jednym tekście: „5mp 25cm Uwagi”
                 val preview = if (expanded) pl.motak.zamowienia.data.NotesFields.fullText(o.notes) else Format.notesPreview(o.notes)
                 val titleStyle = when (ts) {
@@ -685,18 +716,19 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
             OrderMenu(o, onClick, onToggle, onCancel, onDelete, onStar)
         }
         // pod spodem na całą szerokość karty: telefon | adres, plakietki, szczegóły
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (ts == TileSize.COMPACT) 10.dp else 13.dp)) {
-                val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() }
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (ts == TileSize.COMPACT) 8.dp else 10.dp)) {
+                val numbers = pl.motak.zamowienia.data.PhoneUtils.fromColumn(o.phones)
+                val phone = numbers.firstOrNull()
                 val address = pl.motak.zamowienia.data.NotesFields.address(o.notes)
                 if (phone != null || address != null) {
-                    ContactRow(phone, address, Modifier.padding(top = if (ts == TileSize.COMPACT) 2.dp else 4.dp))
+                    ContactRow(phone, address, Modifier.padding(top = if (ts == TileSize.COMPACT) 2.dp else 4.dp), others = numbers.drop(1))
                 }
                 // plakietki: bez "Do realizacji" (oczywiste)
                 val payLater = o.isPayLater && !o.isCancelled
                 val doneAt = if (o.isCompleted) (pl.motak.zamowienia.data.NotesFields.completed(o.notes)
                     ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }) else null
                 if (payLater || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
-                    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
                         if (o.isCancelled) StatusBadge(true, cancelled = true)
                         else doneAt?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.formatStamp(it), pc(pal.okFg), pc(pal.okBg), Icons.Default.Check) }
@@ -851,4 +883,84 @@ fun rememberBuzz(undo: Boolean = false): () -> Unit {
             }
         }
     }
+}
+
+/** Mały przycisk „skocz na koniec / na początek listy”. */
+@Composable
+internal fun JumpFab(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val p = LocalAppPalette.current
+    androidx.compose.material3.SmallFloatingActionButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = pc(p.accentText),
+        modifier = Modifier.semantics { contentDescription = label },
+    ) { Icon(icon, null, Modifier.size(24.dp)) }
+}
+
+/** Pasek numerów telefonów (przewijany poziomo). Numer wpisany w wyszukiwarce jest pierwszy. */
+@Composable
+internal fun PhoneStrip(numbers: List<String>, typed: String?, onPick: (String) -> Unit) {
+    val p = LocalAppPalette.current
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        numbers.forEach { n ->
+            val shape = RoundedCornerShape(10.dp)
+            val isTyped = n == typed
+            Row(
+                Modifier.clip(shape).background(pc(if (isTyped) p.phoneFill else p.glass))
+                    .border(1.dp, pc(if (isTyped) p.phoneLine else p.glassBorder), shape)
+                    .clickable(onClickLabel = "Sprawdź numer") { onPick(n) }.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(androidx.compose.material.icons.Icons.Default.Phone, null, Modifier.size(13.dp), tint = pc(p.phoneLine))
+                Spacer(Modifier.width(5.dp))
+                Text(pl.motak.zamowienia.data.PhoneUtils.short(n), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Co wiemy o numerze: zamówienia (otwarte i zrealizowane) albo propozycja nowego zamówienia. */
+@Composable
+internal fun PhoneLookupDialog(
+    number: String, listOrders: List<Order>, lookup: (suspend (String) -> List<Order>)?,
+    onOpen: (Order) -> Unit, onNew: () -> Unit, onCall: (String) -> Unit, onDismiss: () -> Unit,
+) {
+    var found by remember(number) { mutableStateOf<List<Order>?>(null) }
+    LaunchedEffect(number) {
+        found = lookup?.invoke(number) ?: listOrders.filter { number in pl.motak.zamowienia.data.PhoneUtils.fromColumn(it.phones) }
+    }
+    val res = found
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(androidx.compose.material.icons.Icons.Default.Phone, null) },
+        title = { Text(pl.motak.zamowienia.data.PhoneUtils.pretty(number)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    res == null -> Text("Szukam…")
+                    res.isEmpty() -> Text("Brak zamówienia dla tego numeru. Możesz dodać nowe zamówienie z wpisanym numerem.")
+                    else -> {
+                        val open = res.count { !it.isCompleted }
+                        Text(if (open > 0) "Otwarte zamówienia: $open" else "Brak otwartych zamówień (są zrealizowane: ${res.size})", fontWeight = FontWeight.Medium)
+                        res.sortedBy { it.isCompleted }.take(6).forEach { o ->
+                            Text(
+                                (if (o.isCompleted) "✓ " else "● ") + o.title.ifBlank { "(bez tytułu)" } +
+                                    (pl.motak.zamowienia.data.NotesFields.address(o.notes)?.let { " • $it" } ?: ""),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onOpen(o) }.padding(vertical = 6.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+                androidx.compose.material3.TextButton(onClick = { onCall(number) }) { Text("Zadzwoń") }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onNew) { Text(if (res.isNullOrEmpty()) "Dodaj zamówienie" else "Nowe zamówienie") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Zamknij") } },
+    )
 }

@@ -267,6 +267,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.save(order, phone)
             screen.value = editReturn
+            message(pl.motak.zamowienia.call.Format.savedText(order.title, pl.motak.zamowienia.data.NotesFields.address(order.notes), order.due))
         }
     }
 

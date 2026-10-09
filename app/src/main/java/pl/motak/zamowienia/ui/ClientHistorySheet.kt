@@ -1,5 +1,8 @@
 package pl.motak.zamowienia.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,7 +54,8 @@ fun ClientHistorySheet(vm: MainViewModel, order: Order, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?) {
+fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?, startExpanded: Boolean = false) {
+    var expanded by remember { mutableStateOf(startExpanded) }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -64,7 +68,14 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?)
             Text("Brak wcześniejszych zamówień.", style = MaterialTheme.typography.bodyLarge)
             return@Column
         }
-        Text(h.summary(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(h.summary(), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            androidx.compose.material3.Icon(
+                if (expanded) androidx.compose.material.icons.Icons.Default.KeyboardArrowUp else androidx.compose.material.icons.Icons.Default.KeyboardArrowDown,
+                if (expanded) "Zwiń historię" else "Rozwiń historię",
+            )
+        }
+        if (!expanded) return@Column
         h.unpaidLabel()?.let { Row { PayLaterBadge(); Spacer(Modifier.width(8.dp)); Text(it.removePrefix("Do zapłaty: "), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) } }
         h.lastLabel()?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         HorizontalDivider(Modifier.padding(vertical = 4.dp))

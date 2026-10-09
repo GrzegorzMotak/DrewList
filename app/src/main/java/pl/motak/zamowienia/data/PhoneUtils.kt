@@ -51,6 +51,15 @@ object PhoneUtils {
             .toList()
     }
 
+    /** Numery z pola „Telefon” rozdzielone przecinkiem / średnikiem / „/” (pierwszy = główny). Bez powtórzeń. */
+    fun splitNumbers(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(',', ';', '/', '\n').mapNotNull { normalize(it) }.distinct()
+    }
+
+    /** Numery zamówienia z kolumny `phones` (pierwszy = główny). */
+    fun fromColumn(col: String?): List<String> = col.orEmpty().trim(',').split(',').filter { it.isNotBlank() }
+
     /** Format kolumny `phones` w bazie. */
     fun encode(numbers: List<String>): String =
         if (numbers.isEmpty()) "" else numbers.joinToString(",", prefix = ",", postfix = ",")

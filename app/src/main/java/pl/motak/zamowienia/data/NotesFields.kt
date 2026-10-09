@@ -103,7 +103,7 @@ object NotesFields {
     }
 
     private val addressLine = Regex("""^\s*adres\s*:\s*(.*)$""", RegexOption.IGNORE_CASE)
-    private val phoneLine = Regex("""^\s*(tel\.?|telefon|nr|tel\. kom\.?|kom\.?)?\s*:?\s*\+?\d[\d\s\-.()]{7,}\s*$""", RegexOption.IGNORE_CASE)
+    private val phoneLine = Regex("""^(?=(?:\D*\d){9})\s*(tel\.?|telefon|nr|tel\. kom\.?|kom\.?)?\s*:?\s*\+?\d[\d\s\-.()+,;/]{7,}\s*$""", RegexOption.IGNORE_CASE)
     private val phoneInText = Regex("""(?:(?:\+|00)\s?48[\s\-.]?)?\d{3}[\s\-.]?\d{3}[\s\-.]?\d{3}|\d{2}[\s\-.]?\d{3}[\s\-.]?\d{2}[\s\-.]?\d{2}""")
     private val telPrefix = Regex("""\b(tel\.?|telefon|kom\.?)\s*:?""", RegexOption.IGNORE_CASE)
 
@@ -153,6 +153,15 @@ object NotesFields {
         }.joinToString("\n").trim()
 
     /** Podgląd notatek bez linii z telefonem i adresem (pokazywane jako przyciski). */
+    /** Linia „Tel: główny, drugi” na początku; dotychczasowe linie z samymi numerami są zastępowane. */
+    fun withPhones(notes: String, numbers: List<String>): String {
+        val rest = notes.lines().filterNot { isPhoneLine(it) }.joinToString("\n").trim()
+        val line = "Tel: " + numbers.joinToString(", ") { PhoneUtils.short(it) }
+        return if (rest.isBlank()) line else "$line\n$rest"
+    }
+
+    fun isPhoneLine(l: String): Boolean = phoneLine.matches(l)
+
     fun preview(notes: String): String {
         val derived = if (explicitAddress(notes) == null) derivedLine(notes)?.first else null
         var derivedSkipped = false

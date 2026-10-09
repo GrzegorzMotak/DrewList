@@ -19,6 +19,11 @@ class OrderRepository(private val context: Context) {
 
     /** Dopisuje numer do notatek, jeśli jeszcze go tam nie ma. */
     fun notesWithPhone(notes: String, phone: String?): String {
+        val all = PhoneUtils.splitNumbers(phone)
+        if (all.size > 1) {
+            // kilka numerów: jedna linia „Tel: główny, drugi, …” (pierwszy = główny); stare linie z samym numerem usuwane
+            return NotesFields.withPhones(notes, all)
+        }
         val n = PhoneUtils.normalize(phone) ?: return notes
         if (PhoneUtils.extractAll(notes).contains(n)) return notes
         val line = "Tel: ${PhoneUtils.pretty(phone)}"

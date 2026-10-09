@@ -1,6 +1,19 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.15 (versionCode 16) – 2026-10-09
+- Po zapisie zamówienia komunikat „Zapisano: 5mp 25cm, adres, na 10.10” (ekran główny i nakładka połączenia).
+- „Powtórz” tylko wypełnia formularz (ilość, długość, adres, uwagi) – nic nie zapisuje; w nakładce formularz
+  podpowiada też BIEŻĄCE otwarte zamówienia klienta (dotknięcie wypełnia pola).
+- Drugi numer telefonu: w polu „Telefon” kilka numerów po przecinku (pierwszy = główny). Przy numerze głównym
+  rozwijana lista pozostałych (każdy do zadzwonienia) – na liście, w nakładce. Rozpoznawanie połączeń i historia
+  klienta działają dla każdego z numerów.
+- Historia klienta zwinięta domyślnie (nakładka i menu) – rozwija się dotknięciem; mniejszy kafelek zamówienia w nakładce.
+- Kafelki listy nieco mniejsze (tytuł i uwagi w jednej linii, przyciski telefon/adres bez zmian).
+- Przyciski „na koniec listy” / „na początek listy” (nad „+ Nowe”).
+- Pasek numerów telefonów pod wyszukiwarką: dotknięcie numeru pokazuje zamówienia (otwarte/zrealizowane) albo
+  proponuje nowe zamówienie z wpisanym numerem. Numer wpisany w wyszukiwarce trafia na początek paska.
+
 v1.14 (versionCode 15) – 2026-10-04
 - Informacja o dzwoniącym przy zablokowanym telefonie. Ustawienia › Połączenia › „Przy zablokowanym telefonie”:
   • Powiadomienie (domyślnie) – na ekranie blokady (kategoria „połączenie”, wysoki priorytet, treść publiczna):

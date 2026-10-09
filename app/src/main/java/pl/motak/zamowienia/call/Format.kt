@@ -21,6 +21,13 @@ object Format {
 
     fun status(o: Order): String = if (o.isCompleted) "Zrealizowane" else "Do realizacji"
 
+    /** „Zapisano: 5mp 25cm, Gorlice, ul. Leśna 5, na 10.10” (części puste pomijane). */
+    fun savedText(title: String, address: String?, due: String?): String = buildString {
+        append("Zapisano: ").append(title.ifBlank { "zamówienie" })
+        address?.takeIf { it.isNotBlank() }?.let { append(", ").append(it.trim()) }
+        dueDate(due)?.let { append(", na ").append(it.format(DateTimeFormatter.ofPattern("dd.MM"))) }
+    }
+
     fun summary(o: Order): String = buildString {
         append(o.title.ifBlank { "(bez tytułu)" })
         due(o.due)?.let { append(" • termin ").append(it) }

@@ -263,9 +263,10 @@ fun ActionTile(
     content: androidx.compose.ui.graphics.Color, onClick: () -> Unit, modifier: Modifier = Modifier,
     contentDescription: String? = null, iconTint: Color = Color.Unspecified, border: Color? = null,
     maxLines: Int = 1, shrinkToFit: Boolean = false, borderWidth: androidx.compose.ui.unit.Dp = 1.dp,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val ts = LocalTileSize.current
-    val minH = when (ts) { TileSize.COMPACT -> 40.dp; TileSize.NORMAL -> 46.dp; TileSize.LARGE -> 56.dp }
+    val minH = when (ts) { TileSize.COMPACT -> 36.dp; TileSize.NORMAL -> 40.dp; TileSize.LARGE -> 50.dp }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(13.dp),
@@ -287,11 +288,35 @@ fun ActionTile(
                 TileSize.LARGE -> MaterialTheme.typography.titleMedium
             }
             if (shrinkToFit) {
-                FitText(text, base)
+                FitText(text, base, if (trailing != null) Modifier.weight(1f) else Modifier)
             } else {
                 Text(
                     text, style = base.copy(lineHeight = base.fontSize * 1.2f), maxLines = maxLines,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+            trailing?.invoke()
+        }
+    }
+}
+
+/** Strzałka przy numerze głównym: rozwija listę dodatkowych numerów (każdy do zadzwonienia). */
+@Composable
+fun OtherNumbers(numbers: List<String>, tint: Color, onDial: (String) -> Unit) {
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.padding(start = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.KeyboardArrowDown, "Inne numery", Modifier.size(20.dp), tint = tint)
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            numbers.forEach { n ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(PhoneUtils.short(n)) },
+                    leadingIcon = { Icon(Icons.Default.Phone, null, tint = tint) },
+                    onClick = { open = false; onDial(n) },
                 )
             }
         }
@@ -329,7 +354,7 @@ fun FitText(text: String, style: androidx.compose.ui.text.TextStyle, modifier: M
 /** Duże przyciski na całą szerokość: telefon (akcent, cały numer) | adres (antracyt, do 2 linii). */
 @Composable
 fun ContactRow(phone: String?, address: String?, modifier: Modifier = Modifier,
-               onDial: ((String) -> Unit)? = null, onNavigate: ((String) -> Unit)? = null) {
+               onDial: ((String) -> Unit)? = null, onNavigate: ((String) -> Unit)? = null, others: List<String> = emptyList()) {
     if (phone.isNullOrBlank() && address.isNullOrBlank()) return
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val p = LocalAppPalette.current
@@ -340,6 +365,7 @@ fun ContactRow(phone: String?, address: String?, modifier: Modifier = Modifier,
             modifier = Modifier.weight(1f).fillMaxHeight(), contentDescription = "Zadzwoń",
             iconTint = pc(p.phoneLine), border = pc(p.phoneLine), borderWidth = 1.5.dp,
             shrinkToFit = true,
+            trailing = if (others.isEmpty()) null else ({ OtherNumbers(others, pc(p.phoneLine)) { n -> onDial?.invoke(n) ?: pl.motak.zamowienia.call.Actions.dial(ctx, n) } }),
         )
         if (!address.isNullOrBlank()) ActionTile(
             Icons.Default.LocationOn, address, pc(p.addrFill), MaterialTheme.colorScheme.onSurface,

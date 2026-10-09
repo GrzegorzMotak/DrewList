@@ -142,7 +142,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 form.starred = o.starred
                 form.payLater = NotesFields.isPayLater(o.notes)
                 form.notes = NotesFields.withoutPayLines(NotesFields.withoutStarLine(NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes))))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
-                form.phone = PhoneUtils.extractAll(o.notes).firstOrNull()?.let { PhoneUtils.pretty(it) } ?: ""
+                form.phone = PhoneUtils.fromColumn(o.phones).ifEmpty { PhoneUtils.extractAll(o.notes) }.joinToString(", ") { PhoneUtils.pretty(it) }
             }
             ready = true
         }
@@ -153,7 +153,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     var autoAddress by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(form.phone, ready) {
         if (id != null || !ready) return@LaunchedEffect
-        val n = PhoneUtils.normalize(form.phone)
+        val n = PhoneUtils.splitNumbers(form.phone).firstOrNull()
         if (n == null) { client = null; return@LaunchedEffect }
         kotlinx.coroutines.delay(300)
         val h = vm.clientHistory(n)?.takeIf { !it.isEmpty }
@@ -168,7 +168,14 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         isNew = id == null,
         client = client,
         addressAuto = autoAddress != null && form.address == autoAddress,
-        onRepeat = { client?.history?.last?.let { form.setTitle(it.title) } },
+        // „Powtórz” tylko wypełnia pola (ilość, długość, adres, uwagi) – nic nie zapisuje
+        onRepeat = {
+            client?.history?.last?.let { e ->
+                form.setTitle(e.title)
+                e.address?.let { form.address = it; autoAddress = it }
+                e.notes?.let { form.notes = it }
+            }
+        },
         ready = ready,
         form = form,
         prefs = p,
@@ -322,7 +329,7 @@ fun EditOrderContent(
             Spacer(Modifier.height(2.dp))
             OutlinedTextField(
                 form.phone, { form.phone = it }, Modifier.fillMaxWidth(),
-                label = { Text("Telefon") },
+                label = { Text("Telefon (kilka numerów po przecinku)") },
                 leadingIcon = { Icon(Icons.Default.Phone, null) },
                 singleLine = true, shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
