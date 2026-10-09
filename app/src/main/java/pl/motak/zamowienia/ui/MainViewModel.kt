@@ -36,6 +36,7 @@ sealed interface Screen {
     data object Settlement : Screen
     data object Calls : Screen
     data object Vehicles : Screen
+    data object Calendar : Screen
 }
 
 data class PrefsState(
@@ -157,6 +158,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Wszystkie otwarte zamówienia (bez filtra wyszukiwania) – do planowania terminów. */
+    /** Wszystkie zrealizowane (do kalendarza) – tylko gdy ekran jest otwarty. */
+    val allDone: StateFlow<List<Order>> = AppDatabase.get(app).orders().observeDone(null)
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val allOpenInterner = pl.motak.zamowienia.data.OrderInterner()
     private val ordersInterner = pl.motak.zamowienia.data.OrderInterner()
     val allOpen: StateFlow<List<Order>> = AppDatabase.get(app).orders().observeOpen()

@@ -12,14 +12,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,45 +71,81 @@ fun LoadDot(color: Color, size: androidx.compose.ui.unit.Dp = 9.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(color))
 }
 
+private val plLocale = java.util.Locale.forLanguageTag("pl-PL")
+
+fun monthTitle(m: YearMonth): String =
+    m.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, plLocale).replaceFirstChar { it.uppercase() } + " " + m.year
+
+/** Nagłówek miesiąca z dużymi strzałkami (poprzedni / następny) – cel dotyku 56 dp. */
+@Composable
+fun MonthHeader(month: YearMonth, onMonth: (YearMonth) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onMonth(month.minusMonths(1)) }, Modifier.size(56.dp)) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Poprzedni miesiąc", Modifier.size(36.dp))
+        }
+        Text(monthTitle(month), Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        IconButton(onClick = { onMonth(month.plusMonths(1)) }, Modifier.size(56.dp)) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Następny miesiąc", Modifier.size(36.dp))
+        }
+    }
+}
+
+/** Przesunięcie palcem w poziomie = poprzedni / następny miesiąc. */
+fun Modifier.swipeMonths(month: YearMonth, onMonth: (YearMonth) -> Unit): Modifier = pointerInput(month) {
+    var dx = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { dx = 0f },
+        onDragEnd = { if (dx > 90f) onMonth(month.minusMonths(1)) else if (dx < -90f) onMonth(month.plusMonths(1)); dx = 0f },
+        onDragCancel = { dx = 0f },
+        onHorizontalDrag = { _, d -> dx += d },
+    )
+}
+
 /** Siatka miesiąca z kolorowaniem obciążenia. [onTap] – wybór dnia, [onLong] – przełączenie dzień pracy / wolny. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MonthGrid(
     month: YearMonth, selected: LocalDate?, orders: List<Order>, excludeId: Long?, limit: Double,
     isWorking: (LocalDate) -> Boolean, onTap: (LocalDate) -> Unit, onLong: (LocalDate) -> Unit,
+    cellHeight: androidx.compose.ui.unit.Dp = 56.dp,
+    /** Gotowe obciążenie dni (np. kalendarz z mp zrealizowanymi); null = liczone z [orders]. */
+    loadOverride: Map<LocalDate, Double>? = null,
 ) {
     val today = LocalDate.now()
     val first = month.atDay(1)
     val lead = first.dayOfWeek.value - 1
+    // obciążenie wszystkich dni liczone raz na miesiąc / zmianę listy (nie osobno dla każdej komórki przy każdej rekompozycji)
+    val loads = loadOverride ?: remember(orders, excludeId) { Capacity.loadByDay(if (excludeId == null) orders else orders.filter { it.localId != excludeId }) }
     Row(Modifier.fillMaxWidth()) {
         listOf("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd").forEach {
-            Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     val cells = lead + month.lengthOfMonth()
     val rows = (cells + 6) / 7
     for (r in 0 until rows) {
-        Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (c in 0 until 7) {
                 val n = r * 7 + c - lead + 1
-                if (n < 1 || n > month.lengthOfMonth()) { Spacer(Modifier.weight(1f)); continue }
+                if (n < 1 || n > month.lengthOfMonth()) { Spacer(Modifier.weight(1f).height(cellHeight)); continue }
                 val d = month.atDay(n)
                 val working = isWorking(d)
-                val load = Capacity.load(orders, d, excludeId)
+                val load = loads[d] ?: 0.0
                 val col = LoadColors.of(load, limit, working)
-                val shape = RoundedCornerShape(8.dp)
+                val shape = RoundedCornerShape(10.dp)
+                val isSel = d == selected
                 Box(
-                    Modifier.weight(1f).aspectRatio(0.9f).clip(shape)
-                        .background(col.copy(alpha = if (working) 0.28f else 0.14f))
-                        .then(if (d == selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                              else if (d == today) Modifier.border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant, shape) else Modifier)
+                    Modifier.weight(1f).height(cellHeight).clip(shape)
+                        .background(col.copy(alpha = if (isSel) 0.5f else if (working) 0.28f else 0.14f))
+                        .then(if (isSel) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape)
+                              else if (d == today) Modifier.border(1.5.dp, MaterialTheme.colorScheme.onSurface, shape) else Modifier)
                         .combinedClickable(onClick = { onTap(d) }, onLongClick = { onLong(d) }),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("$n", style = MaterialTheme.typography.bodyMedium,
+                        Text("$n", fontSize = 20.sp, fontWeight = if (isSel || d == today) FontWeight.ExtraBold else FontWeight.Medium,
                             color = if (working) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (load > 0) Text(Stats.fmtNum(load), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        if (load > 0) Text(Stats.fmtNum(load), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), maxLines = 1)
                     }
                 }
             }
@@ -112,43 +155,49 @@ fun MonthGrid(
 
 @Composable
 fun LoadLegend(modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf(LoadColors.green to "lekko", LoadColors.orange to ">50%", LoadColors.red to "pełny", LoadColors.gray to "wolne").forEach { (c, t) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LoadDot(c, 8.dp); Spacer(Modifier.width(4.dp))
-                Text(t, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LoadDot(c, 14.dp); Spacer(Modifier.width(6.dp))
+                Text(t, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
-/** Wybór terminu: kalendarz z obciążeniem dni; dotknięcie = wybór, długie przytrzymanie = dzień pracy / wolny. */
+/** Wybór terminu: prawie pełnoekranowy kalendarz z obciążeniem dni; dotknięcie = wybór, długie przytrzymanie = dzień pracy / wolny. */
 @Composable
 fun DayPickerDialog(
     initial: LocalDate?, orders: List<Order>, excludeId: Long?, limit: Double,
     isWorking: (LocalDate) -> Boolean, onPick: (LocalDate) -> Unit, onToggleWorking: (LocalDate) -> Unit, onDismiss: () -> Unit,
 ) {
-    var month by remember { mutableStateOf(YearMonth.from(initial ?: LocalDate.now())) }
-    androidx.compose.material3.AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(month.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.forLanguageTag("pl-PL")).replaceFirstChar { it.uppercase() } + " " + month.year,
-                    Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.Default.KeyboardArrowUp, "Poprzedni miesiąc") }
-                IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.Default.KeyboardArrowDown, "Następny miesiąc") }
-            }
-        },
-        text = {
-            Column {
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) { DayPickerContent(initial, orders, excludeId, limit, isWorking, onPick, onToggleWorking, onDismiss) }
+}
+
+@Composable
+fun DayPickerContent(
+    initial: LocalDate?, orders: List<Order>, excludeId: Long?, limit: Double,
+    isWorking: (LocalDate) -> Boolean, onPick: (LocalDate) -> Unit, onToggleWorking: (LocalDate) -> Unit, onDismiss: () -> Unit,
+) {
+    var month by remember { mutableStateOf(YearMonth.from(initial ?: LocalDate.now())) }
+    androidx.compose.material3.Surface(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 24.dp), shape = RoundedCornerShape(24.dp), tonalElevation = 6.dp) {
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
+            MonthHeader(month, { month = it })
+            Spacer(Modifier.size(8.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).swipeMonths(month) { month = it }) {
                 MonthGrid(month, initial, orders, excludeId, limit, isWorking, onTap = { onPick(it) }, onLong = onToggleWorking)
-                Spacer(Modifier.size(10.dp))
+                Spacer(Modifier.size(14.dp))
                 LoadLegend()
-                Text("Dotknij dzień = wybierz • przytrzymaj = dzień pracy / wolny • liczba = zaplanowane mp (limit ${Stats.fmtNum(limit)})",
-                    Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Dotknij dzień = wybierz • przytrzymaj = dzień pracy / wolny • przesuń palcem = inny miesiąc • liczba = zaplanowane mp (limit ${Stats.fmtNum(limit)})",
+                    Modifier.padding(top = 8.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Zamknij") } },
-    )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onDismiss, Modifier.height(52.dp)) { Text("Zamknij", fontSize = 18.sp) }
+                androidx.compose.material3.FilledTonalButton(onClick = { month = YearMonth.now(); onPick(LocalDate.now()) }, Modifier.height(52.dp)) { Text("Dziś", fontSize = 18.sp) }
+            }
+        }
+    }
 }

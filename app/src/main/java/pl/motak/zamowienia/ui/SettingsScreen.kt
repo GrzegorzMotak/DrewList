@@ -332,14 +332,11 @@ fun SettingsScreen(vm: MainViewModel) {
                 SectionLabel("Wyjątki (np. robocza sobota, święto)")
                 val allOpen by vm.allOpen.collectAsStateWithLifecycle()
                 var month by remember { mutableStateOf(java.time.YearMonth.now()) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(month.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.forLanguageTag("pl-PL")).replaceFirstChar { it.uppercase() } + " " + month.year,
-                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.Default.KeyboardArrowUp, "Poprzedni miesiąc") }
-                    IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.Default.KeyboardArrowDown, "Następny miesiąc") }
+                MonthHeader(month, { month = it })
+                androidx.compose.foundation.layout.Column(Modifier.swipeMonths(month) { month = it }) {
+                    MonthGrid(month, null, allOpen, null, p.limit, { p.isWorking(it) },
+                        onTap = { vm.toggleWorkingDay(it) }, onLong = { vm.toggleWorkingDay(it) })
                 }
-                MonthGrid(month, null, allOpen, null, p.limit, { p.isWorking(it) },
-                    onTap = { vm.toggleWorkingDay(it) }, onLong = { vm.toggleWorkingDay(it) })
                 LoadLegend()
                 Text("Dotknij dzień, aby przełączyć: pracujemy / wolne (szary). To samo działa przez długie przytrzymanie w kalendarzu terminu.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

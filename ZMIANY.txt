@@ -1,6 +1,17 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.29 (versionCode 30) – 2026-10-09
+- Kalendarz terminu (przy dacie w formularzach) jest teraz prawie pełnoekranowy: komórki dni min. 56 dp na całą szerokość, numer dnia 20 sp, mp 12 sp,
+  duży nagłówek miesiąca ze strzałkami ‹ › (56 dp) i przesuwaniem palcem między miesiącami, większe dni tygodnia i legenda, przycisk „Dziś”,
+  wybrany dzień wyraźnie wyróżniony (gruba ramka, mocniejsze tło), dziś = ramka. Kolor wg obciążenia i długie przytrzymanie (praca / wolne) bez zmian.
+- Ta sama siatka w Ustawieniach (Dni pracy → wyjątki), też z przesuwaniem miesięcy.
+- NOWE: ikona kalendarza w nagłówku listy obok ⋮ → ekran „Kalendarz”: miesiące w przód i w tył, kolor dnia wg mp vs limit (dla dni minionych także
+  zrealizowane mp), dotknięcie dnia = lista zamówień tego dnia (otwarte i zrealizowane, z akcjami kafelka), podsumowanie miesiąca na dole
+  (zrealizowane / zaplanowane: mp, pal, ścinki, inne). Rezygnacje nie liczą się jako dostarczone. Pozycja „Samochody” w menu ma teraz ikonę klucza.
+- Testy: CalendarTest (obciążenie = planowane + zrealizowane, bez rezygnacji; formatowanie ilości).
+- Niesprawdzone na telefonie: gest przesuwania miesięcy i długie przytrzymanie na prawdziwym ekranie dotykowym.
+
 v1.28 (versionCode 29) – 2026-10-09
 - Wydajność listy (zachowanie bez zmian – zrzut listy bit w bit taki sam jak w v1.27):
   * Grupowanie (Zaległe / Dziś / … / ★ Ważne): termin każdego zamówienia parsowany raz, nie przy każdym filtrze i porównaniu; 1000 zamówień: 6,3 ms → 1,4 ms (JVM).

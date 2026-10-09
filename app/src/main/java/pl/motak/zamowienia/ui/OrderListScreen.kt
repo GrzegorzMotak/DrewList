@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Close
@@ -127,6 +128,7 @@ fun OrderListScreen(vm: MainViewModel) {
         onSettlement = { vm.screen.value = Screen.Settlement },
         onCalls = { vm.screen.value = Screen.Calls },
         onVehicles = { vm.screen.value = Screen.Vehicles },
+        onCalendar = { vm.screen.value = Screen.Calendar },
         alerts = alerts,
         onAlertDismiss = { vm.dismissReminder(it.key) },
         onUndo = { vm.undo(it) },
@@ -168,6 +170,7 @@ fun OrderListContent(
     onSettlement: () -> Unit = {},
     onCalls: () -> Unit = {},
     onVehicles: () -> Unit = {},
+    onCalendar: () -> Unit = {},
     menuInitiallyOpen: Boolean = false,
     alerts: List<pl.motak.zamowienia.data.Reminders.Item> = emptyList(),
     onAlertDismiss: (pl.motak.zamowienia.data.Reminders.Item) -> Unit = {},
@@ -271,6 +274,8 @@ fun OrderListContent(
                                     style = if (collapsed) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
                                 SyncIndicator(prefs, syncing, onSync)
                             }
+                            GlassIconButton(onCalendar, "Kalendarz") { Icon(Icons.Default.DateRange, "Kalendarz", Modifier.size(20.dp)) }
+                            Spacer(Modifier.width(8.dp))
                             var menuOpen by remember { mutableStateOf(menuInitiallyOpen) }
                             Box {
                                 GlassIconButton({ menuOpen = true }, "Menu") { Icon(Icons.Default.MoreVert, "Menu", Modifier.size(20.dp)) }
@@ -280,7 +285,7 @@ fun OrderListContent(
                                     item("Dzisiejsze połączenia", { Icon(Icons.Default.Phone, null) }, onCalls)
                                     item("Kasa", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_coin), null) }, onSettlement)
                                     item("Statystyki", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), null) }, onStats)
-                                    item("Samochody", { Icon(Icons.Default.DateRange, null) }, onVehicles)
+                                    item("Samochody", { Icon(Icons.Default.Build, null) }, onVehicles)
                                     item("Ustawienia", { Icon(Icons.Default.Settings, null) }, onSettings)
                                 }
                             }
