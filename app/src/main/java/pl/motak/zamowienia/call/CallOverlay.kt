@@ -736,6 +736,7 @@ object CallOverlay {
         // termin: Dziś / Jutro / kalendarz (wbudowany – okno dialogowe nie działa pewnie nad połączeniem)
         quick.addView(label("Termin"))
         var due: java.time.LocalDate? = null
+        var warnedOffDay: java.time.LocalDate? = null
         val calendar = android.widget.DatePicker(ctx).apply { visibility = View.GONE; minDate = System.currentTimeMillis() - 86_400_000L }
         // duży kafel „Wybierz datę” z wybraną datą
         val dueTile = LinearLayout(ctx).apply {
@@ -802,7 +803,7 @@ object CallOverlay {
             val wd = pl.motak.zamowienia.data.Capacity.parseWorkDays(planPrefs.workDays)
             val ov = pl.motak.zamowienia.data.Capacity.parseOverrides(planPrefs.dayOverrides)
             val mp = pl.motak.zamowienia.data.Capacity.mpOf(currentTitle())
-            val f = pl.motak.zamowienia.data.Capacity.firstFree(allOpenOrders, mp, limit, working = { pl.motak.zamowienia.data.Capacity.isWorking(it, wd, ov) })
+            val f = pl.motak.zamowienia.data.Capacity.firstFree(allOpenOrders, mp, limit, working = { pl.motak.zamowienia.data.Capacity.isWorking(it, wd, ov, planPrefs.holidays) })
             freeDate = f?.date
             if (f == null) { freePill.visibility = View.GONE; return }
             val color = pl.motak.zamowienia.ui.LoadColors.of(f.used + mp, limit, true).let { android.graphics.Color.argb((it.alpha * 255).toInt(), (it.red * 255).toInt(), (it.green * 255).toInt(), (it.blue * 255).toInt()) }
@@ -931,6 +932,18 @@ object CallOverlay {
                 if (assortment == Assortment.DREWNO) fields.first().error = "Wybierz ilość / długość"
                 else android.widget.Toast.makeText(ctx.applicationContext, "Uzupełnij ilość / opis", android.widget.Toast.LENGTH_SHORT).show()
                 formScroll.smoothScrollTo(0, 0)
+            } else if (due != null && warnedOffDay != due && Format.dueToRfc(due) != null && run {
+                    val wd = pl.motak.zamowienia.data.Capacity.parseWorkDays(planPrefs.workDays)
+                    val ov = pl.motak.zamowienia.data.Capacity.parseOverrides(planPrefs.dayOverrides)
+                    val d = due!!
+                    val hn = if (planPrefs.holidays) pl.motak.zamowienia.data.Holidays.name(d) else null
+                    pl.motak.zamowienia.data.Holidays.warning(d, pl.motak.zamowienia.data.Capacity.isWorking(d, wd, ov, planPrefs.holidays), hn)?.also {
+                        warnedOffDay = d
+                        save.text = "Zapisz mimo to"
+                        android.widget.Toast.makeText(ctx.applicationContext, it.replace(" Zapisać mimo to?", " Dotknij „Zapisz mimo to”, aby potwierdzić."), android.widget.Toast.LENGTH_LONG).show()
+                    } != null
+                }) {
+                // ostrzeżenie o dniu wolnym: drugie dotknięcie zapisuje
             } else {
                 save.isEnabled = false
                 save.alpha = 0.5f

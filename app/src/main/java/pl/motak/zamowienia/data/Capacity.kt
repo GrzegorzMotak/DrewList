@@ -34,9 +34,11 @@ object Capacity {
     }
 
     /** Dzień pracy: wyjątek (długie przytrzymanie w kalendarzu) ma pierwszeństwo, niedziela – nigdy. */
-    fun isWorking(date: LocalDate, workDays: Set<Int>, overrides: Map<LocalDate, Boolean>): Boolean {
+    fun isWorking(date: LocalDate, workDays: Set<Int>, overrides: Map<LocalDate, Boolean>, holidays: Boolean = false): Boolean {
         if (date.dayOfWeek == DayOfWeek.SUNDAY) return false
-        return overrides[date] ?: (date.dayOfWeek.value in workDays)
+        overrides[date]?.let { return it }
+        if (holidays && Holidays.name(date) != null) return false
+        return date.dayOfWeek.value in workDays
     }
 
     data class Free(val date: LocalDate, val used: Double)

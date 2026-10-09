@@ -1,6 +1,18 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.30 (versionCode 31) – 2026-10-09
+- Polskie święta liczone offline (Holidays): stałe (1 I, 6 I, 1 V, 3 V, 15 VIII, 1 XI, 11 XI, 24 XII od 2025, 25 i 26 XII) i ruchome
+  (Wielkanoc, Poniedziałek Wielkanocny, Zielone Świątki = Wielkanoc+49, Boże Ciało = Wielkanoc+60) z nazwami.
+- Kalendarz terminu, siatka planowania w Ustawieniach i ekran Kalendarz: święto = dzień wolny (szary) + czerwona kropka w komórce, lista świąt
+  miesiąca (nazwa, wybrany dzień pogrubiony) pod siatką, „święto” w legendzie (legenda zawija się w kolejny wiersz).
+- Wolny termin i planowanie pomijają święta; długie przytrzymanie dnia (praca) nadpisuje święto, niedziele zawsze wolne.
+- Zapis zamówienia na dzień wolny (święto / niedziela / dzień niepracujący): pytanie „To dzień wolny (święto: …). Zapisać mimo to?”
+  [Zapisz mimo to] [Zmień datę]. W oknie rozmowy (overlay) pierwsze dotknięcie „Zapisz” pokazuje ostrzeżenie, drugie („Zapisz mimo to”) zapisuje.
+- Ustawienia → Dni pracy: przełącznik „Uwzględniaj święta” (domyślnie włączony).
+- Testy: HolidaysTest (Wielkanoc 2024–2030, święta ruchome i listy 2026–2030, reguły dnia pracy, wolny termin, treść ostrzeżenia).
+- Niesprawdzone na telefonie: ostrzeżenie w oknie rozmowy; po zmianie daty na roboczą napis przycisku może zostać „Zapisz mimo to” (zapis działa normalnie).
+
 v1.29 (versionCode 30) – 2026-10-09
 - Kalendarz terminu (przy dacie w formularzach) jest teraz prawie pełnoekranowy: komórki dni min. 56 dp na całą szerokość, numer dnia 20 sp, mp 12 sp,
   duży nagłówek miesiąca ze strzałkami ‹ › (56 dp) i przesuwaniem palcem między miesiącami, większe dni tygodnia i legenda, przycisk „Dziś”,

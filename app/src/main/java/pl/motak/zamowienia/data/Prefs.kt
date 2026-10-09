@@ -191,6 +191,11 @@ class Prefs(context: Context) {
     var sentReminders: Set<String>
         get() = sp.getStringSet("sentReminders", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("sentReminders", v).apply()
+    /** Uwzględniaj polskie święta jako dni wolne (kalendarze, wolny termin, ostrzeżenie przy zapisie). */
+    var holidays: Boolean
+        get() = sp.getBoolean("holidays", true)
+        set(v) = sp.edit().putBoolean("holidays", v).apply()
+
     var dailyLimit: String
         get() = sp.getString("dailyLimit", "") ?: ""
         set(v) = sp.edit().putString("dailyLimit", v).apply()

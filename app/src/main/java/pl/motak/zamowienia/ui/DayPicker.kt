@@ -110,6 +110,8 @@ fun MonthGrid(
     cellHeight: androidx.compose.ui.unit.Dp = 56.dp,
     /** Gotowe obciążenie dni (np. kalendarz z mp zrealizowanymi); null = liczone z [orders]. */
     loadOverride: Map<LocalDate, Double>? = null,
+    /** Nazwa święta dla dnia (null = brak) – czerwona kropka w komórce i lista świąt pod siatką. */
+    holiday: (LocalDate) -> String? = { null },
 ) {
     val today = LocalDate.now()
     val first = month.atDay(1)
@@ -142,6 +144,7 @@ fun MonthGrid(
                         .combinedClickable(onClick = { onTap(d) }, onLongClick = { onLong(d) }),
                     contentAlignment = Alignment.Center,
                 ) {
+                    if (holiday(d) != null) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(9.dp).clip(CircleShape).background(HolidayRed))
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("$n", fontSize = 20.sp, fontWeight = if (isSel || d == today) FontWeight.ExtraBold else FontWeight.Medium,
                             color = if (working) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -151,15 +154,27 @@ fun MonthGrid(
             }
         }
     }
+    // święta miesiąca pod siatką (wybrany dzień pogrubiony)
+    val hs = month.let { m -> (1..m.lengthOfMonth()).mapNotNull { n -> m.atDay(n).let { d -> holiday(d)?.let { d to it } } } }
+    hs.forEach { (d, name) ->
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            LoadDot(HolidayRed, 9.dp); Spacer(Modifier.width(8.dp))
+            Text("${d.dayOfMonth}.${"%02d".format(d.monthValue)} – $name", fontSize = 15.sp, fontWeight = if (d == selected) FontWeight.Bold else FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
 }
 
+val HolidayRed = Color(0xFFE53935)
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun LoadLegend(modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        listOf(LoadColors.green to "lekko", LoadColors.orange to ">50%", LoadColors.red to "pełny", LoadColors.gray to "wolne").forEach { (c, t) ->
+    androidx.compose.foundation.layout.FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(LoadColors.green to "lekko", LoadColors.orange to ">50%", LoadColors.red to "pełny", LoadColors.gray to "wolne", HolidayRed to "święto").forEach { (c, t) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LoadDot(c, 14.dp); Spacer(Modifier.width(6.dp))
-                Text(t, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(t, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, softWrap = false, maxLines = 1)
             }
         }
     }
@@ -170,17 +185,19 @@ fun LoadLegend(modifier: Modifier = Modifier) {
 fun DayPickerDialog(
     initial: LocalDate?, orders: List<Order>, excludeId: Long?, limit: Double,
     isWorking: (LocalDate) -> Boolean, onPick: (LocalDate) -> Unit, onToggleWorking: (LocalDate) -> Unit, onDismiss: () -> Unit,
+    holiday: (LocalDate) -> String? = { null },
 ) {
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) { DayPickerContent(initial, orders, excludeId, limit, isWorking, onPick, onToggleWorking, onDismiss) }
+    ) { DayPickerContent(initial, orders, excludeId, limit, isWorking, onPick, onToggleWorking, onDismiss, holiday) }
 }
 
 @Composable
 fun DayPickerContent(
     initial: LocalDate?, orders: List<Order>, excludeId: Long?, limit: Double,
     isWorking: (LocalDate) -> Boolean, onPick: (LocalDate) -> Unit, onToggleWorking: (LocalDate) -> Unit, onDismiss: () -> Unit,
+    holiday: (LocalDate) -> String? = { null },
 ) {
     var month by remember { mutableStateOf(YearMonth.from(initial ?: LocalDate.now())) }
     androidx.compose.material3.Surface(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 24.dp), shape = RoundedCornerShape(24.dp), tonalElevation = 6.dp) {
@@ -188,7 +205,7 @@ fun DayPickerContent(
             MonthHeader(month, { month = it })
             Spacer(Modifier.size(8.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).swipeMonths(month) { month = it }) {
-                MonthGrid(month, initial, orders, excludeId, limit, isWorking, onTap = { onPick(it) }, onLong = onToggleWorking)
+                MonthGrid(month, initial, orders, excludeId, limit, isWorking, onTap = { onPick(it) }, onLong = onToggleWorking, holiday = holiday)
                 Spacer(Modifier.size(14.dp))
                 LoadLegend()
                 Text("Dotknij dzień = wybierz • przytrzymaj = dzień pracy / wolny • przesuń palcem = inny miesiąc • liczba = zaplanowane mp (limit ${Stats.fmtNum(limit)})",

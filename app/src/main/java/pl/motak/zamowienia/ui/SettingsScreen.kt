@@ -319,6 +319,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 Text("Podpowiedź „Wolny termin” szuka pierwszego dnia pracy, w którym zaplanowane mp + nowe zamówienie mieszczą się w limicie.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 PriceField("Dzienny limit (mp)", p.dailyLimit.ifBlank { "25" }) { vm.prefs.dailyLimit = it }
+                SwitchRow("Uwzględniaj święta (polskie dni wolne)", p.holidays) { vm.prefs.holidays = it }
                 SectionLabel("Dni pracy")
                 val wd = pl.motak.zamowienia.data.Capacity.parseWorkDays(p.workDays)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -334,7 +335,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 var month by remember { mutableStateOf(java.time.YearMonth.now()) }
                 MonthHeader(month, { month = it })
                 androidx.compose.foundation.layout.Column(Modifier.swipeMonths(month) { month = it }) {
-                    MonthGrid(month, null, allOpen, null, p.limit, { p.isWorking(it) },
+                    MonthGrid(month, null, allOpen, null, p.limit, { p.isWorking(it) }, holiday = { p.holidayName(it) },
                         onTap = { vm.toggleWorkingDay(it) }, onLong = { vm.toggleWorkingDay(it) })
                 }
                 LoadLegend()

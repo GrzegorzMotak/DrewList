@@ -71,10 +71,13 @@ data class PrefsState(
     val dayOverrides: Set<String> = emptySet(),
     val labelsBottom: Boolean = false,
     val price20: String = "",
+    val holidays: Boolean = true,
 ) {
     val limit: Double get() = pl.motak.zamowienia.data.Capacity.parseLimit(dailyLimit)
     fun isWorking(d: java.time.LocalDate) = pl.motak.zamowienia.data.Capacity.isWorking(d,
-        pl.motak.zamowienia.data.Capacity.parseWorkDays(workDays), pl.motak.zamowienia.data.Capacity.parseOverrides(dayOverrides))
+        pl.motak.zamowienia.data.Capacity.parseWorkDays(workDays), pl.motak.zamowienia.data.Capacity.parseOverrides(dayOverrides), holidays)
+    /** Nazwa święta (null gdy brak lub wyłączone „Uwzględniaj święta”). */
+    fun holidayName(d: java.time.LocalDate): String? = if (holidays) pl.motak.zamowienia.data.Holidays.name(d) else null
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -96,7 +99,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             prefs.selectedLists, prefs.defaultList, prefs.listNames,
             prefs.showAfterCall, prefs.overlayEnabled, prefs.syncIntervalMinutes,
             prefs.price, prefs.price25, prefs.price33, prefs.theme, prefs.tileSize, prefs.colorStyle,
-            prefs.callDisplay, prefs.showForUnknown, prefs.haptics, prefs.doneMode, prefs.lockDisplay, prefs.pricePallet, prefs.priceScinki, prefs.closeOverlayAfterCall, prefs.settlementNumber, prefs.settlementSubId, prefs.dailyLimit, prefs.workDays, prefs.dayOverrides, prefs.labelsBottom, prefs.price20,
+            prefs.callDisplay, prefs.showForUnknown, prefs.haptics, prefs.doneMode, prefs.lockDisplay, prefs.pricePallet, prefs.priceScinki, prefs.closeOverlayAfterCall, prefs.settlementNumber, prefs.settlementSubId, prefs.dailyLimit, prefs.workDays, prefs.dayOverrides, prefs.labelsBottom, prefs.price20, prefs.holidays,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState(theme = prefs.theme, tileSize = prefs.tileSize, colorStyle = prefs.colorStyle))
 
@@ -193,7 +196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleWorkingDay(d: java.time.LocalDate) {
         val cur = pl.motak.zamowienia.data.Capacity.parseOverrides(prefs.dayOverrides).toMutableMap()
-        val working = pl.motak.zamowienia.data.Capacity.isWorking(d, pl.motak.zamowienia.data.Capacity.parseWorkDays(prefs.workDays), cur)
+        val working = pl.motak.zamowienia.data.Capacity.isWorking(d, pl.motak.zamowienia.data.Capacity.parseWorkDays(prefs.workDays), cur, prefs.holidays)
         if (d.dayOfWeek == java.time.DayOfWeek.SUNDAY) return
         cur[d] = !working
         prefs.dayOverrides = pl.motak.zamowienia.data.Capacity.encodeOverrides(cur)

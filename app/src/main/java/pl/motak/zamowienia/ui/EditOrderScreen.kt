@@ -320,6 +320,7 @@ fun EditOrderContent(
     distText: String? = null, canAddSurcharge: Boolean = false, onAddSurcharge: () -> Unit = {},
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
 ) {
+    var offDayWarning by remember { mutableStateOf<String?>(null) }
     var showDate by remember { mutableStateOf(false) }
     var confirmCancel by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -370,7 +371,11 @@ fun EditOrderContent(
                             modifier = Modifier.padding(bottom = 6.dp))
                     }
                     Button(
-                        onClick = onSave,
+                        onClick = {
+                            val d = Format.dueDate(form.due)
+                            val warn = if (d != null && !form.done) pl.motak.zamowienia.data.Holidays.warning(d, prefs.isWorking(d), prefs.holidayName(d)) else null
+                            if (warn != null) offDayWarning = warn else onSave()
+                        },
                         enabled = form.title.isNotBlank(),
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = MaterialTheme.shapes.medium,
@@ -551,10 +556,19 @@ fun EditOrderContent(
         }
     }
 
+    offDayWarning?.let { msg ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { offDayWarning = null },
+            title = { Text("Dzień wolny") },
+            text = { Text(msg) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { offDayWarning = null; onSave() }) { Text("Zapisz mimo to") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { offDayWarning = null; showDate = true }) { Text("Zmień datę") } },
+        )
+    }
     if (showDate) {
         DayPickerDialog(
             initial = Format.dueDate(form.due), orders = allOrders, excludeId = excludeId, limit = prefs.limit,
-            isWorking = { prefs.isWorking(it) },
+            isWorking = { prefs.isWorking(it) }, holiday = { prefs.holidayName(it) },
             onPick = { form.due = Format.dueToRfc(it); showDate = false },
             onToggleWorking = onToggleWorkingDay,
             onDismiss = { showDate = false },
