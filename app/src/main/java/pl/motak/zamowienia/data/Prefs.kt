@@ -130,6 +130,16 @@ class Prefs(context: Context) {
     var price25: String
         get() = sp.getString("price25", "") ?: ""
         set(v) = sp.edit().putString("price25", v).apply()
+    /** Zamknij okno nakładki po zakończeniu rozmowy (domyślnie NIE – okno zostaje do zamknięcia/zapisu). */
+    var closeOverlayAfterCall: Boolean
+        get() = sp.getBoolean("closeOverlayAfterCall", false)
+        set(v) = sp.edit().putBoolean("closeOverlayAfterCall", v).apply()
+    var pricePallet: String
+        get() = sp.getString("pricePallet", "") ?: ""
+        set(v) = sp.edit().putString("pricePallet", v).apply()
+    var priceScinki: String
+        get() = sp.getString("priceScinki", "") ?: ""
+        set(v) = sp.edit().putString("priceScinki", v).apply()
     var price33: String
         get() = sp.getString("price33", "") ?: ""
         set(v) = sp.edit().putString("price33", v).apply()

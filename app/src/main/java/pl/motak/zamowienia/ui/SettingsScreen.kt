@@ -282,6 +282,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 CallDisplayPicker(p.callDisplay) { vm.prefs.callDisplay = it }
                 SwitchRow("Informacja po zakończeniu rozmowy", p.showAfterCall) { vm.prefs.showAfterCall = it }
                 SwitchRow("Pokaż także dla nieznanych numerów", p.showForUnknown) { vm.prefs.showForUnknown = it }
+                SwitchRow("Zamknij okno po zakończeniu rozmowy", p.closeAfterCall) { vm.prefs.closeOverlayAfterCall = it }
                 SectionLabel("Przy zablokowanym telefonie")
                 key(tick) {
                     LockDisplayOptions(p.lockDisplay, pl.motak.zamowienia.call.LockCall.canFullScreen(ctx),
@@ -305,17 +306,20 @@ fun SettingsScreen(vm: MainViewModel) {
 
             // ---- ceny
             CollapsibleSectionCard("Ceny (statystyki)",
-                listOfNotNull(p.price.takeIf { it.isNotBlank() }?.let { "$it zł/mp" },
+                listOfNotNull(p.price.takeIf { it.isNotBlank() }?.let { "drewno $it zł/mp" },
+                    p.pricePallet.takeIf { it.isNotBlank() }?.let { "paleta $it zł" }, p.priceScinki.takeIf { it.isNotBlank() }?.let { "ścinki $it zł/mp" },
                     p.price25.takeIf { it.isNotBlank() }?.let { "25cm: $it" }, p.price33.takeIf { it.isNotBlank() }?.let { "33cm: $it" })
                     .joinToString(" • ").ifBlank { "Brak ceny" },
                 androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_money), iconColor = SectionColors.Yellow) {
-                Text("Zarobek w statystykach = mp × bieżąca cena (dla 25/33 cm, jeśli ustawiona).",
+                Text("Zarobek w statystykach = ilość × cena asortymentu (drewno: dla 25/33 cm, jeśli ustawiona) albo cena własna zamówienia (pole „Cena” w formularzu = całkowita kwota).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                PriceField("Cena za 1 mp (zł)", p.price) { vm.prefs.price = it }
+                PriceField("Drewno – cena za 1 mp (zł)", p.price) { vm.prefs.price = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PriceField("25cm (opcj.)", p.price25, Modifier.weight(1f)) { vm.prefs.price25 = it }
                     PriceField("33cm (opcj.)", p.price33, Modifier.weight(1f)) { vm.prefs.price33 = it }
                 }
+                PriceField("Palety – cena za 1 paletę (zł)", p.pricePallet) { vm.prefs.pricePallet = it }
+                PriceField("Ścinki – cena za 1 mp (zł)", p.priceScinki) { vm.prefs.priceScinki = it }
             }
 
             // ---- zgody (zwinięte; kolor zależny od braków)
@@ -579,7 +583,7 @@ private fun AboutLine(label: String, value: String, link: Boolean = false, onCli
 }
 
 @Composable
-private fun PriceField(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
+internal fun PriceField(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
     var text by remember(value) { mutableStateOf(value) }
     OutlinedTextField(
         text, { v -> val f = v.filter { it.isDigit() || it == ',' || it == '.' }; text = f; onChange(f) },

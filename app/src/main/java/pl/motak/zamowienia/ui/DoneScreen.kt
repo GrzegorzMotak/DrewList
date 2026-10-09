@@ -53,7 +53,7 @@ fun DoneScreen(vm: MainViewModel, listId: String?) {
     val ctx = LocalContext.current
     var historyFor by remember { mutableStateOf<Order?>(null) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
-    CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }) {
+    CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }) {
         DoneContent(
             done, p, listId,
             onBack = { vm.screen.value = Screen.List },

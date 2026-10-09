@@ -20,6 +20,13 @@ data class HistoryEntry(
     val paidDate: LocalDate? = null,
     /** Uwagi (bez linii Tel:/Adres:/meta) – do „Powtórz”. */
     val notes: String? = null,
+    val vip: Boolean = false,
+    /** Cena własna (całkowita) zamówienia. */
+    val ownPrice: Double? = null,
+    val office: Boolean = false,
+    val assortment: Assortment = Assortment.DREWNO,
+    /** Numery telefonów zamówienia (pierwszy = główny). */
+    val phones: List<String> = emptyList(),
 ) {
     enum class Kind { OPEN, DONE, CANCELLED }
 }
@@ -30,7 +37,7 @@ data class ClientHistory(val phone: String, val entries: List<HistoryEntry>, val
     val unpaidCount: Int get() = unpaid.size
     val unpaidMp: Double get() = unpaid.sumOf { it.mp }
     /** Kwota do zapłaty wg bieżących cen (null, gdy brak cen). */
-    val unpaidAmount: Double? get() = prices?.let { p -> unpaid.sumOf { e -> e.mp * (p.forTitle(e.title) ?: 0.0) } }
+    val unpaidAmount: Double? get() = prices?.let { p -> unpaid.sumOf { e -> e.ownPrice ?: (Stats.units(e.title) * (p.forTitle(e.title) ?: 0.0)) } }
 
     /** "Do zapłaty: 2 zam. • 15 mp • 4 500,00 zł" albo null. */
     fun unpaidLabel(): String? = if (unpaidCount == 0) null else
@@ -83,7 +90,8 @@ data class ClientHistory(val phone: String, val entries: List<HistoryEntry>, val
                     ?: o.due?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
                 HistoryEntry(o.title, date, kind, Stats.mp(o.title), NotesFields.address(o.notes), o.localId, NotesFields.isPayLater(o.notes),
                     NotesFields.paidAt(o.notes, zone)?.atZone(zone)?.toLocalDate(),
-                    NotesFields.preview(o.notes).ifBlank { null })
+                    NotesFields.preview(o.notes).ifBlank { null },
+                    NotesFields.isVip(o.notes), NotesFields.price(o.notes), NotesFields.isOffice(o.notes), Assortment.of(o.title, o.notes), PhoneUtils.fromColumn(o.phones))
             }
             val known = orders.map { it.localId }.toSet()
             val knownRemote = orders.mapNotNull { it.remoteId }.toSet()

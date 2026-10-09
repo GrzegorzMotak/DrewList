@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.motak.zamowienia.data.Period
 import pl.motak.zamowienia.data.Stats
@@ -80,8 +81,10 @@ fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, tod
                 Column(Modifier.padding(20.dp)) {
                     Text("DZISIAJ", style = MaterialTheme.typography.labelLarge, color = pc(pal.accentText))
                     Text(Stats.fmtMoney(s.today.money), style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = pc(pal.accentText))
-                    Text("${Stats.fmtMp(s.today.mp)} • ${dostawy(s.today.count)} zrealizowanych", style = MaterialTheme.typography.bodyLarge,
+                    Text("${qtyLabel(s.today)} • ${dostawy(s.today.count)} zrealizowanych", style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.secondary)
+                    if (s.today.office > 0) Text("Biuro: ${Stats.fmtMoney(s.today.office)} (poza gotówką)", style = MaterialTheme.typography.bodyMedium,
+                        color = pc(pal.infoFg))
                     Spacer(Modifier.height(12.dp))
                     Surface(shape = MaterialTheme.shapes.medium, color = pc(pal.tile), border = androidx.compose.foundation.BorderStroke(1.dp, pc(pal.glassBorder))) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -90,7 +93,7 @@ fun StatsContent(s: StatsResult, onBack: () -> Unit, onSettings: () -> Unit, tod
                             Column {
                                 Text("Zaplanowane na dziś (${s.plannedToday.count})", style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${Stats.fmtMp(s.plannedToday.mp)} • ${Stats.fmtMoney(s.plannedToday.money)}",
+                                Text("${qtyLabel(s.plannedToday)} • ${Stats.fmtMoney(s.plannedToday.money)}",
                                     style = MaterialTheme.typography.titleMedium)
                             }
                         }
@@ -141,8 +144,9 @@ private fun PeriodCard(title: String, p: Period, modifier: Modifier = Modifier) 
         Column(Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
-            Text(Stats.fmtMp(p.mp), style = MaterialTheme.typography.headlineSmall)
-            Text(Stats.fmtMoney(p.money), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text(qtyLabel(p), style = MaterialTheme.typography.headlineSmall.copy(fontSize = if (p.pal > 0 || p.scinki > 0 || p.inne > 0) 17.sp else 24.sp))
+            Text("Gotówka: " + Stats.fmtMoney(p.money), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            if (p.office > 0) Text("Biuro: " + Stats.fmtMoney(p.office), style = MaterialTheme.typography.bodyMedium, color = pc(LocalAppPalette.current.infoFg))
             Text(dostawy(p.count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (p.unpaidMp > 0) Text("w tym ${Stats.fmtMp(p.unpaidMp)} do zapłaty (bez kwoty)", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary)
@@ -213,7 +217,7 @@ private fun UnpaidCard(s: StatsResult) {
                 Spacer(Modifier.width(8.dp))
                 Text(if (open) "▴" else "▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("Do zapłaty: ${Stats.fmtMp(s.unpaid.mp)} • ${Stats.fmtMoney(s.unpaid.money)} (${dostawy(s.unpaid.count)})",
+            Text("Do zapłaty: ${qtyLabel(s.unpaid)} • ${Stats.fmtMoney(s.unpaid.money)} (${dostawy(s.unpaid.count)})",
                 style = MaterialTheme.typography.titleMedium)
             Text("Nie liczone w zarobku. Po „Zapłacono” zarobek liczy się w dniu zapłaty.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -225,3 +229,5 @@ private fun UnpaidCard(s: StatsResult) {
         }
     }
 }
+
+private fun qtyLabel(p: Period) = p.qty.label().ifBlank { "0 mp" }

@@ -39,7 +39,10 @@ object NotesFields {
     }
 
     // "Zapłaci później": linia "Płatność: później"; po zapłacie "Zapłacono: dd.MM.yyyy HH:mm"
-    private val payLine = Regex("""^\s*płatność\s*:\s*później\s*$""", RegexOption.IGNORE_CASE)
+    private val payLine = Regex("""^\s*płatność\s*:\s*(później|biuro)\s*$""", RegexOption.IGNORE_CASE)
+    private val laterLine = Regex("""^\s*płatność\s*:\s*później\s*$""", RegexOption.IGNORE_CASE)
+    private val officeLine = Regex("""^\s*płatność\s*:\s*biuro\s*$""", RegexOption.IGNORE_CASE)
+    const val OFFICE_LINE = "Płatność: biuro"
     private val paidLine = Regex("""^\s*zapłacono\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
     const val PAY_LATER_LINE = "Płatność: później"
 
@@ -47,7 +50,36 @@ object NotesFields {
     fun paidAt(notes: String?, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): java.time.Instant? =
         lineValue(notes, paidLine)?.let { parseStamp(it, zone) }
 
-    fun isPayLater(notes: String?): Boolean = notes.orEmpty().lineSequence().any { payLine.matches(it) }
+    fun isPayLater(notes: String?): Boolean = notes.orEmpty().lineSequence().any { laterLine.matches(it) }
+    /** „Zapłacone w biurze” – rozliczone, ale kwota nie wchodzi do gotówki przy sobie. */
+    fun isOffice(notes: String?): Boolean = notes.orEmpty().lineSequence().any { officeLine.matches(it) }
+    fun payMode(notes: String?): PayMode = when { isPayLater(notes) -> PayMode.LATER; isOffice(notes) -> PayMode.OFFICE; else -> PayMode.CASH }
+
+    /** Ustawia tryb płatności (zachowuje się jak applyPay; Biuro = linia „Płatność: biuro”). */
+    fun applyPayMode(base: String, notes: String, mode: PayMode): String =
+        if (mode == PayMode.OFFICE) {
+            val rest = withoutPayLines(notes)
+            if (rest.isEmpty()) OFFICE_LINE else "$OFFICE_LINE\n$rest"
+        } else applyPay(base, notes, mode == PayMode.LATER)
+
+    // ---- VIP, cena własna, asortyment „Inne” (ukryte linie)
+    private val extraLine = Regex("""^\s*(vip|cena|asortyment)\s*:.*$""", RegexOption.IGNORE_CASE)
+    private val vipLine = Regex("""^\s*vip\s*:\s*tak\s*$""", RegexOption.IGNORE_CASE)
+    private val priceLine = Regex("""^\s*cena\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
+    private val inneLine = Regex("""^\s*asortyment\s*:\s*inne\s*$""", RegexOption.IGNORE_CASE)
+    fun isVip(notes: String?) = notes.orEmpty().lineSequence().any { vipLine.matches(it) }
+    fun isInne(notes: String?) = notes.orEmpty().lineSequence().any { inneLine.matches(it) }
+    /** Cena własna = całkowita kwota zamówienia (zł). */
+    fun price(notes: String?): Double? =
+        lineValue(notes, priceLine)?.replace("zł", "", ignoreCase = true)?.trim()?.let { Prices.parse(it) }
+    fun withoutExtra(notes: String): String = notes.lineSequence().filterNot { extraLine.matches(it) }.joinToString("\n").trim()
+    /** Dopisuje ukryte linie VIP / Cena / Asortyment (po jednej, na początku). */
+    fun withExtra(notes: String, vip: Boolean, price: String?, inne: Boolean): String {
+        val p = price?.let { Prices.parse(it) }
+        val lines = listOfNotNull(if (vip) "VIP: tak" else null, p?.let { "Cena: " + Stats.fmtNum(it) }, if (inne) "Asortyment: Inne" else null)
+        val rest = withoutExtra(notes)
+        return (lines + listOf(rest).filter { it.isNotEmpty() }).joinToString("\n")
+    }
 
     fun withoutPayLines(notes: String): String =
         notes.lineSequence().filterNot { payLine.matches(it) || paidLine.matches(it) }.joinToString("\n").trim()
@@ -116,7 +148,7 @@ object NotesFields {
     /** Linia notatek, z której heurystycznie wzięto adres (dla zadań bez "Adres:"). */
     private fun derivedLine(notes: String?): Pair<String, String>? {
         for (l in notes.orEmpty().lineSequence()) {
-            if (l.isBlank() || phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) || createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l) || payLine.matches(l) || paidLine.matches(l)) continue
+            if (l.isBlank() || phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) || createdLine.matches(l) || doneLine.matches(l) || (starLine.matches(l) || extraLine.matches(l)) || payLine.matches(l) || paidLine.matches(l)) continue
             val cleaned = l.replace(phoneInText, " ").replace(telPrefix, " ")
                 .replace(Regex("""\s{2,}"""), " ")
                 .trim().trim(',', ';', '-', '–', '/', '.', ' ')
@@ -149,7 +181,7 @@ object NotesFields {
     fun fullText(notes: String): String =
         notes.lineSequence().filterNot { l ->
             phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) ||
-                createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l) || payLine.matches(l) || paidLine.matches(l)
+                createdLine.matches(l) || doneLine.matches(l) || (starLine.matches(l) || extraLine.matches(l)) || payLine.matches(l) || paidLine.matches(l)
         }.joinToString("\n").trim()
 
     /** Podgląd notatek bez linii z telefonem i adresem (pokazywane jako przyciski). */
@@ -168,7 +200,7 @@ object NotesFields {
         return notes.lineSequence().filterNot { l ->
             when {
                 phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) ||
-                    createdLine.matches(l) || doneLine.matches(l) || starLine.matches(l) || payLine.matches(l) || paidLine.matches(l) -> true
+                    createdLine.matches(l) || doneLine.matches(l) || (starLine.matches(l) || extraLine.matches(l)) || payLine.matches(l) || paidLine.matches(l) -> true
                 derived != null && !derivedSkipped && l == derived -> { derivedSkipped = true; true }
                 else -> false
             }

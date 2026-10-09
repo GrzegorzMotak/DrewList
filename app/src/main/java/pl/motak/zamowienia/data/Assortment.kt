@@ -1,0 +1,105 @@
+package pl.motak.zamowienia.data
+
+/**
+ * Asortyment zamówienia (v1.16). Zapisany w tytule (syncuje się z Google Tasks):
+ *  Drewno "10mp 25cm" • Palety "6pal 25cm" • Ścinki "5mp ścinki" • Inne – dowolny opis, znacznik w notatkach ("Asortyment: Inne").
+ * Zamówienia bez znaczników to Drewno.
+ */
+enum class Assortment(val label: String) {
+    DREWNO("Drewno"), PALETY("Palety"), SCINKI("Ścinki"), INNE("Inne");
+
+    companion object {
+        private val palToken = Regex("""(\d+(?:[.,]\d+)?)\s*pal\.?(?![a-ząćęłńóśźż])""", RegexOption.IGNORE_CASE)
+        private val scinkiWord = Regex("""ścink|scink""", RegexOption.IGNORE_CASE)
+        private val mpToken = Regex("""(\d+(?:[.,]\d+)?)\s*mp(?![a-ząćęłńóśźż])""", RegexOption.IGNORE_CASE)
+
+        fun ofTitle(title: String?): Assortment {
+            val t = title.orEmpty()
+            return when {
+                palToken.containsMatchIn(t) -> PALETY
+                scinkiWord.containsMatchIn(t) -> SCINKI
+                else -> DREWNO
+            }
+        }
+
+        fun of(title: String?, notes: String?): Assortment =
+            if (NotesFields.isInne(notes)) INNE else ofTitle(title)
+
+        private fun num(r: Regex, t: String) = r.find(t)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+        /** Ilość palet (sztuk) z tytułu "6pal 25cm". */
+        fun pallets(title: String?): Double = if (ofTitle(title) == PALETY) num(palToken, title.orEmpty()) else 0.0
+        /** mp ścinek z tytułu "5mp ścinki". */
+        fun scinkiMp(title: String?): Double = if (ofTitle(title) == SCINKI) num(mpToken, title.orEmpty()) else 0.0
+        /** mp drewna (tylko Drewno). */
+        fun drewnoMp(title: String?): Double = if (ofTitle(title) == DREWNO) num(mpToken, title.orEmpty()) else 0.0
+    }
+}
+
+/** Pola formularza ⇄ tytuł. */
+data class OrderTitle(
+    val assortment: Assortment,
+    val amount: String = "",      // Drewno/Ścinki: "10mp"
+    val length: String = "",      // Drewno/Palety: "25cm"
+    val palQty: String = "",      // Palety: "6"
+    val desc: String = "",        // Inne: opis
+    val qty: String = "",         // Inne: ilość
+    val unit: String = "",        // Inne: jednostka
+) {
+    val title: String get() = when (assortment) {
+        Assortment.DREWNO -> TitleParts(amount, length).title
+        Assortment.PALETY -> listOf(palQty.trim().takeIf { it.isNotEmpty() }?.let { it.replace(',', '.').trimEnd('.') + "pal" }, length.takeIf { it.isNotBlank() })
+            .filterNotNull().joinToString(" ")
+        Assortment.SCINKI -> amount.takeIf { it.isNotBlank() }?.let { "$it ścinki" }.orEmpty()
+        Assortment.INNE -> {
+            val q = listOf(qty.trim(), unit.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+            if (q.isEmpty()) desc.trim() else if (desc.isBlank()) q else "${desc.trim()} • $q"
+        }
+    }
+
+    companion object {
+        private val palQtyRe = Regex("""(\d+(?:[.,]\d+)?)\s*pal\.?""", RegexOption.IGNORE_CASE)
+
+        fun parse(title: String?, assortment: Assortment): OrderTitle {
+            val t = title.orEmpty().trim()
+            return when (assortment) {
+                Assortment.DREWNO -> TitleParts.parse(t).let { OrderTitle(assortment, it.amount, it.length) }
+                Assortment.PALETY -> {
+                    val m = palQtyRe.find(t)
+                    val rest = if (m != null) t.removeRange(m.range) else t
+                    OrderTitle(assortment, length = TitleParts.parse(rest).length, palQty = m?.groupValues?.get(1).orEmpty())
+                }
+                Assortment.SCINKI -> {
+                    val rest = t.replace(Regex("""ścinki|scinki""", RegexOption.IGNORE_CASE), "").trim()
+                    OrderTitle(assortment, amount = TitleParts.parse(rest).amount)
+                }
+                Assortment.INNE -> {
+                    val i = t.lastIndexOf(" • ")
+                    if (i < 0) OrderTitle(assortment, desc = t)
+                    else {
+                        val q = t.substring(i + 3).trim()
+                        val sp = q.indexOf(' ')
+                        OrderTitle(assortment, desc = t.substring(0, i).trim(),
+                            qty = if (sp < 0) q else q.substring(0, sp), unit = if (sp < 0) "" else q.substring(sp + 1).trim())
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Stan płatności zamówienia. */
+enum class PayMode(val label: String) { CASH("Gotówka"), LATER("Zapłaci później"), OFFICE("Biuro") }
+
+/** Ilości zamówień rozbite na asortymenty. */
+data class Qty(val mp: Double = 0.0, val pal: Double = 0.0, val scinki: Double = 0.0, val inne: Int = 0) {
+    operator fun plus(o: Qty) = Qty(mp + o.mp, pal + o.pal, scinki + o.scinki, inne + o.inne)
+    val isZero get() = mp == 0.0 && pal == 0.0 && scinki == 0.0 && inne == 0
+
+    /** "10 mp • 6 pal • 5 mp ścinek • 2 inne" (tylko niezerowe) */
+    fun label(): String = listOfNotNull(
+        mp.takeIf { it > 0 }?.let { Stats.fmtMp(it) },
+        pal.takeIf { it > 0 }?.let { Stats.fmtNum(it) + " pal" },
+        scinki.takeIf { it > 0 }?.let { Stats.fmtMp(it) + " ścinek" },
+        inne.takeIf { it > 0 }?.let { "$it inne" },
+    ).joinToString(" • ")
+}

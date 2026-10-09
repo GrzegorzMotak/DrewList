@@ -8,7 +8,15 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /** mp i liczba zawierają też "zapłaci później"; money – tylko opłacone. */
-data class Period(val mp: Double, val money: Double, val count: Int, val unpaidMp: Double = 0.0)
+data class Period(
+    val mp: Double, val money: Double, val count: Int, val unpaidMp: Double = 0.0,
+    /** palety (szt.), mp ścinek, liczba zamówień „Inne” */
+    val pal: Double = 0.0, val scinki: Double = 0.0, val inne: Int = 0,
+    /** zapłacone w biurze (nie wchodzą do gotówki `money`) */
+    val office: Double = 0.0,
+) {
+    val qty get() = Qty(mp, pal, scinki, inne)
+}
 
 data class StatsResult(
     val today: Period,
@@ -28,8 +36,14 @@ data class StatsResult(
     val unpaidOrders: List<Order> = emptyList(),
 )
 
-data class Prices(val base: Double?, val p25: Double?, val p33: Double?) {
+data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pallet: Double? = null, val scinki: Double? = null) {
+    /** Domyślna cena jednostkowa wg asortymentu (drewno: mp, palety: szt., ścinki: mp). */
     fun forTitle(title: String): Double? {
+        when (Assortment.ofTitle(title)) {
+            Assortment.PALETY -> return pallet
+            Assortment.SCINKI -> return scinki
+            else -> {}
+        }
         val len = TitleParts.parse(title).length
         return when (len) {
             "25cm" -> p25 ?: base
@@ -40,7 +54,7 @@ data class Prices(val base: Double?, val p25: Double?, val p33: Double?) {
 
     companion object {
         fun parse(s: String): Double? = s.trim().replace(" ", "").replace(',', '.').toDoubleOrNull()
-        fun from(prefs: Prefs) = Prices(parse(prefs.price), parse(prefs.price25), parse(prefs.price33))
+        fun from(prefs: Prefs) = Prices(parse(prefs.price), parse(prefs.price25), parse(prefs.price33), parse(prefs.pricePallet), parse(prefs.priceScinki))
     }
 }
 
@@ -50,8 +64,26 @@ object Stats {
     private val pl = DecimalFormatSymbols(Locale.forLanguageTag("pl-PL"))
 
     /** "10mp 25cm" -> 10.0, "7,5mp" -> 7.5; brak -> 0. */
-    fun mp(title: String): Double =
-        mpToken.find(title)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+    fun mp(title: String): Double = Assortment.drewnoMp(title)
+
+    /** Ilość w jednostce asortymentu: mp drewna / szt. palet / mp ścinek ("Inne" = 0). */
+    fun units(title: String): Double = when (Assortment.ofTitle(title)) {
+        Assortment.PALETY -> Assortment.pallets(title)
+        Assortment.SCINKI -> Assortment.scinkiMp(title)
+        else -> Assortment.drewnoMp(title)
+    }
+
+    fun qty(o: Order): Qty = when (Assortment.of(o.title, o.notes)) {
+        Assortment.INNE -> Qty(inne = 1)
+        Assortment.PALETY -> Qty(pal = Assortment.pallets(o.title))
+        Assortment.SCINKI -> Qty(scinki = Assortment.scinkiMp(o.title))
+        Assortment.DREWNO -> Qty(mp = Assortment.drewnoMp(o.title))
+    }
+    fun qtySum(orders: List<Order>): Qty = orders.filterNot { it.isCancelled }.fold(Qty()) { a, o -> a + qty(o) }
+
+    /** Kwota zamówienia: cena własna (całkowita) albo ilość × cena domyślna z Ustawień. */
+    fun amount(o: Order, prices: Prices): Double =
+        NotesFields.price(o.notes) ?: (if (Assortment.of(o.title, o.notes) == Assortment.INNE) 0.0 else units(o.title) * (prices.forTitle(o.title) ?: 0.0))
 
     /**
      * Statystyki liczone bezpośrednio z zrealizowanych zamówień (v1.10):
@@ -71,8 +103,8 @@ object Stats {
             val date = completionDateOrNull(o, zone) ?: return@mapNotNull null
             val m = mp(o.title)
             val price = prices.forTitle(o.title)
-            // "zapłaci później": mp liczone, zarobek dopiero po zapłacie (wtedy w okresie daty realizacji)
-            val amount = if (o.isPayLater) 0.0 else m * (price ?: 0.0)
+            // "zapłaci później": mp liczone, zarobek dopiero po zapłacie; "biuro": poza gotówką (osobna linia)
+            val amount = if (o.isPayLater || NotesFields.isOffice(o.notes)) 0.0 else amount(o, prices)
             Delivery(orderLocalId = o.localId, remoteId = o.remoteId, title = o.title, mp = m,
                 length = TitleParts.parse(o.title).length, pricePerMp = price, amount = amount,
                 completedDate = date.toString())
@@ -83,20 +115,24 @@ object Stats {
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         fun unpaidIn(pred: (LocalDate) -> Boolean) = unpaidDated.filter { pred(it.second) }.sumOf { mp(it.first.title) }
         // zarobek: w dniu zapłaty (linia "Zapłacono:"), inaczej w dniu realizacji
-        val money = done.filter { !it.isPayLater }.mapNotNull { o ->
+        val paid = done.filter { !it.isPayLater }.mapNotNull { o ->
             val d = NotesFields.paidAt(o.notes, zone)?.atZone(zone)?.toLocalDate() ?: completionDateOrNull(o, zone) ?: return@mapNotNull null
-            d to mp(o.title) * (prices.forTitle(o.title) ?: 0.0)
+            Triple(d, amount(o, prices), NotesFields.isOffice(o.notes))
         }
+        val money = paid.filter { !it.third }.map { it.first to it.second }
+        val officeMoney = paid.filter { it.third }.map { it.first to it.second }
         fun moneyIn(pred: (LocalDate) -> Boolean) = money.filter { pred(it.first) }.sumOf { it.second }
+        fun officeIn(pred: (LocalDate) -> Boolean) = officeMoney.filter { pred(it.first) }.sumOf { it.second }
         val inWeek = { d: LocalDate -> !d.isBefore(weekStart) && !d.isAfter(weekStart.plusDays(6)) }
         val inMonth = { d: LocalDate -> d.year == today.year && d.month == today.month }
         val inYear = { d: LocalDate -> d.year == today.year }
         return base.copy(
-            today = base.today.copy(unpaidMp = unpaidIn { it == today }, money = moneyIn { it == today }),
-            week = base.week.copy(unpaidMp = unpaidIn(inWeek), money = moneyIn(inWeek)),
-            month = base.month.copy(unpaidMp = unpaidIn(inMonth), money = moneyIn(inMonth)),
-            year = base.year.copy(unpaidMp = unpaidIn(inYear), money = moneyIn(inYear)),
-            unpaid = Period(unpaidOrders.sumOf { mp(it.title) }, unpaidOrders.sumOf { mp(it.title) * (prices.forTitle(it.title) ?: 0.0) }, unpaidOrders.size),
+            today = base.today.copy(unpaidMp = unpaidIn { it == today }, money = moneyIn { it == today }, office = officeIn { it == today }),
+            week = base.week.copy(unpaidMp = unpaidIn(inWeek), money = moneyIn(inWeek), office = officeIn(inWeek)),
+            month = base.month.copy(unpaidMp = unpaidIn(inMonth), money = moneyIn(inMonth), office = officeIn(inMonth)),
+            year = base.year.copy(unpaidMp = unpaidIn(inYear), money = moneyIn(inYear), office = officeIn(inYear)),
+            unpaid = Period(unpaidOrders.sumOf { mp(it.title) }, unpaidOrders.sumOf { amount(it, prices) }, unpaidOrders.size,
+                pal = unpaidOrders.sumOf { Assortment.pallets(it.title) }, scinki = unpaidOrders.sumOf { Assortment.scinkiMp(it.title) }),
             unpaidOrders = unpaidOrders,
         )
     }
@@ -117,14 +153,18 @@ object Stats {
             if (!date.isBefore(weekStart) && !date.isAfter(weekEnd)) weekDays[date.dayOfWeek.value - 1] += d.mp
             if (date.year == today.year) months[date.monthValue - 1] += d.mp
         }
-        fun acc(list: List<Delivery>) = Period(list.sumOf { it.mp }, list.sumOf { it.amount }, list.size)
+        val inneIds = orders.filter { NotesFields.isInne(it.notes) }.map { it.localId }.toSet()
+        fun acc(list: List<Delivery>) = Period(list.sumOf { it.mp }, list.sumOf { it.amount }, list.size,
+            pal = list.sumOf { Assortment.pallets(it.title) }, scinki = list.sumOf { Assortment.scinkiMp(it.title) },
+            inne = list.count { it.orderLocalId in inneIds })
 
         val planned = orders.filter { !it.isCompleted && !it.deleted && it.due?.take(10) == today.toString() }
         var plannedMissing = false
         val plannedPeriod = Period(
             planned.sumOf { mp(it.title) },
-            planned.sumOf { o -> val p = prices.forTitle(o.title); if (p == null) plannedMissing = true; mp(o.title) * (p ?: 0.0) },
-            planned.size
+            planned.sumOf { o -> val p = prices.forTitle(o.title); if (p == null && NotesFields.price(o.notes) == null && qty(o).inne == 0) plannedMissing = true; amount(o, prices) },
+            planned.size,
+            pal = planned.sumOf { Assortment.pallets(it.title) }, scinki = planned.sumOf { Assortment.scinkiMp(it.title) }, inne = planned.count { NotesFields.isInne(it.notes) },
         )
         return StatsResult(
             today = acc(dated.filter { it.second == today }.map { it.first }),
@@ -146,7 +186,9 @@ object Stats {
     fun mpSum(orders: List<Order>): Double = orders.filterNot { it.isCancelled }.sumOf { mp(it.title) }
 
     /** " • 42,5 mp" albo "" gdy suma = 0. */
-    fun mpSuffix(orders: List<Order>): String = mpSum(orders).let { if (it > 0) " • " + fmtMp(it) else "" }
+    fun mpSuffix(orders: List<Order>): String = qtySum(orders).let { if (it.isZero) "" else " • " + it.label() }
+
+    fun fmtNum(v: Double): String = DecimalFormat("#,##0.##", pl).format(v)
 
     fun fmtMp(v: Double): String = DecimalFormat("#,##0.##", pl).format(v) + " mp"
     fun fmtMoney(v: Double): String = DecimalFormat("#,##0.00", pl).format(v) + " zł"

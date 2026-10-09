@@ -76,6 +76,11 @@ import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.PhoneUtils
 import pl.motak.zamowienia.data.NotesFields
 import pl.motak.zamowienia.data.TitleParts
+import pl.motak.zamowienia.data.Assortment
+import pl.motak.zamowienia.data.OrderTitle
+import pl.motak.zamowienia.data.PayMode
+import pl.motak.zamowienia.data.Stats
+import androidx.compose.material.icons.filled.Star
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -83,7 +88,17 @@ import java.time.ZoneOffset
 class EditFormState(
     title: String = "", phone: String = "", notes: String = "", due: String? = null,
     done: Boolean = false, listId: String = "", address: String = "",
+    assortment: Assortment = Assortment.DREWNO,
 ) {
+    var assortment by mutableStateOf(assortment)
+    var palQty by mutableStateOf("")
+    var innerDesc by mutableStateOf("")
+    var innerQty by mutableStateOf("")
+    var innerUnit by mutableStateOf("")
+    var vip by mutableStateOf(false)
+    /** Cena własna = całkowita kwota zamówienia (zł); puste = cena domyślna z Ustawień. */
+    var price by mutableStateOf("")
+    var payMode by mutableStateOf(PayMode.CASH)
     var amountChoice by mutableStateOf("")
     var amountCustom by mutableStateOf("")
     var lengthChoice by mutableStateOf("")
@@ -96,13 +111,15 @@ class EditFormState(
     var address by mutableStateOf(address)
     var cancelled by mutableStateOf(false)
     var starred by mutableStateOf(false)
-    var payLater by mutableStateOf(false)
 
     init { setTitle(title) }
 
     /** Rozbija tytuł na przyciski (5mp/10mp, 25cm/33cm) albo "Inne". */
-    fun setTitle(t: String) {
-        val p = TitleParts.parse(t)
+    fun setTitle(t: String, a: Assortment = assortment) {
+        assortment = a
+        val ot = OrderTitle.parse(t, a)
+        palQty = ot.palQty; innerDesc = ot.desc; innerQty = ot.qty; innerUnit = ot.unit
+        val p = TitleParts(ot.amount, ot.length)
         when {
             p.amount in TitleParts.AMOUNTS -> { amountChoice = p.amount; amountCustom = "" }
             p.amount.isNotBlank() -> { amountChoice = TitleParts.OTHER; amountCustom = p.amount }
@@ -117,7 +134,7 @@ class EditFormState(
 
     val amount: String get() = if (amountChoice == TitleParts.OTHER) TitleParts.normalizeAmount(amountCustom) else amountChoice
     val length: String get() = if (lengthChoice == TitleParts.OTHER) TitleParts.normalizeLength(lengthCustom) else lengthChoice
-    val title: String get() = TitleParts(amount, length).title
+    val title: String get() = OrderTitle(assortment, amount, length, palQty, innerDesc, innerQty, innerUnit).title
 }
 
 @Composable
@@ -126,8 +143,12 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     var loaded by remember { mutableStateOf<Order?>(null) }
     var ready by remember { mutableStateOf(id == null) }
     val form = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver(
-        save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address) }, // title -> setTitle
-        restore = { EditFormState(it[0], it[1], it[2], it[3].ifBlank { null }, it[4].toBoolean(), it[5], it[6]) }
+        save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address, it.assortment.name, it.vip.toString(), it.price, it.payMode.name) }, // title -> setTitle
+        restore = {
+            EditFormState(it[0], it[1], it[2], it[3].ifBlank { null }, it[4].toBoolean(), it[5], it[6], Assortment.valueOf(it[7])).also { f ->
+                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10])
+            }
+        }
     )) {
         EditFormState(phone = initialPhone?.let { PhoneUtils.pretty(it) } ?: "", listId = initialList ?: p.defaultList ?: "")
     }
@@ -136,12 +157,14 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         if (id != null) {
             vm.repo.get(id)?.let { o ->
                 loaded = o
-                form.setTitle(o.title)
+                form.setTitle(o.title, Assortment.of(o.title, o.notes))
+                form.vip = NotesFields.isVip(o.notes)
+                form.price = NotesFields.price(o.notes)?.let { Stats.fmtNum(it).replace(" ", "") } ?: ""
                 form.address = NotesFields.explicitAddress(o.notes).orEmpty()
                 form.cancelled = o.isCompleted && NotesFields.isCancelled(o.notes)
                 form.starred = o.starred
-                form.payLater = NotesFields.isPayLater(o.notes)
-                form.notes = NotesFields.withoutPayLines(NotesFields.withoutStarLine(NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes))))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
+                form.payMode = NotesFields.payMode(o.notes)
+                form.notes = NotesFields.withoutExtra(NotesFields.withoutPayLines(NotesFields.withoutStarLine(NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes)))))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
                 form.phone = PhoneUtils.fromColumn(o.phones).ifEmpty { PhoneUtils.extractAll(o.notes) }.joinToString(", ") { PhoneUtils.pretty(it) }
             }
             ready = true
@@ -168,12 +191,19 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         isNew = id == null,
         client = client,
         addressAuto = autoAddress != null && form.address == autoAddress,
-        // „Powtórz” tylko wypełnia pola (ilość, długość, adres, uwagi) – nic nie zapisuje
+        // „Uzupełnij” wypełnia pola z ostatniego zamówienia klienta (asortyment, ilość, długość, adres, uwagi, drugi numer,
+        // VIP, cena) – nic nie zapisuje; adres nadpisuje także wcześniej wpisany
         onRepeat = {
-            client?.history?.last?.let { e ->
-                form.setTitle(e.title)
-                e.address?.let { form.address = it; autoAddress = it }
+            val h = client?.history
+            (h?.last ?: h?.entries?.firstOrNull())?.let { e ->
+                form.setTitle(e.title, e.assortment)
+                (e.address ?: h?.lastAddress)?.let { form.address = it; autoAddress = it }
                 e.notes?.let { form.notes = it }
+                e.ownPrice?.let { form.price = Stats.fmtNum(it).replace(" ", "") }
+                if (e.vip) form.vip = true
+                val typed = PhoneUtils.splitNumbers(form.phone)
+                val all = (typed + e.phones).distinct()
+                if (all.size > typed.size) form.phone = all.joinToString(", ") { PhoneUtils.pretty(it) }
             }
         },
         ready = ready,
@@ -196,7 +226,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
             vm.setCancelled(
                 base.copy(
                     title = form.title.trim(),
-                    notes = NotesFields.applyPay(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(form.notes.trim(), form.address)), form.payLater),
+                    notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE), form.address)), form.payMode),
                     due = form.due,
                     starred = form.starred,
                     listId = if (base.remoteId == null) form.listId else base.listId,
@@ -209,8 +239,8 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
             vm.save(
                 base.copy(
                     title = form.title.trim(),
-                    notes = NotesFields.applyPay(base.notes, NotesFields.copyMeta(base.notes,
-                        NotesFields.withCancelled(NotesFields.withAddress(form.notes.trim(), form.address), form.cancelled && form.done)), form.payLater),
+                    notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes,
+                        NotesFields.withCancelled(NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE), form.address), form.cancelled && form.done)), form.payMode),
                     due = form.due,
                     status = if (form.done) Order.STATUS_DONE else Order.STATUS_OPEN,
                     starred = form.starred,
@@ -222,7 +252,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EditOrderContent(
     isNew: Boolean, ready: Boolean, form: EditFormState, prefs: PrefsState,
@@ -314,13 +344,32 @@ fun EditOrderContent(
                 )
                 if (!isNew) StatusBadge(form.done, cancelled = form.cancelled && form.done)
             }
-            ChoiceRowWithField(
+            AssortmentPicker(form.assortment) { form.assortment = it }
+            if (form.assortment == Assortment.DREWNO || form.assortment == Assortment.SCINKI) ChoiceRowWithField(
                 TitleParts.AMOUNTS, form.amountChoice, if (form.amountChoice == TitleParts.OTHER) form.amountCustom else "", "mp",
                 onSelect = { form.amountChoice = it; form.amountCustom = "" },
                 onCustom = { v -> form.amountCustom = v; form.amountChoice = if (v.isBlank()) "" else TitleParts.OTHER },
                 height = 48.dp,
             )
-            ChoiceRowWithField(
+            if (form.assortment == Assortment.PALETY) OutlinedTextField(
+                form.palQty, { form.palQty = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
+                label = { Text("Ilość palet (szt.)") }, singleLine = true, shape = MaterialTheme.shapes.small,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+            if (form.assortment == Assortment.INNE) {
+                OutlinedTextField(
+                    form.innerDesc, { form.innerDesc = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Opis (co zamawia)") }, minLines = 1, maxLines = 3, shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(form.innerQty, { form.innerQty = it }, Modifier.weight(1f), label = { Text("Ilość") },
+                        singleLine = true, shape = MaterialTheme.shapes.small, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(form.innerUnit, { form.innerUnit = it }, Modifier.weight(1f), label = { Text("Jednostka") },
+                        singleLine = true, shape = MaterialTheme.shapes.small)
+                }
+            }
+            if (form.assortment == Assortment.DREWNO || form.assortment == Assortment.PALETY) ChoiceRowWithField(
                 TitleParts.LENGTHS, form.lengthChoice, if (form.lengthChoice == TitleParts.OTHER) form.lengthCustom else "", "cm",
                 onSelect = { form.lengthChoice = it; form.lengthCustom = "" },
                 onCustom = { v -> form.lengthCustom = v; form.lengthChoice = if (v.isBlank()) "" else TitleParts.OTHER },
@@ -353,11 +402,28 @@ fun EditOrderContent(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
             DueChips(form.due, onSet = { form.due = it }, onPick = { showDate = true })
-            androidx.compose.material3.FilterChip(
-                selected = form.payLater, onClick = { form.payLater = !form.payLater },
-                label = { Text("Zapłaci później") },
-                leadingIcon = if (form.payLater) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
+            OutlinedTextField(
+                form.price, { form.price = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
+                label = { Text("Cena (zł) – całkowita kwota zamówienia, opcjonalnie") },
+                placeholder = { Text("puste = cena z Ustawień") },
+                singleLine = true, shape = MaterialTheme.shapes.small,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilterChip(
+                    selected = form.vip, onClick = { form.vip = !form.vip }, label = { Text("VIP") },
+                    leadingIcon = { Icon(Icons.Default.Star, null, Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color(0xFFFFC83D)) },
+                )
+            }
+            Text("Płatność", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PayMode.values().forEach { m ->
+                    androidx.compose.material3.FilterChip(
+                        selected = form.payMode == m, onClick = { form.payMode = m }, label = { Text(m.label) },
+                        leadingIcon = if (form.payMode == m) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
+                    )
+                }
+            }
 
             val lists = prefs.selectedLists.toList()
             if (lists.size > 1 && canChooseList) {
@@ -480,9 +546,30 @@ fun ClientSuggestionCard(c: ClientSuggestion, onRepeat: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.SuggestionChip(onClick = onRepeat, label = { Text(label) }, modifier = Modifier.weight(1f, fill = false))
                     androidx.compose.material3.FilledTonalButton(onClick = onRepeat, enabled = last.title.isNotBlank()) {
-                        Icon(Icons.Default.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Powtórz")
+                        Icon(Icons.Default.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Uzupełnij")
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Lista rozwijana „Asortyment”: Drewno / Palety / Ścinki / Inne. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AssortmentPicker(value: Assortment, onChange: (Assortment) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = value.label, onValueChange = {}, readOnly = true,
+            label = { Text("Asortyment") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            singleLine = true, shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            Assortment.values().forEach { a ->
+                DropdownMenuItem(text = { Text(a.label) }, onClick = { onChange(a); expanded = false })
             }
         }
     }

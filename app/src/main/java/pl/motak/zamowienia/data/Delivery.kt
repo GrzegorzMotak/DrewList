@@ -69,12 +69,13 @@ class DeliveryLog(context: Context) {
         if (o.isCompleted && !o.deleted && !o.isCancelled) {
             val mp = Stats.mp(o.title)
             if (existing == null) {
-                val price = Prices.from(prefs).forTitle(o.title)
+                val prices = Prices.from(prefs)
+                val price = prices.forTitle(o.title)
                 dao.insert(
                     Delivery(
                         orderLocalId = o.localId, remoteId = o.remoteId, title = o.title, mp = mp,
                         length = TitleParts.parse(o.title).length, pricePerMp = price,
-                        amount = mp * (price ?: 0.0), completedDate = completionDate(o).toString(),
+                        amount = if (NotesFields.isOffice(o.notes)) 0.0 else Stats.amount(o, prices), completedDate = completionDate(o).toString(),
                         phones = o.phones, address = NotesFields.address(o.notes),
                     )
                 )

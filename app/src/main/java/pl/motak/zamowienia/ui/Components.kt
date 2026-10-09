@@ -101,6 +101,19 @@ fun PayLaterBadge(modifier: Modifier = Modifier) {
     TonalChip("Zapłaci później", pc(p.payFg), pc(p.payBg), androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), modifier)
 }
 
+/** Złota plakietka VIP. */
+@Composable
+fun VipBadge(modifier: Modifier = Modifier) {
+    TonalChip("VIP", Color(0xFFFFC83D), Color(0x33FFC83D), Icons.Default.Star, modifier)
+}
+
+/** „Biuro” – zapłacone w biurze (nie wchodzi do gotówki przy sobie). */
+@Composable
+fun OfficeBadge(modifier: Modifier = Modifier) {
+    val p = LocalAppPalette.current
+    TonalChip("Biuro", pc(p.infoFg), pc(p.infoBg), Icons.Default.Check, modifier)
+}
+
 @Composable
 fun StatusBadge(done: Boolean, modifier: Modifier = Modifier, cancelled: Boolean = false) {
     val p = LocalAppPalette.current

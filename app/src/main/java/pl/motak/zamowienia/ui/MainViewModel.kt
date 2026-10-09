@@ -57,6 +57,9 @@ data class PrefsState(
     val haptics: Boolean = true,
     val doneMode: String = "both",
     val lockDisplay: String = "notification",
+    val pricePallet: String = "",
+    val priceScinki: String = "",
+    val closeAfterCall: Boolean = false,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -78,7 +81,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             prefs.selectedLists, prefs.defaultList, prefs.listNames,
             prefs.showAfterCall, prefs.overlayEnabled, prefs.syncIntervalMinutes,
             prefs.price, prefs.price25, prefs.price33, prefs.theme, prefs.tileSize, prefs.colorStyle,
-            prefs.callDisplay, prefs.showForUnknown, prefs.haptics, prefs.doneMode, prefs.lockDisplay,
+            prefs.callDisplay, prefs.showForUnknown, prefs.haptics, prefs.doneMode, prefs.lockDisplay, prefs.pricePallet, prefs.priceScinki, prefs.closeOverlayAfterCall,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState(theme = prefs.theme, tileSize = prefs.tileSize, colorStyle = prefs.colorStyle))
 
@@ -291,6 +294,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun togglePayLater(order: Order) {
         val later = !pl.motak.zamowienia.data.NotesFields.isPayLater(order.notes)
         viewModelScope.launch { repo.setPayLater(order, later); message(if (later) "Oznaczono: zapłaci później" else "Zapłacono") }
+    }
+
+    fun toggleOffice(order: Order) {
+        val office = !pl.motak.zamowienia.data.NotesFields.isOffice(order.notes)
+        viewModelScope.launch {
+            repo.setPayMode(order, if (office) pl.motak.zamowienia.data.PayMode.OFFICE else pl.motak.zamowienia.data.PayMode.CASH)
+            message(if (office) "Oznaczono: zapłacone w biurze (poza gotówką)" else "Zapłata: gotówka")
+        }
     }
 
     fun toggleStar(order: Order) {

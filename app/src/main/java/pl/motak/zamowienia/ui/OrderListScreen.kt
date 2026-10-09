@@ -115,7 +115,7 @@ fun OrderListScreen(vm: MainViewModel) {
     var historyFor by remember { mutableStateOf<Order?>(null) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }) {
     OrderListContent(
         orders = orders, query = query, showDone = showDone, syncing = syncing, prefs = p, snack = snack,
         onQuery = { vm.query.value = it },
@@ -208,9 +208,9 @@ fun OrderListContent(
     val pageSplit = remember(orders, pages) { List(pageCount) { ordersOf(it) } }
     val doneSplit = remember(doneOrders, pages) { List(pageCount) { doneOfPage(it) } }
     val tabInfo = remember(pageSplit) {
-        pageSplit.map { l -> l.filter { !it.isCompleted }.let { o -> o.size to pl.motak.zamowienia.data.Stats.mpSuffix(o) } }
+        pageSplit.map { l -> l.filter { !it.isCompleted }.let { o -> o.size to pl.motak.zamowienia.data.Stats.qtySum(o) } }
     }
-    val (open, openMp) = tabInfo.getOrElse(pager.currentPage.coerceIn(0, pageCount - 1)) { 0 to "" }
+    val (open, openMp) = tabInfo.getOrElse(pager.currentPage.coerceIn(0, pageCount - 1)) { 0 to pl.motak.zamowienia.data.Qty() }
     val title = pages.getOrNull(pager.currentPage)?.second ?: "DrewList"
     val swipeThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
     val overdueN = remember(pageSplit, pager.currentPage) {
@@ -273,7 +273,8 @@ fun OrderListContent(
                         if (!collapsed) {
                             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 StatTile("$open", "do realizacji", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                                StatTile(openMp.removePrefix(" • ").removeSuffix(" mp").ifBlank { "0" }, "mp", pc(pal.accentText), Modifier.weight(1f))
+                                StatTile(pl.motak.zamowienia.data.Stats.fmtNum(openMp.mp), listOfNotNull("mp", openMp.pal.takeIf { it > 0 }?.let { pl.motak.zamowienia.data.Stats.fmtNum(it) + " pal" },
+                                    openMp.scinki.takeIf { it > 0 }?.let { pl.motak.zamowienia.data.Stats.fmtNum(it) + " ścinki" }, openMp.inne.takeIf { it > 0 }?.let { "$it inne" }).joinToString(" • "), pc(pal.accentText), Modifier.weight(1f))
                                 StatTile("$overdueN", "zaległe", if (overdueN > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
                             }
                         }
@@ -286,7 +287,7 @@ fun OrderListContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         pages.forEachIndexed { i, (_, name) ->
-                            val (openN, _) = tabInfo.getOrElse(i) { 0 to "" }
+                            val (openN, _) = tabInfo.getOrElse(i) { 0 to pl.motak.zamowienia.data.Qty() }
                             ListTab(name, openN, pager.currentPage == i) { scope.launch { pager.animateScrollToPage(i) } }
                         }
                     }
@@ -727,12 +728,16 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 val payLater = o.isPayLater && !o.isCancelled
                 val doneAt = if (o.isCompleted) (pl.motak.zamowienia.data.NotesFields.completed(o.notes)
                     ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }) else null
-                if (payLater || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
+                val vip = pl.motak.zamowienia.data.NotesFields.isVip(o.notes)
+                val office = pl.motak.zamowienia.data.NotesFields.isOffice(o.notes) && !o.isCancelled
+                if (payLater || vip || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
                         if (o.isCancelled) StatusBadge(true, cancelled = true)
                         else doneAt?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.formatStamp(it), pc(pal.okFg), pc(pal.okBg), Icons.Default.Check) }
+                        if (vip) VipBadge()
                         if (payLater) PayLaterBadge()
+                        if (office) OfficeBadge()
                         if (o.dirty) TonalChip("niezsynchronizowane", MaterialTheme.colorScheme.onSurfaceVariant, pc(pal.glass), Icons.Default.Refresh)
                         listName?.let { TonalChip(it, pc(pal.infoFg), pc(pal.infoBg)) }
                     }
@@ -778,6 +783,11 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
                 text = { Text(if (o.isPayLater) "Zapłacono" else "Zapłaci później") },
                 leadingIcon = { Icon(if (o.isPayLater) Icons.Default.Check else Icons.Default.DateRange, null) },
                 onClick = { menu = false; onPay(o) })
+            val onOffice = LocalOnOffice.current
+            if (onOffice != null && !o.isCancelled) androidx.compose.material3.DropdownMenuItem(
+                text = { Text(if (pl.motak.zamowienia.data.NotesFields.isOffice(o.notes)) "Cofnij: zapłacone w biurze" else "Zapłacone w biurze") },
+                leadingIcon = { Icon(Icons.Default.Check, null) },
+                onClick = { menu = false; onOffice(o) })
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(if (o.starred) "Usuń gwiazdkę" else "Dodaj gwiazdkę") },
                 leadingIcon = { StarIcon(o.starred) },

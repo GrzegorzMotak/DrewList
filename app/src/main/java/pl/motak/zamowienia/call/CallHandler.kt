@@ -22,13 +22,26 @@ object CallHandler {
     private const val TAG = "CallHandler"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + pl.motak.zamowienia.diag.DiagLog.handler)
 
+    // ---- sesja połączenia: jedno okno na rozmowę (v1.16)
+    private val lock = Any()
+    private var sessionNumber: String? = null
+    private var sessionAt = 0L
+    private var shownInSession = false
+    private var unlockReceiver: android.content.BroadcastReceiver? = null
+
     fun onIncoming(context: Context, rawNumber: String?, source: String) {
         val ctx = context.applicationContext
         val n = PhoneUtils.normalize(rawNumber) ?: return
         val prefs = Prefs(ctx)
         val now = System.currentTimeMillis()
-        // ten sam numer z dwóch źródeł (screening + PHONE_STATE) – pokaż raz
-        if (PhoneUtils.normalize(prefs.lastCallNumber) == n && now - prefs.lastCallShownAt < 30_000 && CallOverlay.isShowing) return
+        // Ten sam numer z dwóch źródeł (screening + PHONE_STATE) albo kolejne zmiany stanu (dzwoni → odebrane):
+        // sesję rejestrujemy SYNCHRONICZNIE, zanim ruszy ładowanie danych – wcześniej sprawdzano dopiero
+        // CallOverlay.isShowing, które jest prawdą dopiero po zapytaniach do bazy, więc oba źródła tworzyły okno.
+        synchronized(lock) {
+            if (sessionNumber == n && now - sessionAt < 10 * 60_000L) { Log.d(TAG, "duplicate from $source ignored"); return }
+            sessionNumber = n; sessionAt = now; shownInSession = false
+        }
+        CallOverlay.userClosed = false
         prefs.lastCallNumber = rawNumber
         prefs.lastCallShownAt = now
         Log.d(TAG, "incoming from $source")
@@ -38,6 +51,7 @@ object CallHandler {
                 CallOverlay.resolveName(ctx, rawNumber!!)
                 ClientHistoryRepo(ctx).forPhone(rawNumber)
             }
+            if (!sessionActive(n)) return@launch
             present(ctx, rawNumber!!, orders, afterCall = false, history = history)
             // szybkie pobranie zmian (max 3 s) i odświeżenie, jeśli coś się zmieniło
             if (!prefs.signedIn) return@launch
@@ -47,8 +61,8 @@ object CallHandler {
                     OrderRepository(ctx).findByPhone(rawNumber)
                 }
             } ?: return@launch
-            val stillRinging = PhoneUtils.normalize(prefs.lastCallNumber) == n
-            if (stillRinging && fresh != orders) {
+            // nie nadpisuj okna, które użytkownik zamknął albo właśnie wypełnia
+            if (sessionActive(n) && fresh != orders && !CallOverlay.userClosed && !CallOverlay.editing) {
                 Log.d(TAG, "orders changed after quick sync – refresh")
                 val h = withContext(Dispatchers.IO) { ClientHistoryRepo(ctx).forPhone(rawNumber) }
                 present(ctx, rawNumber, fresh, afterCall = false, history = h)
@@ -56,15 +70,26 @@ object CallHandler {
         }
     }
 
+    private fun sessionActive(n: String) = synchronized(lock) { sessionNumber == n }
+
     fun onCallEnded(context: Context) {
         val ctx = context.applicationContext
         val prefs = Prefs(ctx)
         val number = prefs.lastCallNumber
         prefs.lastCallNumber = null
+        val wasShown: Boolean
+        synchronized(lock) { wasShown = shownInSession; sessionNumber = null }
+        unregisterUnlock(ctx)
         scope.launch {
-            CallOverlay.hide(ctx)
-            LockCall.dismiss(ctx)
-            if (number != null && prefs.showAfterCall &&
+            if (prefs.closeOverlayAfterCall) {
+                CallOverlay.hide(ctx)
+                LockCall.dismiss(ctx)
+            } else {
+                // okno (i karta pełnoekranowa) zostają do zamknięcia / zapisu; samo powiadomienie blokady znika, gdy okno nie jest otwarte
+                if (!CallOverlay.isShowing) Notifications.cancelLockCall(ctx)
+            }
+            // „po rozmowie” tylko, gdy w trakcie rozmowy nic nie pokazano (i użytkownik niczego nie zamknął)
+            if (!wasShown && !CallOverlay.userClosed && number != null && prefs.showAfterCall &&
                 System.currentTimeMillis() - prefs.lastCallShownAt < 3 * 60 * 60 * 1000L
             ) {
                 val orders = withContext(Dispatchers.IO) { OrderRepository(ctx).findByPhone(number) }
@@ -75,6 +100,28 @@ object CallHandler {
                 present(ctx, number, orders, afterCall = true, history = history)
             }
         }
+    }
+
+    private fun unregisterUnlock(ctx: Context) {
+        unlockReceiver?.let { runCatching { ctx.unregisterReceiver(it) } }
+        unlockReceiver = null
+    }
+
+    /** Telefon odblokowany w trakcie rozmowy: zamiast powiadomienia z ekranu blokady pokaż nakładkę (jedno okno). */
+    private fun registerUnlock(ctx: Context, number: String, orders: List<Order>, history: ClientHistory?) {
+        unregisterUnlock(ctx)
+        val n = PhoneUtils.normalize(number) ?: return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: android.content.Intent) {
+                unregisterUnlock(ctx)
+                if (!sessionActive(n) || CallOverlay.userClosed || CallOverlay.isShowing) return
+                Notifications.cancelLockCall(ctx)
+                LockCallActivity.finishCurrent()
+                presentWindow(ctx, number, orders, afterCall = false, history = history)
+            }
+        }
+        unlockReceiver = r
+        ctx.registerReceiver(r, android.content.IntentFilter(android.content.Intent.ACTION_USER_PRESENT))
     }
 
     /**
@@ -89,12 +136,18 @@ object CallHandler {
             val unknown = orders.isEmpty() && (history == null || history.isEmpty)
             if (unknown && !prefs.showForUnknown) return
         }
-        // zablokowany telefon: nakładka nie jest widoczna nad ekranem blokady → powiadomienie / pełny ekran;
-        // nakładka i tak startuje (pokaże się po odblokowaniu w trakcie rozmowy)
-        val locked = LockCall.isLocked(ctx)
-        val lockShown = locked && LockCall.present(ctx, number, orders, history, afterCall)
-        if (locked && afterCall && lockShown) return
-        if (mode == "notification" && lockShown) return
+        // zablokowany telefon: tylko powiadomienie / pełny ekran (bez nakładki – jedno okno); po odblokowaniu nakładka
+        if (LockCall.isLocked(ctx) && LockCall.present(ctx, number, orders, history, afterCall)) {
+            synchronized(lock) { shownInSession = true }
+            if (mode != "notification" && !afterCall) registerUnlock(ctx, number, orders, history)
+            return
+        }
+        presentWindow(ctx, number, orders, afterCall, history)
+    }
+
+    private fun presentWindow(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, history: ClientHistory?) {
+        val mode = Prefs(ctx).callDisplay
+        synchronized(lock) { shownInSession = true }
         if (mode != "notification" && Settings.canDrawOverlays(ctx)) {
             try {
                 CallOverlay.show(ctx, number, orders, afterCall, history, modeOverride = if (mode == "off") CallOverlay.MODE_SHEET else null)

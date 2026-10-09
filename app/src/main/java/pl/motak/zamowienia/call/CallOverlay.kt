@@ -40,6 +40,10 @@ import pl.motak.zamowienia.data.PhoneUtils
 import pl.motak.zamowienia.data.NotesFields
 import pl.motak.zamowienia.data.isCancelled
 import pl.motak.zamowienia.data.TitleParts
+import pl.motak.zamowienia.data.Assortment
+import pl.motak.zamowienia.data.OrderTitle
+import pl.motak.zamowienia.data.PayMode
+import pl.motak.zamowienia.data.Stats
 
 /**
  * Okno nakładki (TYPE_APPLICATION_OVERLAY) nad ekranem połączenia przychodzącego.
@@ -51,6 +55,15 @@ object CallOverlay {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + pl.motak.zamowienia.diag.DiagLog.handler)
 
     val isShowing: Boolean get() = root != null
+
+    /** Użytkownik zamknął okno (X) – nie pokazuj go ponownie w tej rozmowie. */
+    @Volatile var userClosed = false
+    /** Użytkownik wypełnia formularz – odświeżenia w tle nie mogą nadpisać okna. */
+    @Volatile var editing = false
+    private var shownNorm: String? = null
+
+    /** Zamknięcie przyciskiem X. */
+    fun close(context: Context) { userClosed = true; hide(context) }
 
 
     fun hide(context: Context) {
@@ -73,9 +86,14 @@ object CallOverlay {
     /** Aktualny tryb okna (do przeciągania / przesuwania przy formularzu). */
     private var mode: String = MODE_SHEET
 
-    fun show(context: Context, number: String, orders: List<Order>, afterCall: Boolean, history: ClientHistory? = null, modeOverride: String? = null) {
+    fun show(context: Context, number: String, orders: List<Order>, afterCall: Boolean, history: ClientHistory? = null, modeOverride: String? = null, force: Boolean = false) {
         val app = context.applicationContext
+        val norm = PhoneUtils.normalize(number)
+        // to samo okno dla tego samego numeru: nie twórz drugiego i nie kasuj wpisanych danych
+        if (!force && root != null && shownNorm == norm && editing) return
         hide(app)
+        editing = false
+        shownNorm = norm
         val ctx = ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_DayNight)
         val m = modeOverride ?: pl.motak.zamowienia.data.Prefs(app).callDisplay.takeIf { it == MODE_CENTER || it == MODE_BANNER } ?: MODE_SHEET
         mode = m
@@ -190,6 +208,8 @@ object CallOverlay {
         val outline = glassBorder
         val payFg = i(p.payFg)
         val payBg = over(p.payBg, glass)
+        val infoFg = i(p.infoFg)
+        val infoBg = over(p.infoBg, glass)
         val payBorder = i(p.payFg)
         val error = i(p.error)
         val errorBg = over(p.errorBg, glass)
@@ -342,7 +362,7 @@ object CallOverlay {
         val close = android.widget.FrameLayout(ctx).apply {
             contentDescription = "Zamknij"
             background = rounded(ctx, pal.tonal, 12, pal.glassBorder)
-            setOnClickListener { hide(ctx) }
+            setOnClickListener { close(ctx) }
             addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_close, pal.text, 20),
                 android.widget.FrameLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20), Gravity.CENTER))
         }
@@ -419,11 +439,13 @@ object CallOverlay {
                                 OverlayAction.DELETE -> repo.delete(o)
                                 OverlayAction.PAY_LATER -> repo.setPayLater(o, true)
                                 OverlayAction.PAID -> repo.setPayLater(o, false)
+                                OverlayAction.OFFICE -> repo.setPayMode(o, pl.motak.zamowienia.data.PayMode.OFFICE)
+                                OverlayAction.CASH -> repo.setPayMode(o, pl.motak.zamowienia.data.PayMode.CASH)
                             }
                         }
                         val updated = withContext(Dispatchers.IO) { repo.findByPhone(number) }
                         val h = withContext(Dispatchers.IO) { ClientHistoryRepo(app).forPhone(number) }
-                        show(app, number, updated, afterCall, h)
+                        show(app, number, updated, afterCall, h, force = true)
                     }
                 })
             }
@@ -526,19 +548,96 @@ object CallOverlay {
             minHeight = dp(ctx, 48)
         }
         val fieldLp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) } }
-        quick.addView(label("Ilość"))
+        // ---- asortyment: Drewno / Palety / Ścinki / Inne (każdy z własnymi polami)
+        var assortment = Assortment.DREWNO
+        val aRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
+        val aPills = Assortment.values().map { a -> a to pill(ctx, a.label, pal.tonal, pal.onTonal).apply { textSize = 14f; setPadding(dp(ctx, 4), 0, dp(ctx, 4), 0) } }
+        fun vgroup() = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val gDrewno = vgroup(); val gPal = vgroup(); val gScinki = vgroup(); val gInne = vgroup()
+        fun refreshAssortment() {
+            aPills.forEach { (a, v) ->
+                val on = a == assortment
+                v.background = rounded(ctx, if (on) pal.primary else pal.surface, 8, if (on) null else pal.outline)
+                v.setTextColor(if (on) pal.onPrimary else pal.onTonal)
+            }
+            gDrewno.visibility = if (assortment == Assortment.DREWNO) View.VISIBLE else View.GONE
+            gPal.visibility = if (assortment == Assortment.PALETY) View.VISIBLE else View.GONE
+            gScinki.visibility = if (assortment == Assortment.SCINKI) View.VISIBLE else View.GONE
+            gInne.visibility = if (assortment == Assortment.INNE) View.VISIBLE else View.GONE
+        }
+        aPills.forEachIndexed { i, (a, v) ->
+            v.setOnClickListener { assortment = a; refreshAssortment() }
+            aRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 6) })
+        }
+        quick.addView(label("Asortyment")); quick.addView(aRow)
+        // Drewno: ilość (mp) + długość (cm)
+        gDrewno.addView(label("Ilość"))
         val (amountRow, amountValue, amountSet) = choiceRow(TitleParts.AMOUNTS)
-        quick.addView(amountRow)
-        quick.addView(label("Długość"))
+        gDrewno.addView(amountRow)
+        gDrewno.addView(label("Długość"))
         val (lengthRow, lengthValue, lengthSet) = choiceRow(TitleParts.LENGTHS)
-        quick.addView(lengthRow)
+        gDrewno.addView(lengthRow)
+        // Palety: ilość sztuk + długość
+        gPal.addView(label("Ilość palet (szt.)"))
+        val palField = input("np. 6", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        gPal.addView(palField, fieldLp())
+        gPal.addView(label("Długość"))
+        val (length2Row, length2Value, length2Set) = choiceRow(TitleParts.LENGTHS)
+        gPal.addView(length2Row)
+        // Ścinki: ilość (mp)
+        gScinki.addView(label("Ilość ścinek (mp)"))
+        val (amount2Row, amount2Value, amount2Set) = choiceRow(TitleParts.AMOUNTS)
+        gScinki.addView(amount2Row)
+        // Inne: opis + ilość + jednostka (pisane z klawiatury)
+        gInne.addView(label("Opis (co zamawia)"))
+        val descField = input("Opis", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE, multi = true)
+        gInne.addView(descField, fieldLp())
+        val qtyRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val iqtyField = input("Ilość", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val iunitField = input("Jednostka (np. szt., worki)", InputType.TYPE_CLASS_TEXT)
+        qtyRow.addView(iqtyField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(ctx, 8) })
+        qtyRow.addView(iunitField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
+        gInne.addView(qtyRow, fieldLp())
+        listOf(gDrewno, gPal, gScinki, gInne).forEach { quick.addView(it) }
+        fields += listOf(palField, descField, iqtyField, iunitField)
+        refreshAssortment()
 
-        // „Powtórz” / bieżące zamówienia klienta: tylko WYPEŁNIAJĄ formularz (ilość, długość, adres, uwagi) – nic nie zapisują
+        // VIP, cena własna, płatność
+        var vip = false
+        val vipPill = pill(ctx, "☆ VIP", pal.surface, pal.onTonal)
+        fun refreshVip() {
+            vipPill.text = if (vip) "★ VIP" else "☆ VIP"
+            vipPill.background = rounded(ctx, pal.surface, 8, if (vip) 0xFFFFC83D.toInt() else pal.outline)
+            vipPill.setTextColor(if (vip) 0xFFFFC83D.toInt() else pal.onTonal)
+        }
+        vipPill.setOnClickListener { vip = !vip; refreshVip() }
+        refreshVip()
+        val priceField = input("Cena (zł) – całkowita kwota, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        fields += priceField
+        var payMode = PayMode.CASH
+        val payPills = PayMode.values().map { m -> m to pill(ctx, m.label, pal.tonal, pal.onTonal).apply { textSize = 14f; setPadding(dp(ctx, 4), 0, dp(ctx, 4), 0) } }
+        fun refreshPay() = payPills.forEach { (m, v) ->
+            val on = m == payMode
+            v.background = rounded(ctx, if (on) pal.primary else pal.surface, 8, if (on) null else pal.outline)
+            v.setTextColor(if (on) pal.onPrimary else pal.onTonal)
+        }
+        refreshPay()
+
+        // „Powtórz” / bieżące zamówienia klienta: tylko WYPEŁNIAJĄ formularz (asortyment, ilość, długość, adres, uwagi, cena, VIP) – nic nie zapisują
         val addressFieldRef = arrayOfNulls<EditText>(1)
+        val phoneFieldRef = arrayOfNulls<EditText>(1)
         val notesFieldRef = arrayOfNulls<EditText>(1)
-        fun fillForm(title: String, address: String?, notes: String?) {
-            val tp = TitleParts.parse(title)
-            amountSet(tp.amount); lengthSet(tp.length)
+        fun fillForm(title: String, a: Assortment, address: String?, notes: String?, isVip: Boolean, price: Double?) {
+            assortment = a; refreshAssortment()
+            val ot = OrderTitle.parse(title, a)
+            when (a) {
+                Assortment.DREWNO -> { amountSet(ot.amount); lengthSet(ot.length) }
+                Assortment.PALETY -> { palField.setText(ot.palQty); length2Set(ot.length) }
+                Assortment.SCINKI -> amount2Set(ot.amount)
+                Assortment.INNE -> { descField.setText(ot.desc); iqtyField.setText(ot.qty); iunitField.setText(ot.unit) }
+            }
+            vip = isVip; refreshVip()
+            priceField.setText(price?.let { Stats.fmtNum(it).replace(" ", "") } ?: "")
             address?.takeIf { it.isNotBlank() }?.let { addressFieldRef[0]?.setText(it) }
             notes?.takeIf { it.isNotBlank() }?.let { notesFieldRef[0]?.setText(it) }
             formScroll.smoothScrollTo(0, 0)
@@ -557,12 +656,16 @@ object CallOverlay {
             orders.take(3).forEach { o ->
                 val addr = NotesFields.address(o.notes)
                 suggestPill("● ${o.title.ifBlank { "(bez tytułu)" }}" + (addr?.let { " • $it" } ?: "")) {
-                    fillForm(o.title, addr, NotesFields.preview(o.notes).ifBlank { null })
+                    fillForm(o.title, Assortment.of(o.title, o.notes), addr, NotesFields.preview(o.notes).ifBlank { null }, NotesFields.isVip(o.notes), NotesFields.price(o.notes))
                 }
             }
         }
         history?.last?.takeIf { it.title.isNotBlank() && (it.orderLocalId == null || orders.none { o -> o.localId == it.orderLocalId }) }?.let { e ->
-            suggestPill("↻ Powtórz: ${e.title}" + (e.address?.let { " • $it" } ?: "")) { fillForm(e.title, e.address, e.notes) }
+            suggestPill("↻ Uzupełnij: ${e.title}" + (e.address?.let { " • $it" } ?: "")) { 
+                fillForm(e.title, e.assortment, e.address ?: history.lastAddress, e.notes, e.vip, e.ownPrice)
+                val all = (PhoneUtils.splitNumbers(phoneFieldRef[0]?.text?.toString()) + e.phones).distinct()
+                if (all.size > 1) phoneFieldRef[0]?.setText(all.joinToString(", ") { PhoneUtils.pretty(it) })
+            }
         }
 
         // telefon (numer dzwoniącego), adres (stały klient), uwagi
@@ -586,6 +689,7 @@ object CallOverlay {
             }
         }
         addressFieldRef[0] = addressField
+        phoneFieldRef[0] = phoneField
         quick.addView(label("Adres")); quick.addView(addressField, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         quick.addView(addressHint)
         val notesField = input("Uwagi", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, multi = true)
@@ -630,7 +734,18 @@ object CallOverlay {
             starPill.background = rounded(ctx, pal.surface, 8, if (starred) pal.primary else pal.outline)
             starPill.setTextColor(if (starred) pal.primary else pal.onTonal)
         }
-        quick.addView(starPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 8) })
+        val starVipRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
+        starVipRow.addView(starPill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f))
+        starVipRow.addView(vipPill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
+        quick.addView(starVipRow)
+        quick.addView(label("Cena (zł)")); quick.addView(priceField, fieldLp())
+        quick.addView(label("Płatność"))
+        val payRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
+        payPills.forEachIndexed { i, (m, v) ->
+            v.setOnClickListener { payMode = m; refreshPay() }
+            payRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 6) })
+        }
+        quick.addView(payRow)
         var listId = prefs.defaultList ?: prefs.selectedLists.firstOrNull().orEmpty()
         val lists = prefs.selectedLists.map { it to (prefs.listNames[it] ?: "Lista") }.sortedBy { it.second.lowercase() }
         if (lists.size > 1) {
@@ -657,6 +772,7 @@ object CallOverlay {
         fields.forEach { f ->
             f.setOnTouchListener { v, e ->
                 if (e.action == MotionEvent.ACTION_UP) {
+                    editing = true
                     // klawiatura: okno nakładki przyjmuje fokus, przesuwamy je do góry
                     setFocusable(ctx, true)
                     moveTop(ctx)
@@ -668,11 +784,15 @@ object CallOverlay {
         }
 
         val doSave = {
-            val t = TitleParts(
-                TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue())
-            ).title
+            val t = when (assortment) {
+                Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()))
+                Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim())
+                Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
+                Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
+            }.title
             if (t.isEmpty()) {
-                fields.first().error = "Wybierz ilość / długość"
+                if (assortment == Assortment.DREWNO) fields.first().error = "Wybierz ilość / długość"
+                else android.widget.Toast.makeText(ctx.applicationContext, "Uzupełnij ilość / opis", android.widget.Toast.LENGTH_SHORT).show()
                 formScroll.smoothScrollTo(0, 0)
             } else {
                 save.isEnabled = false
@@ -681,7 +801,8 @@ object CallOverlay {
                 val addrText = addressField.text.toString().trim().ifBlank { null }
                 val order = Order(
                     title = t,
-                    notes = NotesFields.withAddress(notesField.text.toString().trim(), addrText),
+                    notes = NotesFields.applyPayMode("", NotesFields.withAddress(
+                        NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE), addrText), payMode),
                     due = Format.dueToRfc(due),
                     starred = starred,
                     listId = listId,
@@ -695,7 +816,7 @@ object CallOverlay {
                     android.widget.Toast.makeText(app, Format.savedText(t, addrText, order.due), android.widget.Toast.LENGTH_LONG).show()
                     val updated = withContext(Dispatchers.IO) { repo.findByPhone(number) }
                     val h = withContext(Dispatchers.IO) { ClientHistoryRepo(app).forPhone(number) }
-                    show(app, number, updated, afterCall, h)
+                    show(app, number, updated, afterCall, h, force = true)
                 }
             }
         }
@@ -715,6 +836,7 @@ object CallOverlay {
                 background = rounded(ctx, pal.accentSoft, 14, pal.accentBorder)
                 setOnClickListener {
                     // pełny formularz zamiast listy zamówień
+                    editing = true
                     formScroll.visibility = View.VISIBLE
                     ordersBlock?.visibility = View.GONE
                     historyBlock?.visibility = View.GONE
@@ -790,10 +912,10 @@ object CallOverlay {
         val address = first?.let { NotesFields.address(it.notes) }
         if (phone != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_phone, "Zadzwoń", pal.phoneFill, pal.phoneLine, pal.phoneLine) { Actions.dial(ctx, phone) }, miniLp())
         if (address != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_pin, "Nawiguj", pal.addrFill, pal.addrLine, pal.addrLine) { hide(ctx); Actions.navigate(ctx, address) }, miniLp())
-        bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_close, "Zamknij", pal.tonal, pal.sub, pal.glassBorder) { hide(ctx) }, miniLp())
+        bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_close, "Zamknij", pal.tonal, pal.sub, pal.glassBorder) { close(ctx) }, miniLp())
         bar.setOnClickListener {
             val app = ctx.applicationContext
-            show(app, number, orders, afterCall, history, modeOverride = MODE_SHEET)
+            show(app, number, orders, afterCall, history, modeOverride = MODE_SHEET, force = true)
             moveTop(app)
         }
         return outer
@@ -904,7 +1026,7 @@ object CallOverlay {
         v.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.LONG_PRESS)
     }
 
-    internal enum class OverlayAction { COMPLETE, REOPEN, CANCEL, UNCANCEL, DELETE, PAY_LATER, PAID }
+    internal enum class OverlayAction { COMPLETE, REOPEN, CANCEL, UNCANCEL, DELETE, PAY_LATER, PAID, OFFICE, CASH }
 
     private fun orderView(ctx: Context, o: Order, pal: Pal, onAction: (OverlayAction) -> Unit): View {
         val cancelled = o.isCancelled
@@ -1047,7 +1169,9 @@ object CallOverlay {
                     if (cancelled) pal.error else pal.doneFg, if (cancelled) pal.errorBg else pal.doneBg))
             }
         }
+        if (NotesFields.isVip(o.notes)) addChip(chip(ctx, "★ VIP", 0xFFFFC83D.toInt(), 0x33FFC83D))
         if (NotesFields.isPayLater(o.notes) && !cancelled) addChip(chip(ctx, "Zapłaci później", pal.payFg, pal.payBg))
+        if (NotesFields.isOffice(o.notes) && !cancelled) addChip(chip(ctx, "Biuro", pal.infoFg, pal.infoBg))
         if (chips.childCount > 0) below.addView(chips)
         // ---- menu ⋮ (rozwijane w karcie – PopupMenu nie działa pewnie w oknie nakładki)
         val menu = LinearLayout(ctx).apply {
@@ -1088,6 +1212,12 @@ object CallOverlay {
             val later = NotesFields.isPayLater(o.notes)
             menu.addView(pill(ctx, if (later) "💰  Zapłacono" else "💰  Zapłaci później", pal.tonal, pal.onTonal).apply {
                 setOnClickListener { isEnabled = false; alpha = 0.5f; onAction(if (later) OverlayAction.PAID else OverlayAction.PAY_LATER) }
+            }, full())
+        }
+        if (!cancelled) {
+            val office = NotesFields.isOffice(o.notes)
+            menu.addView(pill(ctx, if (office) "🏢  Cofnij: zapłacone w biurze" else "🏢  Zapłacone w biurze", pal.tonal, pal.onTonal).apply {
+                setOnClickListener { isEnabled = false; alpha = 0.5f; onAction(if (office) OverlayAction.CASH else OverlayAction.OFFICE) }
             }, full())
         }
         if (cancelled) {

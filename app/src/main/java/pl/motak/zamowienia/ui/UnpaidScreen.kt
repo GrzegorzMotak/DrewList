@@ -55,7 +55,7 @@ fun UnpaidScreen(vm: MainViewModel) {
     }
     cancelTarget?.let { t -> CancelDialog(t.title, onConfirm = { cancelTarget = null; vm.setCancelled(t, true) }, onDismiss = { cancelTarget = null }) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
-    CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }) {
+    CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }) {
         UnpaidContent(
             unpaid, p, Prices.from(vm.prefs),
             onBack = { vm.screen.value = Screen.List },
@@ -80,8 +80,8 @@ fun UnpaidContent(
     onUndo: (Order) -> Unit = {},
 ) {
     val groups = remember(unpaid) { OrderGroups.group(unpaid) }
-    val mp = remember(unpaid) { unpaid.sumOf { Stats.mp(it.title) } }
-    val amount = remember(unpaid, prices) { unpaid.sumOf { Stats.mp(it.title) * (prices.forTitle(it.title) ?: 0.0) } }
+    val qty = remember(unpaid) { Stats.qtySum(unpaid) }
+    val amount = remember(unpaid, prices) { unpaid.sumOf { Stats.amount(it, prices) } }
     androidx.compose.runtime.CompositionLocalProvider(LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics) {
     val buzzUndo = rememberBuzz(undo = true)
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
@@ -92,7 +92,7 @@ fun UnpaidContent(
             GlassTopBar(
                 "Niezapłacone", onBack,
                 ClientHistory.plural(unpaid.size, "zamówienie", "zamówienia", "zamówień") +
-                    (if (mp > 0) " • " + Stats.fmtMp(mp) else "") + (if (amount > 0) " • " + Stats.fmtMoney(amount) else ""),
+                    (if (!qty.isZero) " • " + qty.label() else "") + (if (amount > 0) " • " + Stats.fmtMoney(amount) else ""),
             )
         },
     ) { pad ->
@@ -107,7 +107,7 @@ fun UnpaidContent(
                         Column(Modifier.padding(16.dp)) {
                             Text("DO ZAPŁATY", style = MaterialTheme.typography.labelLarge, color = pc(LocalAppPalette.current.payFg))
                             Text(Stats.fmtMoney(amount), style = MaterialTheme.typography.headlineMedium, color = pc(LocalAppPalette.current.payFg))
-                            Text(ClientHistory.plural(unpaid.size, "zamówienie", "zamówienia", "zamówień") + (if (mp > 0) " • " + Stats.fmtMp(mp) else ""),
+                            Text(ClientHistory.plural(unpaid.size, "zamówienie", "zamówienia", "zamówień") + (if (!qty.isZero) " • " + qty.label() else ""),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
                         }
                     }

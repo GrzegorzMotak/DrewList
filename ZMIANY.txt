@@ -1,6 +1,26 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.16 (versionCode 17) – 2026-10-09
+- Asortyment w formularzu (nowe / edycja / „+ Nowe” w nakładce): Drewno, Palety, Ścinki, Inne – każdy z własnymi polami.
+  Tytuły: „10mp 25cm” • „6pal 25cm” • „5mp ścinki” • Inne = opis „Pellet • 3 worki” (znacznik „Asortyment: Inne” w ukrytej linii).
+  Zamówienia bez znacznika = Drewno. Tytuł wraca do formularza przy edycji, „Powtórz” i w historii klienta.
+- Cena własna zamówienia (pole „Cena (zł)” = całkowita kwota, ukryta linia „Cena:”) – w statystykach zamiast ceny z Ustawień.
+  Ustawienia › Ceny: drewno (za mp, opcjonalnie 25/33 cm), paleta (za sztukę), ścinki (za mp).
+- VIP (ukryta linia „VIP: tak”) – złota plakietka „VIP” na kafelkach, w nakładce i w historii.
+- Płatność: Gotówka / Zapłaci później / Biuro („Płatność: biuro”). „Biuro” = rozliczone, ale NIE wchodzi do gotówki przy sobie;
+  liczy się w sprzedaży (mp, kwota) w osobnej linii „Biuro: X zł”; nie jest „niezapłacone”. Plakietka „Biuro”,
+  pozycja w menu ⋮ (lista, nakładka), w formularzu.
+- Statystyki i sumy osobno wg asortymentu: mp drewna, palety (szt.), mp ścinek, liczba „Inne”; nagłówek listy i sumy dnia pokazują je osobno.
+  Statystyki: „Gotówka”, „Biuro”, „Do zapłaty” osobno.
+- Nakładka połączenia: jedno okno na rozmowę (wcześniej screening i PHONE_STATE tworzyły okna równolegle, zanim pierwsze
+  zdążyło się pokazać; po rozmowie wracało okno „po rozmowie”; na zablokowanym telefonie było powiadomienie + nakładka).
+  Okno zostaje po zakończeniu rozmowy do zamknięcia (X) lub zapisu; wpisane dane nie są nadpisywane odświeżeniem.
+  Ustawienia › Połączenia › „Zamknij okno po zakończeniu rozmowy” (domyślnie wyłączone).
+- Karta stałego klienta: przycisk „Uzupełnij” (dawniej „Powtórz”) wypełnia formularz z ostatniego zamówienia: asortyment, ilość,
+  długość, adres (nadpisuje też wpisany wcześniej), uwagi, drugi numer, VIP, cenę – bez zapisu. Komunikat „Zapisano: …” po każdym zapisie
+  (formularz, nakładka).
+
 v1.15 (versionCode 16) – 2026-10-09
 - Po zapisie zamówienia komunikat „Zapisano: 5mp 25cm, adres, na 10.10” (ekran główny i nakładka połączenia).
 - „Powtórz” tylko wypełnia formularz (ilość, długość, adres, uwagi) – nic nie zapisuje; w nakładce formularz
