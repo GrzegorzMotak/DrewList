@@ -1,6 +1,23 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.23 (versionCode 24) – 2026-10-09
+- Dojazd: Ustawienia › Dojazd – adres bazy (wyszukiwany i zapisany jako współrzędne), edytowalna lista progów dopłat
+  (domyślnie: do 15 km w cenie, do 20 km +50 zł, do 30 km +100 zł, powyżej – ręcznie; progi można dodawać, zmieniać i usuwać),
+  wybór dostawcy map: OpenStreetMap (domyślnie: Nominatim + OSRM, własny User-Agent, max 1 zapytanie/s, wyniki w pamięci podręcznej)
+  albo Google (klucz API w Ustawieniach; Geocoding + Distance Matrix) – oba za wspólnym interfejsem. Gdy trasy nie da się ustalić,
+  podajemy odległość „w linii prostej”. Brak internetu / błąd = brak chipa, bez komunikatów. Potrzebne tylko uprawnienie INTERNET (już było).
+- Formularze (dodawanie, edycja, nakładka): po wpisaniu adresu (z opóźnieniem ok. 1 s) chip „ok. 18 km od bazy • dopłata 50 zł”
+  i przycisk „Dodaj dopłatę do ceny” (dolicza do pola Cena – własnej albo domyślnej z Ustawień; gdy ceny nie znamy, dopisuje do uwag
+  „Dopłata za dojazd: 50 zł”).
+- Kafelki (lista, Zrealizowane / Niezapłacone, nakładka, karta na ekranie blokady): pod gwiazdką małe „30 km”. Odległość zapisywana przy
+  zapisie zamówienia w ukrytej linii „Km: 30”; dla starych zamówień liczona w tle (cache, ograniczenie zapytań) tylko gdy kafelek jest widoczny.
+  Ustawienia › Dojazd › „Pokazuj km na kafelkach” (domyślnie włączone).
+- VIP rozdzielony od gwiazdki: gwiazdka tylko przypina na górze listy. VIP = pomarańczowa ramka kafla (1,5 dp) + etykieta „VIP” (bez ikony gwiazdki)
+  na liście, w Zrealizowane / Niezapłacone, w nakładce, na karcie ekranu blokady i w historii klienta; VIP nie zmienia kolejności.
+- Poprawka: cena własna ≥ 1000 zł zapisana w uwagach („Cena: 1 200” ze spacją niełamliwą) nie była odczytywana z powrotem – parser ignoruje teraz także spacje niełamliwe.
+- Testy: progi dopłat, kodowanie progów, haversine, dopłata do ceny, linia „Km:”, usługa z podstawionym dostawcą (cache, linia prosta, błędy).
+
 v1.22 (versionCode 23) – 2026-10-09
 - Usunięty pasek numerów telefonów pod wyszukiwarką na liście (razem z nieużywanym kodem). Wyszukiwarka, ekran „Dzisiejsze połączenia”
   (ikona słuchawki) i reszta bez zmian.

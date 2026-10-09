@@ -60,21 +60,21 @@ import pl.motak.zamowienia.data.PhoneUtils
 @Composable
 fun Modifier.glass(
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp),
-    border: Color? = null, fill: Color? = null,
+    border: Color? = null, fill: Color? = null, borderWidth: androidx.compose.ui.unit.Dp = 1.dp,
 ): Modifier {
     val p = LocalAppPalette.current
     return this.clip(shape).background(fill ?: pc(p.glass), shape)
-        .border(1.dp, border ?: pc(p.glassBorder), shape)
+        .border(borderWidth, border ?: pc(p.glassBorder), shape)
 }
 
 /** Kolumna na panelu „szkło”. */
 @Composable
 fun GlassPanel(
     modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp),
-    border: Color? = null, fill: Color? = null, onClick: (() -> Unit)? = null,
+    border: Color? = null, fill: Color? = null, onClick: (() -> Unit)? = null, borderWidth: androidx.compose.ui.unit.Dp = 1.dp,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
-    Column(modifier.glass(shape, border, fill).let { if (onClick != null) it.clickable(onClick = onClick) else it }, content = content)
+    Column(modifier.glass(shape, border, fill, borderWidth).let { if (onClick != null) it.clickable(onClick = onClick) else it }, content = content)
 }
 
 /** Kolorowa plakietka (tło tonalne). */
@@ -101,10 +101,13 @@ fun PayLaterBadge(modifier: Modifier = Modifier) {
     TonalChip("Zapłaci później", pc(p.payFg), pc(p.payBg), androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), modifier)
 }
 
-/** Złota plakietka VIP. */
+/** Kolor VIP: pomarańczowa ramka kafla i etykieta (VIP to nie gwiazdka – nie przypina ani nie sortuje). */
+val VipOrange = Color(0xFFFF9800)
+
+/** Etykieta „VIP” (bez ikony gwiazdki). */
 @Composable
 fun VipBadge(modifier: Modifier = Modifier) {
-    TonalChip("VIP", Color(0xFFFFC83D), Color(0x33FFC83D), Icons.Default.Star, modifier)
+    TonalChip("VIP", VipOrange, VipOrange.copy(alpha = 0.18f), null, modifier)
 }
 
 /** „Biuro” – zapłacone w biurze (nie wchodzi do gotówki przy sobie). */

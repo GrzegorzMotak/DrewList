@@ -365,6 +365,9 @@ fun SettingsScreen(vm: MainViewModel) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
+            // ---- dojazd: baza, progi dopłat, dostawca map
+            DojazdSection(vm.prefs)
+
             // ---- rozliczenie gotówki (SMS do szefa)
             CollapsibleSectionCard("Rozliczenie", if (p.settlementNumber.isBlank()) "brak numeru SMS" else "SMS do ${p.settlementNumber}",
                 Icons.Default.DateRange, iconColor = SectionColors.Yellow) {

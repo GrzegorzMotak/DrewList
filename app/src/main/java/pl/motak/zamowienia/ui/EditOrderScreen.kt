@@ -98,6 +98,8 @@ class EditFormState(
     var innerQty by mutableStateOf("")
     var innerUnit by mutableStateOf("")
     var vip by mutableStateOf(false)
+    /** Odległość od bazy (km) do zapisu w ukrytej linii „Km:”. */
+    var km by mutableStateOf<Int?>(null)
     /** Cena własna = całkowita kwota zamówienia (zł); puste = cena domyślna z Ustawień. */
     var price by mutableStateOf("")
     var payMode by mutableStateOf(PayMode.CASH)
@@ -168,6 +170,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 loaded = o
                 form.setTitle(o.title, Assortment.of(o.title, o.notes))
                 form.vip = NotesFields.isVip(o.notes)
+                form.km = NotesFields.km(o.notes)
                 form.price = NotesFields.price(o.notes)?.let { Stats.fmtNum(it).replace(" ", "") } ?: ""
                 form.address = NotesFields.explicitAddress(o.notes).orEmpty()
                 form.cancelled = o.isCompleted && NotesFields.isCancelled(o.notes)
@@ -181,6 +184,26 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     }
 
     val allOpen by vm.allOpen.collectAsStateWithLifecycle()
+    // dojazd: odległość od bazy do wpisanego adresu (z opóźnieniem; offline / błąd = po cichu bez chipa)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val dojPrefs = remember { pl.motak.zamowienia.data.Prefs(ctx) }
+    var dist by remember { mutableStateOf<pl.motak.zamowienia.data.DistResult?>(null) }
+    var surchargeDone by remember { mutableStateOf(false) }
+    var loadedAddress by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(ready) { if (ready && loadedAddress == null) loadedAddress = form.address }
+    LaunchedEffect(form.address, ready) {
+        if (!ready) return@LaunchedEffect
+        val a = form.address.trim()
+        dist = null; surchargeDone = false
+        if (a != loadedAddress?.trim()) form.km = null
+        if (a.length < 6) return@LaunchedEffect
+        kotlinx.coroutines.delay(900)
+        val svc = pl.motak.zamowienia.data.DistanceFactory.create(ctx, dojPrefs)
+        val r = svc.cached(a) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { svc.lookup(a) }
+        dist = r
+        if (r != null) form.km = pl.motak.zamowienia.data.Dojazd.kmInt(r.km)
+    }
+    val distFee = dist?.let { pl.motak.zamowienia.data.Dojazd.feeFor(it.km, pl.motak.zamowienia.data.Dojazd.parseTiers(dojPrefs.distTiers)) }
     // stały klient: podpowiedzi po wpisaniu numeru (tylko nowe zamówienie)
     var client by remember { mutableStateOf<ClientSuggestion?>(null) }
     var autoAddress by remember { mutableStateOf<String?>(null) }
@@ -214,6 +237,16 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         client = client,
         allOrders = allOpen, excludeId = id, onToggleWorkingDay = { vm.toggleWorkingDay(it) },
         addressAuto = autoAddress != null && form.address == autoAddress,
+        distText = dist?.let { d -> pl.motak.zamowienia.data.Dojazd.chipText(d.km, d.approx, distFee!!) },
+        canAddSurcharge = distFee is pl.motak.zamowienia.data.Fee.Surcharge && !surchargeDone,
+        onAddSurcharge = {
+            (distFee as? pl.motak.zamowienia.data.Fee.Surcharge)?.let { f ->
+                val def = pl.motak.zamowienia.data.Dojazd.defaultTotal(form.title, pl.motak.zamowienia.data.Prices.from(dojPrefs))
+                val np = pl.motak.zamowienia.data.Dojazd.applySurcharge(form.price, def, f.amount)
+                if (np != null) form.price = np else form.notes = (form.notes.trim() + "\n" + pl.motak.zamowienia.data.Dojazd.surchargeNote(f.amount)).trim()
+                surchargeDone = true
+            }
+        },
         // „Uzupełnij” wypełnia pola z ostatniego zamówienia klienta (asortyment, ilość, długość, adres, uwagi, drugi numer,
         // VIP, cena) – nic nie zapisuje; adres nadpisuje także wcześniej wpisany
         onRepeat = {
@@ -249,7 +282,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
             vm.setCancelled(
                 base.copy(
                     title = form.title.trim(),
-                    notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE), form.address)), form.payMode),
+                    notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km), form.address)), form.payMode),
                     due = form.due,
                     starred = form.starred,
                     listId = if (base.remoteId == null) form.listId else base.listId,
@@ -263,7 +296,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 base.copy(
                     title = form.title.trim(),
                     notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes,
-                        NotesFields.withCancelled(NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE), form.address), form.cancelled && form.done)), form.payMode),
+                        NotesFields.withCancelled(NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km), form.address), form.cancelled && form.done)), form.payMode),
                     due = form.due,
                     status = if (form.done) Order.STATUS_DONE else Order.STATUS_OPEN,
                     starred = form.starred,
@@ -284,6 +317,7 @@ fun EditOrderContent(
     onCancelOrder: (Boolean) -> Unit = {},
     createdText: String? = null, completedText: String? = null,
     client: ClientSuggestion? = null, addressAuto: Boolean = false, onRepeat: () -> Unit = {},
+    distText: String? = null, canAddSurcharge: Boolean = false, onAddSurcharge: () -> Unit = {},
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
 ) {
     var showDate by remember { mutableStateOf(false) }
@@ -418,6 +452,13 @@ fun EditOrderContent(
                 singleLine = true, shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             )
+            if (distText != null) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    androidx.compose.material3.AssistChip(onClick = {}, label = { Text(distText) },
+                        leadingIcon = { Icon(Icons.Default.LocationOn, null, Modifier.size(18.dp)) })
+                    if (canAddSurcharge) androidx.compose.material3.TextButton(onClick = onAddSurcharge) { Text("Dodaj dopłatę do ceny") }
+                }
+            }
             OutlinedTextField(
                 form.notes, { form.notes = it }, Modifier.fillMaxWidth(),
                 label = { Text("Uwagi") },
@@ -448,7 +489,9 @@ fun EditOrderContent(
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.FilterChip(
                     selected = form.vip, onClick = { form.vip = !form.vip }, label = { Text("VIP") },
-                    leadingIcon = { Icon(Icons.Default.Star, null, Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color(0xFFFFC83D)) },
+                    leadingIcon = if (form.vip) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = VipOrange) } } else null,
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = VipOrange.copy(alpha = 0.22f), selectedLabelColor = VipOrange),
+                    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = form.vip, selectedBorderColor = VipOrange),
                 )
             }
             Text("Płatność", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

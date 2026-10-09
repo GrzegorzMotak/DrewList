@@ -53,7 +53,7 @@ data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pal
     }
 
     companion object {
-        fun parse(s: String): Double? = s.trim().replace(" ", "").replace(',', '.').toDoubleOrNull()
+        fun parse(s: String): Double? = s.trim().replace(Regex("[\\s\\u00a0\\u202f]"), "").replace(',', '.').toDoubleOrNull()
         fun from(prefs: Prefs) = Prices(parse(prefs.price), parse(prefs.price25), parse(prefs.price33), parse(prefs.pricePallet), parse(prefs.priceScinki))
     }
 }

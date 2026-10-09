@@ -695,7 +695,9 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
     val ts = LocalTileSize.current
     val big = false
     // karta "szkło"; tło nieprzezroczyste pod spodem, żeby przy przesuwaniu nie prześwitywał kolor akcji
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).glass(RoundedCornerShape(20.dp)).clickable(onClick = toggleExpand)) {
+    val vipOrder = pl.motak.zamowienia.data.NotesFields.isVip(o.notes)
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+        .glass(RoundedCornerShape(20.dp), border = if (vipOrder) VipOrange else null, borderWidth = if (vipOrder) 1.5.dp else 1.dp).clickable(onClick = toggleExpand)) {
         val vpad = when (ts) { TileSize.COMPACT -> 0.dp; TileSize.NORMAL -> 1.dp; TileSize.LARGE -> 4.dp }
         Column(Modifier.animateContentSize().padding(top = vpad, bottom = vpad)) {
         // górny rząd: kółko | tytuł + uwagi | gwiazdka | menu
@@ -726,7 +728,10 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                     overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
                 )
             }
-            StarButton(o.starred, onStar)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                StarButton(o.starred, onStar)
+                KmLabel(o)
+            }
             OrderMenu(o, onClick, onToggle, onCancel, onDelete, onStar)
         }
         // pod spodem na całą szerokość karty: telefon | adres, plakietki, szczegóły
@@ -962,4 +967,22 @@ internal fun PhoneLookupDialog(
         confirmButton = { androidx.compose.material3.TextButton(onClick = onNew) { Text(if (res.isNullOrEmpty()) "Dodaj zamówienie" else "Nowe zamówienie") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Zamknij") } },
     )
+}
+
+
+/** Odległość od bazy pod gwiazdką: „30 km” (z ukrytej linii „Km:”; dla starych zamówień liczona w tle – z cache, z ograniczeniem zapytań). */
+@Composable
+fun KmLabel(o: Order, lift: androidx.compose.ui.unit.Dp = 8.dp) {
+    val ctx = LocalContext.current
+    if (!remember { pl.motak.zamowienia.data.Prefs(ctx).showKm }) return
+    var km by remember(o.localId, o.notes) { mutableStateOf(pl.motak.zamowienia.data.NotesFields.km(o.notes)) }
+    val address = pl.motak.zamowienia.data.NotesFields.address(o.notes)
+    if (km == null && !o.isCompleted && address != null) {
+        LaunchedEffect(o.localId, address) {
+            val svc = pl.motak.zamowienia.data.DistanceFactory.create(ctx)
+            val r = svc.cached(address) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { svc.lookup(address) }
+            r?.let { km = pl.motak.zamowienia.data.Dojazd.kmInt(it.km) }
+        }
+    }
+    km?.let { Text(pl.motak.zamowienia.data.Dojazd.tileText(it), modifier = Modifier.offset(y = -lift), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
 }

@@ -135,6 +135,29 @@ class Prefs(context: Context) {
     var simFilter: Set<String>
         get() = sp.getStringSet("simFilter", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("simFilter", v).apply()
+    // ---- dojazd (v1.23)
+    var baseAddress: String
+        get() = sp.getString("baseAddress", "") ?: ""
+        set(v) = sp.edit().putString("baseAddress", v).apply()
+    var baseLat: String
+        get() = sp.getString("baseLat", "") ?: ""
+        set(v) = sp.edit().putString("baseLat", v).apply()
+    var baseLon: String
+        get() = sp.getString("baseLon", "") ?: ""
+        set(v) = sp.edit().putString("baseLon", v).apply()
+    var distTiers: String
+        get() = sp.getString("distTiers", null) ?: Dojazd.encodeTiers(Dojazd.DEFAULT_TIERS)
+        set(v) = sp.edit().putString("distTiers", v).apply()
+    /** "osm" (domyślnie) albo "google". */
+    var distProvider: String
+        get() = sp.getString("distProvider", "osm") ?: "osm"
+        set(v) = sp.edit().putString("distProvider", v).apply()
+    var googleKey: String
+        get() = sp.getString("googleKey", "") ?: ""
+        set(v) = sp.edit().putString("googleKey", v).apply()
+    var showKm: Boolean
+        get() = sp.getBoolean("showKm", true)
+        set(v) = sp.edit().putBoolean("showKm", v).apply()
     var closeOverlayAfterCall: Boolean
         get() = sp.getBoolean("closeOverlayAfterCall", false)
         set(v) = sp.edit().putBoolean("closeOverlayAfterCall", v).apply()

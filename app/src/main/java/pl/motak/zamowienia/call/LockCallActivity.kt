@@ -210,7 +210,8 @@ fun LockCallContent(
                 Text("Brak zamówień dla tego numeru", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             sorted.forEach { o ->
-                GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                val vipCard = NotesFields.isVip(o.notes)
+                GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp), border = if (vipCard) pl.motak.zamowienia.ui.VipOrange else null, borderWidth = if (vipCard) 1.5.dp else 1.dp) {
                     Column(Modifier.padding(14.dp)) {
                         val prev = Format.notesPreview(o.notes).replace('\n', ' ')
                         Row(verticalAlignment = Alignment.Top) {
@@ -222,8 +223,11 @@ fun LockCallContent(
                             if (prev.isNotBlank()) withStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Normal)) { append("  "); append(prev) }
                         }, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
-                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable { onStar(o) }, contentAlignment = Alignment.Center) {
-                            pl.motak.zamowienia.ui.StarIcon(o.starred)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable { onStar(o) }, contentAlignment = Alignment.Center) {
+                                pl.motak.zamowienia.ui.StarIcon(o.starred)
+                            }
+                            pl.motak.zamowienia.ui.KmLabel(o, 0.dp)
                         }
                         }
                         val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() } ?: number
@@ -233,7 +237,7 @@ fun LockCallContent(
                             Format.due(o.due)?.let { add(Triple(it, pc(p.sub), pc(p.glass))) }
                             if (o.isCancelled) add(Triple("Rezygnacja", pc(p.error), pc(p.errorBg)))
                             else if (o.isCompleted) add(Triple("Zrealizowane", pc(p.okFg), pc(p.okBg)))
-                            if (NotesFields.isVip(o.notes)) add(Triple("★ VIP", androidx.compose.ui.graphics.Color(0xFFFFC83D), androidx.compose.ui.graphics.Color(0x33FFC83D)))
+                            if (NotesFields.isVip(o.notes)) add(Triple("VIP", pl.motak.zamowienia.ui.VipOrange, pl.motak.zamowienia.ui.VipOrange.copy(alpha = 0.18f)))
                             if (o.isPayLater && !o.isCancelled) add(Triple("Zapłaci później", pc(p.payFg), pc(p.payBg)))
                             if (NotesFields.isOffice(o.notes) && !o.isCancelled) add(Triple("Biuro", pc(p.infoFg), pc(p.infoBg)))
                         }

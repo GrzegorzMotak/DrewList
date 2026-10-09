@@ -63,20 +63,23 @@ object NotesFields {
         } else applyPay(base, notes, mode == PayMode.LATER)
 
     // ---- VIP, cena własna, asortyment „Inne” (ukryte linie)
-    private val extraLine = Regex("""^\s*(vip|cena|asortyment)\s*:.*$""", RegexOption.IGNORE_CASE)
+    private val extraLine = Regex("""^\s*(vip|cena|asortyment|km)\s*:.*$""", RegexOption.IGNORE_CASE)
     private val vipLine = Regex("""^\s*vip\s*:\s*tak\s*$""", RegexOption.IGNORE_CASE)
     private val priceLine = Regex("""^\s*cena\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
+    private val kmLine = Regex("""^\s*km\s*:\s*(\d+)\s*$""", RegexOption.IGNORE_CASE)
     private val inneLine = Regex("""^\s*asortyment\s*:\s*inne\s*$""", RegexOption.IGNORE_CASE)
     fun isVip(notes: String?) = notes.orEmpty().lineSequence().any { vipLine.matches(it) }
+    /** Odległość od bazy w km (ukryta linia „Km: 30”). */
+    fun km(notes: String?): Int? = lineValue(notes, kmLine)?.toIntOrNull()
     fun isInne(notes: String?) = notes.orEmpty().lineSequence().any { inneLine.matches(it) }
     /** Cena własna = całkowita kwota zamówienia (zł). */
     fun price(notes: String?): Double? =
         lineValue(notes, priceLine)?.replace("zł", "", ignoreCase = true)?.trim()?.let { Prices.parse(it) }
     fun withoutExtra(notes: String): String = notes.lineSequence().filterNot { extraLine.matches(it) }.joinToString("\n").trim()
     /** Dopisuje ukryte linie VIP / Cena / Asortyment (po jednej, na początku). */
-    fun withExtra(notes: String, vip: Boolean, price: String?, inne: Boolean): String {
+    fun withExtra(notes: String, vip: Boolean, price: String?, inne: Boolean, km: Int? = null): String {
         val p = price?.let { Prices.parse(it) }
-        val lines = listOfNotNull(if (vip) "VIP: tak" else null, p?.let { "Cena: " + Stats.fmtNum(it) }, if (inne) "Asortyment: Inne" else null)
+        val lines = listOfNotNull(if (vip) "VIP: tak" else null, p?.let { "Cena: " + Stats.fmtNum(it) }, if (inne) "Asortyment: Inne" else null, km?.let { "Km: $it" })
         val rest = withoutExtra(notes)
         return (lines + listOf(rest).filter { it.isNotEmpty() }).joinToString("\n")
     }

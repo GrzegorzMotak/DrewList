@@ -605,11 +605,11 @@ object CallOverlay {
 
         // VIP, cena własna, płatność
         var vip = false
-        val vipPill = pill(ctx, "☆ VIP", pal.surface, pal.onTonal)
+        val vipPill = pill(ctx, "VIP", pal.surface, pal.onTonal)
         fun refreshVip() {
-            vipPill.text = if (vip) "★ VIP" else "☆ VIP"
-            vipPill.background = rounded(ctx, pal.surface, 8, if (vip) 0xFFFFC83D.toInt() else pal.outline)
-            vipPill.setTextColor(if (vip) 0xFFFFC83D.toInt() else pal.onTonal)
+            vipPill.text = if (vip) "✓ VIP" else "VIP"
+            vipPill.background = rounded(ctx, pal.surface, 8, if (vip) 0xFFFF9800.toInt() else pal.outline, if (vip) 1.5f else 1f)
+            vipPill.setTextColor(if (vip) 0xFFFF9800.toInt() else pal.onTonal)
         }
         vipPill.setOnClickListener { vip = !vip; refreshVip() }
         refreshVip()
@@ -693,6 +693,48 @@ object CallOverlay {
         phoneFieldRef[0] = phoneField
         quick.addView(label("Adres")); quick.addView(addressField, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         quick.addView(addressHint)
+        // ---- dojazd: odległość od bazy i dopłata (wyszukiwanie z opóźnieniem, w tle; błędy po cichu)
+        var overlayKm: Int? = null
+        var overlayFee: pl.motak.zamowienia.data.Fee? = null
+        val titleNow = arrayOf<() -> String>({ "" })
+        val distView = TextView(ctx).apply { textSize = 13f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 2), dp(ctx, 4), 0, dp(ctx, 2)) }
+        val distBtn = pill(ctx, "Dodaj dopłatę do ceny", pal.surface, pal.primary).apply { visibility = View.GONE; background = rounded(ctx, pal.surface, 8, pal.primary) }
+        quick.addView(distView); quick.addView(distBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 36)))
+        val distHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        var distJob: Runnable? = null
+        val distPrefs = pl.motak.zamowienia.data.Prefs(ctx)
+        distBtn.setOnClickListener {
+            val fee = overlayFee as? pl.motak.zamowienia.data.Fee.Surcharge ?: return@setOnClickListener
+            val def = pl.motak.zamowienia.data.Dojazd.defaultTotal(titleNow[0](), pl.motak.zamowienia.data.Prices.from(distPrefs))
+            val np = pl.motak.zamowienia.data.Dojazd.applySurcharge(priceField.text.toString(), def, fee.amount)
+            if (np != null) priceField.setText(np)
+            else notesFieldRef[0]?.let { nf -> nf.setText((nf.text.toString().trim() + "\n" + pl.motak.zamowienia.data.Dojazd.surchargeNote(fee.amount)).trim()) }
+            distBtn.visibility = View.GONE
+            distView.text = distView.text.toString().replace("dopłata", "dopłata (dodano)")
+        }
+        addressField.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+                distJob?.let { distHandler.removeCallbacks(it) }
+                overlayKm = null; overlayFee = null; distView.visibility = View.GONE; distBtn.visibility = View.GONE
+                val a = s?.toString()?.trim().orEmpty()
+                if (a.length < 6) return
+                val job = Runnable {
+                    val svc = pl.motak.zamowienia.data.DistanceFactory.create(ctx, distPrefs)
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main).launch {
+                        val r = svc.cached(a) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { svc.lookup(a) }
+                        if (r != null && addressField.text.toString().trim() == a) {
+                            val fee = pl.motak.zamowienia.data.Dojazd.feeFor(r.km, pl.motak.zamowienia.data.Dojazd.parseTiers(distPrefs.distTiers))
+                            overlayKm = pl.motak.zamowienia.data.Dojazd.kmInt(r.km); overlayFee = fee
+                            distView.text = "📍 " + pl.motak.zamowienia.data.Dojazd.chipText(r.km, r.approx, fee); distView.visibility = View.VISIBLE
+                            distBtn.visibility = if (fee is pl.motak.zamowienia.data.Fee.Surcharge) View.VISIBLE else View.GONE
+                        }
+                    }
+                }
+                distJob = job; distHandler.postDelayed(job, 900)
+            }
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+        })
         val notesField = input("Uwagi", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, multi = true)
         notesFieldRef[0] = notesField
         quick.addView(label("Uwagi")); quick.addView(notesField, fieldLp())
@@ -760,6 +802,7 @@ object CallOverlay {
             Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
             Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
         }.title
+        titleNow[0] = { currentTitle() }
         fun refreshFree() {
             val limit = pl.motak.zamowienia.data.Capacity.parseLimit(planPrefs.dailyLimit)
             val wd = pl.motak.zamowienia.data.Capacity.parseWorkDays(planPrefs.workDays)
@@ -869,7 +912,7 @@ object CallOverlay {
                 val order = Order(
                     title = t,
                     notes = NotesFields.applyPayMode("", NotesFields.withAddress(
-                        NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE), addrText), payMode),
+                        NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm), addrText), payMode),
                     due = Format.dueToRfc(due),
                     starred = starred,
                     listId = listId,
@@ -1138,12 +1181,33 @@ object CallOverlay {
         }
         row.addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // gwiazdka: dotknięcie włącza / wyłącza („Gwiazdka: tak” – zamówienie na górze listy), zapis i synchronizacja od razu
-        row.addView(android.widget.FrameLayout(ctx).apply {
+        val starCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        starCol.addView(android.widget.FrameLayout(ctx).apply {
             contentDescription = if (o.starred) "Usuń gwiazdkę" else "Dodaj gwiazdkę"
             addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_star, if (o.starred) pal.primary else pal.sub, 22).apply { alpha = if (o.starred) 1f else 0.45f },
                 android.widget.FrameLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22), Gravity.CENTER))
             setOnClickListener { buzz(this); isEnabled = false; alpha = 0.5f; onAction(OverlayAction.STAR) }
         }, LinearLayout.LayoutParams(dp(ctx, 38), dp(ctx, 42)))
+        // odległość od bazy pod gwiazdką („30 km”): z linii „Km:”, z cache albo liczona w tle
+        val prefsKm = pl.motak.zamowienia.data.Prefs(ctx)
+        if (prefsKm.showKm) {
+            val kmView = TextView(ctx).apply { textSize = 11f; setTextColor(pal.sub); gravity = Gravity.CENTER; visibility = View.GONE }
+            fun showKm(km: Int) { kmView.text = pl.motak.zamowienia.data.Dojazd.tileText(km); kmView.visibility = View.VISIBLE }
+            val addr = NotesFields.address(o.notes)
+            val fromNotes = NotesFields.km(o.notes)
+            if (fromNotes != null) showKm(fromNotes)
+            else if (addr != null && !o.isCompleted) {
+                val svc = pl.motak.zamowienia.data.DistanceFactory.create(ctx, prefsKm)
+                val c = svc.cached(addr)
+                if (c != null) showKm(pl.motak.zamowienia.data.Dojazd.kmInt(c.km))
+                else kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main).launch {
+                    val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { svc.lookup(addr) }
+                    if (r != null) showKm(pl.motak.zamowienia.data.Dojazd.kmInt(r.km))
+                }
+            }
+            starCol.addView(kmView, LinearLayout.LayoutParams(dp(ctx, 38), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        row.addView(starCol, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val more = android.widget.FrameLayout(ctx).apply {
             contentDescription = "Więcej"
             background = rounded(ctx, android.graphics.Color.TRANSPARENT, 24)
@@ -1239,7 +1303,7 @@ object CallOverlay {
                     if (cancelled) pal.error else pal.doneFg, if (cancelled) pal.errorBg else pal.doneBg))
             }
         }
-        if (NotesFields.isVip(o.notes)) addChip(chip(ctx, "★ VIP", 0xFFFFC83D.toInt(), 0x33FFC83D))
+        if (NotesFields.isVip(o.notes)) addChip(chip(ctx, "VIP", 0xFFFF9800.toInt(), 0x2EFF9800))
         if (NotesFields.isPayLater(o.notes) && !cancelled) addChip(chip(ctx, "Zapłaci później", pal.payFg, pal.payBg))
         if (NotesFields.isOffice(o.notes) && !cancelled) addChip(chip(ctx, "Biuro", pal.infoFg, pal.infoBg))
         if (chips.childCount > 0) below.addView(chips)
@@ -1314,7 +1378,7 @@ object CallOverlay {
         val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4)) }
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(ctx, pal.glass, 20, pal.glassBorder)
+            background = if (NotesFields.isVip(o.notes)) rounded(ctx, pal.glass, 20, 0xFFFF9800.toInt(), 1.5f) else rounded(ctx, pal.glass, 20, pal.glassBorder)
             addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
