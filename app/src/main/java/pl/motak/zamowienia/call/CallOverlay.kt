@@ -1230,9 +1230,9 @@ object CallOverlay {
             if (o.isCompleted) sp.setSpan(android.text.style.StrikethroughSpan(), 0, t.length, 0)
             if (preview.isNotBlank()) {
                 val st = sp.length
-                sp.append("  ").append(preview)
-                sp.setSpan(android.text.style.StyleSpan(Typeface.NORMAL), st, sp.length, 0)
-                sp.setSpan(android.text.style.ForegroundColorSpan(pal.sub), st, sp.length, 0)
+                sp.append(" • ").append(preview)
+                sp.setSpan(android.text.style.StyleSpan(Typeface.BOLD), st, sp.length, 0)
+                sp.setSpan(android.text.style.ForegroundColorSpan(titleColor), st, sp.length, 0)
             }
             text = sp
             textSize = 15f

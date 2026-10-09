@@ -729,8 +729,8 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)) {
                         append(o.title.ifBlank { "(bez tytułu)" })
                     }
-                    if (preview.isNotBlank()) withStyle(androidx.compose.ui.text.SpanStyle(color = noteColor, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)) {
-                        append("  "); append(if (expanded) preview else preview.replace('\n', ' '))
+                    if (preview.isNotBlank()) withStyle(androidx.compose.ui.text.SpanStyle(color = titleColor, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) {
+                        append(" • "); append(if (expanded) preview else preview.replace('\n', ' '))
                     }
                 }
                 Row(verticalAlignment = Alignment.Top) {

@@ -223,7 +223,7 @@ fun LockCallContent(
                         Text(androidx.compose.ui.text.buildAnnotatedString {
                             withStyle(androidx.compose.ui.text.SpanStyle(color = tc, fontWeight = FontWeight.SemiBold,
                                 textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)) { append(o.title.ifBlank { "(bez tytułu)" }) }
-                            if (prev.isNotBlank()) withStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Normal)) { append("  "); append(prev) }
+                            if (prev.isNotBlank()) withStyle(androidx.compose.ui.text.SpanStyle(color = tc, fontWeight = FontWeight.SemiBold)) { append(" • "); append(prev) }
                         }, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {

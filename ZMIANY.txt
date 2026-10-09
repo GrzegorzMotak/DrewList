@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.26 (versionCode 27) – 2026-10-09
+- Uwagi widoczne w jednej linii z tytułem (lista, Zrealizowane / Niezapłacone, nakładka, karta ekranu blokady) mają ten sam rozmiar, grubość i kolor co tytuł
+  (ilość / długość), a nie mniejszy szary tekst; rozdzielone „ • ”. Historia klienta nie pokazuje uwag przy tytule – bez zmian.
+
 v1.25 (versionCode 26) – 2026-10-09
 - Formularz dodawania / edycji i formularz w nakładce: na dole lista rozwijana „Forma płatności” zamiast chipów: „Gotówka przy odbiorze” (domyślnie),
   „Zapłaci później”, „Zapłacone w biurze”. Zapis i znaczenie bez zmian (ukryta linia „Płatność: później / biuro”; gotówka = liczy się do „gotówki przy sobie”,
