@@ -93,7 +93,7 @@ fun DojazdSection(prefs: Prefs, initiallyExpanded: Boolean = false) {
         var defVeh by remember { mutableStateOf(prefs.defaultVehicle) }
         var vWarn by remember { mutableStateOf(prefs.vehicleWarn) }
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            pl.motak.zamowienia.data.Vehicle.values().forEach { v ->
+            pl.motak.zamowienia.data.DeliveryCar.values().forEach { v ->
                 FilterChip(selected = defVeh == v.key, onClick = { defVeh = v.key; prefs.defaultVehicle = v.key }, label = { Text(v.label) })
             }
         }

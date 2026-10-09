@@ -86,7 +86,7 @@ object NotesFields {
     fun delivery(notes: String?): Double? =
         lineValue(notes, deliveryLine)?.let { Prices.parse(it) }?.takeIf { it > 0 }
     /** Auto z ukrytej linii „Auto: małe|duże”. */
-    fun vehicle(notes: String?): Vehicle? = lineValue(notes, vehicleLine)?.let { Vehicle.of(it) }
+    fun vehicle(notes: String?): DeliveryCar? = lineValue(notes, vehicleLine)?.let { DeliveryCar.of(it) }
     /** Etykieta dostawy na kafelku: „+dostawa 50 zł”. */
     fun deliveryLabel(amount: Double) = "+dostawa " + Settlement.fmtZl(amount)
 
@@ -98,7 +98,7 @@ object NotesFields {
         lineValue(notes, priceLine)?.replace("zł", "", ignoreCase = true)?.trim()?.let { Prices.parse(it) }
     fun withoutExtra(notes: String): String = notes.lineSequence().filterNot { extraLine.matches(it) }.joinToString("\n").trim()
     /** Dopisuje ukryte linie VIP / Cena / Asortyment (po jednej, na początku). */
-    fun withExtra(notes: String, vip: Boolean, price: String?, inne: Boolean, km: Int? = null, doc: DocInfo? = null, delivery: String? = null, vehicle: Vehicle? = null): String {
+    fun withExtra(notes: String, vip: Boolean, price: String?, inne: Boolean, km: Int? = null, doc: DocInfo? = null, delivery: String? = null, vehicle: DeliveryCar? = null): String {
         val p = price?.let { Prices.parse(it) }
         val lines = listOfNotNull(if (vip) "VIP: tak" else null, p?.let { "Cena: " + Stats.fmtNum(it) }, if (inne) "Asortyment: Inne" else null, km?.let { "Km: $it" },
             delivery?.let { Prices.parse(it) }?.takeIf { it > 0 }?.let { "Dostawa: " + Stats.fmtNum(it).replace(Regex("[\\s\\u00a0\\u202f]"), "") },

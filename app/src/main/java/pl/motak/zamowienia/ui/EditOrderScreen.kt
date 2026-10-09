@@ -106,7 +106,7 @@ class EditFormState(
     /** Dostawa (transport), zł – doliczana do kwoty zamówienia; puste = brak. */
     var delivery by mutableStateOf("")
     /** Wybrane auto; null = domyślne z Ustawień. */
-    var vehicle by mutableStateOf<pl.motak.zamowienia.data.Vehicle?>(null)
+    var vehicle by mutableStateOf<pl.motak.zamowienia.data.DeliveryCar?>(null)
     /** Dokument: null = brak, paragon albo faktura (+ NIP i firma). */
     var docKind by mutableStateOf<pl.motak.zamowienia.data.DocKind?>(null)
     var nip by mutableStateOf("")
@@ -169,7 +169,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address, it.assortment.name, it.vip.toString(), it.price, it.payMode.name, it.docKind?.key ?: "", it.nip, it.firma, it.delivery, it.vehicle?.key ?: "") }, // title -> setTitle
         restore = {
             EditFormState(it[0], it[1], it[2], it[3].ifBlank { null }, it[4].toBoolean(), it[5], it[6], Assortment.valueOf(it[7])).also { f ->
-                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10]); f.docKind = pl.motak.zamowienia.data.DocKind.of(it[11]); f.nip = it[12]; f.firma = it[13]; f.delivery = it[14]; f.vehicle = pl.motak.zamowienia.data.Vehicle.of(it[15])
+                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10]); f.docKind = pl.motak.zamowienia.data.DocKind.of(it[11]); f.nip = it[12]; f.firma = it[13]; f.delivery = it[14]; f.vehicle = pl.motak.zamowienia.data.DeliveryCar.of(it[15])
             }
         }
     )) {
@@ -219,7 +219,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         if (r != null) form.km = pl.motak.zamowienia.data.Dojazd.kmInt(r.km)
     }
     var autoDelivery by remember { mutableStateOf<String?>(null) }
-    val defVehicle = remember { pl.motak.zamowienia.data.Vehicle.of(dojPrefs.defaultVehicle) ?: pl.motak.zamowienia.data.Vehicle.SMALL }
+    val defVehicle = remember { pl.motak.zamowienia.data.DeliveryCar.of(dojPrefs.defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL }
     val distFee = dist?.let { pl.motak.zamowienia.data.Dojazd.feeFor(it.km, pl.motak.zamowienia.data.Dojazd.parseTiers(dojPrefs.distTiers)) }
     // dostawa: kwota z progu dopłaty wpisuje się sama, dopóki użytkownik jej nie zmieni ręcznie
     LaunchedEffect(distFee, ready) {
@@ -343,7 +343,7 @@ fun EditOrderContent(
     createdText: String? = null, completedText: String? = null,
     client: ClientSuggestion? = null, addressAuto: Boolean = false, onRepeat: () -> Unit = {},
     distText: String? = null, canAddSurcharge: Boolean = false, onAddSurcharge: () -> Unit = {},
-    defaultVehicle: pl.motak.zamowienia.data.Vehicle = pl.motak.zamowienia.data.Vehicle.SMALL, vehicleWarn: Boolean = true,
+    defaultVehicle: pl.motak.zamowienia.data.DeliveryCar = pl.motak.zamowienia.data.DeliveryCar.SMALL, vehicleWarn: Boolean = true,
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
 ) {
     var offDayWarning by remember { mutableStateOf<String?>(null) }
@@ -536,11 +536,11 @@ fun EditOrderContent(
             )
             val vSel = form.vehicle ?: defaultVehicle
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pl.motak.zamowienia.data.Vehicle.values().forEach { v ->
+                pl.motak.zamowienia.data.DeliveryCar.values().forEach { v ->
                     androidx.compose.material3.FilterChip(selected = vSel == v, onClick = { form.vehicle = v }, label = { Text(v.label) })
                 }
             }
-            if (vehicleWarn) pl.motak.zamowienia.data.Vehicle.warning(Capacity.mpOf(form.title), vSel)?.let {
+            if (vehicleWarn) pl.motak.zamowienia.data.DeliveryCar.warning(Capacity.mpOf(form.title), vSel)?.let {
                 Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

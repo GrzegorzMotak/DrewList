@@ -24,13 +24,13 @@ sealed interface Fee {
 }
 
 /** Auto do dostawy: małe (do 5 mp) albo duże (do 10 mp). */
-enum class Vehicle(val key: String, val label: String, val maxMp: Double) {
+enum class DeliveryCar(val key: String, val label: String, val maxMp: Double) {
     SMALL("male", "Małe auto (do 5 mp)", 5.0), LARGE("duze", "Duże auto (do 10 mp)", 10.0);
     val short get() = if (this == SMALL) "małe" else "duże"
     companion object {
-        fun of(s: String?): Vehicle? = when (s?.trim()?.lowercase()) { "male", "małe", "mały", "small" -> SMALL; "duze", "duże", "duży", "large" -> LARGE; else -> null }
+        fun of(s: String?): DeliveryCar? = when (s?.trim()?.lowercase()) { "male", "małe", "mały", "small" -> SMALL; "duze", "duże", "duży", "large" -> LARGE; else -> null }
         /** Ostrzeżenie, gdy zamówienie ([mp]) nie mieści się w aucie; null = OK. */
-        fun warning(mp: Double, v: Vehicle): String? =
+        fun warning(mp: Double, v: DeliveryCar): String? =
             if (mp > v.maxMp + 1e-9) "Zamówienie ${Stats.fmtNum(mp)} mp przekracza ${v.short} auto (max ${Stats.fmtNum(v.maxMp)} mp)" else null
     }
 }

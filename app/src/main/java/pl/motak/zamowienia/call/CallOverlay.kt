@@ -619,7 +619,7 @@ object CallOverlay {
         val deliveryField = input("Dostawa, zł – doliczana do kwoty, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         fields += deliveryField
         var deliveryAuto: String? = null
-        var vehicleSel: pl.motak.zamowienia.data.Vehicle? = null
+        var vehicleSel: pl.motak.zamowienia.data.DeliveryCar? = null
         val vehiclePill = TextView(ctx)
         var payMode = PayMode.CASH
 
@@ -856,17 +856,17 @@ object CallOverlay {
         // dostawa (transport) i auto: małe do 5 mp / duże do 10 mp
         run {
             val dp0 = pl.motak.zamowienia.data.Prefs(ctx)
-            val defV = pl.motak.zamowienia.data.Vehicle.of(dp0.defaultVehicle) ?: pl.motak.zamowienia.data.Vehicle.SMALL
+            val defV = pl.motak.zamowienia.data.DeliveryCar.of(dp0.defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL
             val warnView = TextView(ctx).apply { textSize = 13f; setTextColor(pal.error); visibility = View.GONE; setPadding(dp(ctx, 2), dp(ctx, 2), 0, dp(ctx, 4)) }
             fun refreshVeh() {
                 val cur = vehicleSel ?: defV
                 vehiclePill.text = "🚚  " + cur.label + "  (zmień)"
-                val w = if (dp0.vehicleWarn) pl.motak.zamowienia.data.Vehicle.warning(pl.motak.zamowienia.data.Capacity.mpOf(currentTitle()), cur) else null
+                val w = if (dp0.vehicleWarn) pl.motak.zamowienia.data.DeliveryCar.warning(pl.motak.zamowienia.data.Capacity.mpOf(currentTitle()), cur) else null
                 warnView.text = w?.let { "⚠ $it" }.orEmpty(); warnView.visibility = if (w != null) View.VISIBLE else View.GONE
             }
             vehiclePill.apply {
                 gravity = Gravity.CENTER; textSize = 15f; setTextColor(pal.onTonal); background = rounded(ctx, pal.surface, 8, pal.outline)
-                setOnClickListener { vehicleSel = if ((vehicleSel ?: defV) == pl.motak.zamowienia.data.Vehicle.SMALL) pl.motak.zamowienia.data.Vehicle.LARGE else pl.motak.zamowienia.data.Vehicle.SMALL; refreshVeh() }
+                setOnClickListener { vehicleSel = if ((vehicleSel ?: defV) == pl.motak.zamowienia.data.DeliveryCar.SMALL) pl.motak.zamowienia.data.DeliveryCar.LARGE else pl.motak.zamowienia.data.DeliveryCar.SMALL; refreshVeh() }
             }
             quick.addView(label("Dostawa, zł")); quick.addView(deliveryField, fieldLp())
             quick.addView(vehiclePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 4) })
@@ -1018,7 +1018,7 @@ object CallOverlay {
                         NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm,
                             docKind?.let { k -> pl.motak.zamowienia.data.DocInfo(k, pl.motak.zamowienia.data.Nip.digits(nipField.text.toString()).takeIf { it.isNotEmpty() }, firmaField.text.toString().trim().ifEmpty { null }) },
                             delivery = deliveryField.text.toString().takeIf { it.isNotBlank() },
-                            vehicle = vehicleSel ?: (pl.motak.zamowienia.data.Vehicle.of(pl.motak.zamowienia.data.Prefs(ctx).defaultVehicle) ?: pl.motak.zamowienia.data.Vehicle.SMALL).takeIf { deliveryField.text.toString().isNotBlank() }), addrText), payMode),
+                            vehicle = vehicleSel ?: (pl.motak.zamowienia.data.DeliveryCar.of(pl.motak.zamowienia.data.Prefs(ctx).defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL).takeIf { deliveryField.text.toString().isNotBlank() }), addrText), payMode),
                     due = Format.dueToRfc(due),
                     starred = starred,
                     listId = listId,
