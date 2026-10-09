@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.35 (versionCode 36) – 2026-10-09
+- SMS z rozliczeniem: na początku dzień tygodnia i data („Piątek 09.10.26”), dopiero potem gotówka („Gotówka: 4 250 zł”;
+  przy kilku dniach linie dzienne i „Gotówka razem”).
+
 v1.34 (versionCode 35) – 2026-10-09
 - Dostawa (transport): nowe pole „Dostawa, zł” w formularzu zamówienia i w oknie rozmowy. Kwota wpisuje się sama z progu dopłaty
   (Ustawienia › Dojazd) po wpisaniu adresu, można ją zmienić ręcznie; zapisywana przy zamówieniu (ukryta linia „Dostawa:”).

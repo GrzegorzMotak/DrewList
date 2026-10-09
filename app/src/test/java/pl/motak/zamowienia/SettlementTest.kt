@@ -40,13 +40,13 @@ class SettlementTest {
 
     @Test fun smsSingleDay() {
         val l = listOf(Settlement.Line(LocalDate.of(2026, 10, 14), 4250.0, 3))
-        assertEquals("Środa 14.10.26: 4 250 zł", Settlement.smsText(l, null, emptyList()))
+        assertEquals("Piątek 09.10.26\nGotówka: 4 250 zł", Settlement.smsText(l, null, emptyList(), today = LocalDate.of(2026, 10, 9)))
     }
 
     @Test fun smsMultiDayWithArrearsAndDifference() {
         val l = listOf(Settlement.Line(LocalDate.of(2026, 10, 12), 1500.0, 1), Settlement.Line(LocalDate.of(2026, 10, 13), 4200.0, 2))
-        val t = Settlement.smsText(l, 5600.0, listOf(Settlement.Debtor("Kowalski", 2700.0), Settlement.Debtor("Nowak", 600.5)))
-        assertTrue(t, t.startsWith("Pon 12.10.26: 1 500 zł\nWt 13.10.26: 4 200 zł\nRazem: 5 700 zł"))
+        val t = Settlement.smsText(l, 5600.0, listOf(Settlement.Debtor("Kowalski", 2700.0), Settlement.Debtor("Nowak", 600.5)), today = LocalDate.of(2026, 10, 9))
+        assertTrue(t, t.startsWith("Piątek 09.10.26\nPon 12.10.26: 1 500 zł\nWt 13.10.26: 4 200 zł\nGotówka razem: 5 700 zł"))
         assertTrue(t, t.contains("W saszetce: 5 600 zł (-100 zł)"))
         assertTrue(t, t.contains("Do zapłaty: 3 300,50 zł (2 zam.)\nKowalski: 2 700 zł\nNowak: 600,50 zł"))
     }

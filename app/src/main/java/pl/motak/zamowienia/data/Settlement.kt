@@ -60,16 +60,17 @@ object Settlement {
     fun shortName(s: String, max: Int = 16): String = s.trim().let { if (it.length <= max) it else it.take(max - 1).trimEnd() + "…" }
 
     /**
-     * Treść SMS: jeden dzień „Środa 13.10.26: 4 250 zł”; kilka dni – linia na dzień + „Razem”.
+     * Treść SMS: najpierw dzień tygodnia i data („Piątek 09.10.26”), potem „Gotówka: 4 250 zł”; kilka dni – linia na dzień + „Gotówka razem”.
      * Potem (opcjonalnie) różnica z policzonej gotówki oraz zaległości: suma i kto ile jest winien.
      */
-    fun smsText(lines: List<Line>, counted: Double?, arrears: List<Debtor>, maxDebtors: Int = 6): String {
+    fun smsText(lines: List<Line>, counted: Double?, arrears: List<Debtor>, maxDebtors: Int = 6, today: LocalDate = LocalDate.now()): String {
         val total = lines.sumOf { it.amount }
         val sb = StringBuilder()
+        sb.append(dayLong(today)).append('\n')
         when {
             lines.isEmpty() -> sb.append("Gotówka: 0 zł")
-            lines.size == 1 -> sb.append(dayLong(lines[0].date)).append(": ").append(fmtZl(total))
-            else -> { lines.forEach { sb.append(dayShort(it.date)).append(": ").append(fmtZl(it.amount)).append('\n') }; sb.append("Razem: ").append(fmtZl(total)) }
+            lines.size == 1 -> sb.append("Gotówka: ").append(fmtZl(total))
+            else -> { lines.forEach { sb.append(dayShort(it.date)).append(": ").append(fmtZl(it.amount)).append('\n') }; sb.append("Gotówka razem: ").append(fmtZl(total)) }
         }
         if (counted != null && kotlin.math.abs(counted - total) >= 0.005) {
             val diff = counted - total
