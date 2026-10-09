@@ -22,13 +22,19 @@ object OrderGroups {
         (NotesFields.completed(o.notes, zone) ?: o.completedAt?.let { runCatching { Instant.parse(it) }.getOrNull() })
             ?.atZone(zone)?.toLocalDate()
 
-    /** Gwiazdka najpierw, potem termin, potem kolejność z bazy. */
+    /** Termin (z terminem najpierw), potem kolejność z bazy. */
     private fun sortInGroup(list: List<Order>) =
-        list.withIndex().sortedWith(compareBy({ !it.value.starred }, { due(it.value) ?: LocalDate.MAX }, { it.index })).map { it.value }
+        list.withIndex().sortedWith(compareBy({ due(it.value) ?: LocalDate.MAX }, { it.index })).map { it.value }
+
+    const val STARRED_KEY = "starred"
 
     fun group(orders: List<Order>, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): List<OrderGroup> {
         val result = mutableListOf<OrderGroup>()
-        val open = orders.filter { !it.isCompleted }
+        val allOpen = orders.filter { !it.isCompleted }
+        // „★ Ważne”: wszystkie otwarte z gwiazdką, na samej górze, wg terminu (z terminem najpierw); nie powtarzają się w grupach dni
+        val starred = allOpen.filter { it.starred }
+        if (starred.isNotEmpty()) result += OrderGroup(STARRED_KEY, "★ Ważne", false, sortInGroup(starred))
+        val open = allOpen.filter { !it.starred }
         val tomorrow = today.plusDays(1)
         val overdue = open.filter { d -> due(d)?.isBefore(today) == true }
         if (overdue.isNotEmpty()) result += OrderGroup("overdue", "Zaległe", true, sortInGroup(overdue))

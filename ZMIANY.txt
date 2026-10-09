@@ -1,6 +1,12 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.20 (versionCode 21) – 2026-10-09
+- Lista: wszystkie OTWARTE zamówienia z gwiazdką (także bez terminu) są w jednej sekcji „★ Ważne” na samej górze (liczba i mp w nagłówku),
+  posortowane wg terminu – z terminem najpierw (wg daty), bez terminu na końcu. Nie powtarzają się w grupach dni ani w „Bez terminu”.
+  Zrealizowane i rezygnacje z gwiazdką nie trafiają do „Ważne” – są tylko w Zrealizowanych.
+- Obciążenie dnia (X / limit mp i kolor kropki w nagłówku dnia, podpowiedź wolnego terminu, kalendarz) nadal liczy zamówienia z gwiazdką w ich własnym dniu.
+
 v1.19 (versionCode 20) – 2026-10-09
 - Ikona słuchawki na górnym pasku listy → „Dzisiejsze połączenia” (dziennik połączeń, zgoda READ_CALL_LOG – ta sama co w Zgodach/kreatorze,
   na ekranie jest też przycisk zgody): ikona rodzaju (↙ przychodzące, ↗ wychodzące, ✕ nieodebrane), godzina ostatniego połączenia, nazwa z kontaktów,

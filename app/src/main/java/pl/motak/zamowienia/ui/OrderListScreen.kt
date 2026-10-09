@@ -389,7 +389,10 @@ fun OrderListContent(
                     groups.forEach { g ->
                       stickyHeader(key = "h_${g.key}") {
                           val dated = !g.overdue && (g.key == "today" || g.key == "tomorrow" || g.key.startsWith("d"))
-                          val dayMp = if (dated) g.orders.sumOf { pl.motak.zamowienia.data.Capacity.mpOf(it.title) } else 0.0
+                          // obciążenie dnia liczy też zamówienia z gwiazdką (są w grupie „Ważne”, ale zajmują swój dzień)
+                          val dayDate = when { !dated -> null; g.key == "today" -> java.time.LocalDate.now(); g.key == "tomorrow" -> java.time.LocalDate.now().plusDays(1)
+                              else -> runCatching { java.time.LocalDate.parse(g.key.drop(1)) }.getOrNull() }
+                          val dayMp = dayDate?.let { pl.motak.zamowienia.data.Capacity.load(pageOrders, it) } ?: 0.0
                           GroupHeader(g.title, g.overdue, g.orders.size,
                               if (dated && dayMp > 0) " • ${pl.motak.zamowienia.data.Stats.fmtNum(dayMp)} / ${pl.motak.zamowienia.data.Stats.fmtNum(prefs.limit)} mp" +
                                   pl.motak.zamowienia.data.Stats.qtySum(g.orders).let { q -> listOfNotNull(q.pal.takeIf { it > 0 }?.let { " • ${pl.motak.zamowienia.data.Stats.fmtNum(it)} pal" }).joinToString("") }
