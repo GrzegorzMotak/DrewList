@@ -8,6 +8,9 @@ v1.42 (versionCode 43) – 2026-10-10
   pokazuje „VIP teść” (bez opisu zwykłe „VIP”) na kafelku, w oknie połączenia, na ekranie blokady i w historii klienta.
   Zapis w notatkach Google Tasks jako ukryta linia „VIP opis: …” obok „VIP: tak”; uzupełnia się z historii klienta po znanym numerze.
   Stare zamówienia bez linii działają jak dotąd.
+- Kolor etykiety VIP (per klient), po włączeniu VIP w formularzu zamówienia i w oknie połączenia: Pomarańczowy (domyślny, jak dotąd),
+  Niebieski, Zielony, Fioletowy, Czerwony. Dotyczy etykiety i ramki na kafelku, w oknie połączenia, na ekranie blokady i w historii.
+  Zapis: ukryta linia „VIP kolor: niebieski” w notatkach Google Tasks (dla pomarańczowego bez linii); uzupełnia się z historii klienta.
 - Pole „Ostrzeżenie” w formularzu zamówienia i w formularzu w oknie połączenia: wpisany tekst zapisuje się jako ostrzeżenie klienta
   (wpis lokalny + ukryta linia „Ostrzeżenie:” w notatkach zadań Google Tasks jego zamówień); puste pole usuwa ostrzeżenie.
 - Po wpisaniu znanego numeru pole uzupełnia się z historii klienta (wpis lokalny albo najnowsze notatki) – można je edytować.

@@ -5,6 +5,15 @@ import org.junit.Test
 import pl.motak.zamowienia.data.*
 
 class WarningNotesTest {
+    @Test fun vipColour() {
+        val n = NotesFields.withExtra("uwaga", true, null, false, vipDesc = "teść", vipColor = VipColor.BLUE)
+        assertEquals(VipColor.BLUE, NotesFields.vipColor(n)); assertEquals("teść", NotesFields.vipDesc(n)); assertEquals("uwaga", NotesFields.withoutExtra(n))
+        assertEquals(VipColor.ORANGE, NotesFields.vipColor("VIP: tak"))
+        assertEquals(VipColor.ORANGE, NotesFields.vipColor(NotesFields.withExtra("x", true, null, false)))
+        assertEquals(VipColor.ORANGE, NotesFields.vipColor(NotesFields.withExtra("x", false, null, false, vipColor = VipColor.RED)))
+        assertEquals(VipColor.PURPLE, NotesFields.vipColor("VIP kolor: Fioletowy"))
+        assertEquals(VipColor.ORANGE, NotesFields.vipColor("VIP kolor: różowy"))
+    }
     @Test fun vipDescription() {
         val n = NotesFields.withExtra("uwaga", true, null, false, vipDesc = "teść")
         assertEquals("teść", NotesFields.vipDesc(n)); assertTrue(NotesFields.isVip(n))
