@@ -8,7 +8,7 @@ import java.time.LocalDate
 class NoDueShortcutTest {
     private val today = LocalDate.of(2026, 10, 10)
     private fun o(id: Long, due: String?, star: Boolean = false) =
-        Order(localId = id, remoteId = "r$id", listId = "L", title = "1mp", notes = if (star) "Gwiazdka: tak" else "", due = due)
+        Order(localId = id, remoteId = "r$id", listId = "L", title = "1mp", notes = "", due = due, starred = star)
 
     @Test fun startsWithStarredThenOldest() {
         val g = OrderGroups.group(listOf(o(1, "2026-10-12T00:00:00.000Z"), o(2, "2026-10-01T00:00:00.000Z"), o(3, null, star = true)), today)
