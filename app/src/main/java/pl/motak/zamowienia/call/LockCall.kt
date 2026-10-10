@@ -17,8 +17,10 @@ object LockCall {
     const val MODE_FULLSCREEN = "fullscreen"
     const val MODE_OFF = "off"
 
+    /** Zablokowany ekran LUB wygaszony ekran – wtedy nakładka nie jest widoczna, więc pokazujemy powiadomienie. */
     fun isLocked(ctx: Context): Boolean =
-        ctx.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        ctx.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true ||
+            ctx.getSystemService(android.os.PowerManager::class.java)?.isInteractive == false
 
     /** Android 14+: zgoda „Powiadomienia pełnoekranowe” (USE_FULL_SCREEN_INTENT). Starsze – zawsze. */
     fun canFullScreen(ctx: Context): Boolean =

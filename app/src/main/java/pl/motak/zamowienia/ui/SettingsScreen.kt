@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
+import android.widget.Toast
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PlayArrow
@@ -300,6 +301,26 @@ fun SettingsScreen(vm: MainViewModel) {
                         onGrantFullScreen = { runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.fullScreenSettingsIntent(ctx)) } },
                         onNotificationSettings = { runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.lockNotificationSettingsIntent(ctx)) } })
                 }
+                // diagnostyka ekranu blokady: stan zgód i kanału + test z opóźnieniem 5 s
+                SectionLabel("Diagnostyka ekranu blokady")
+                key(tick) {
+                    pl.motak.zamowienia.call.LockDiag.status(ctx).forEach { r ->
+                        Text((if (r.ok) "✓ " else "✗ ") + r.title + ": " + r.detail, style = MaterialTheme.typography.bodySmall,
+                            color = if (r.ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+                    }
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 34 && !pl.motak.zamowienia.call.LockCall.canFullScreen(ctx)) {
+                    OutlinedButton(onClick = { runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.fullScreenSettingsIntent(ctx)) } },
+                        modifier = Modifier.fillMaxWidth()) { Text("Zezwól na powiadomienia pełnoekranowe") }
+                }
+                OutlinedButton(onClick = { runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.lockNotificationSettingsIntent(ctx)) } },
+                    modifier = Modifier.fillMaxWidth()) { Text("Ustawienia powiadomień aplikacji") }
+                OutlinedButton(onClick = {
+                    pl.motak.zamowienia.call.LockDiag.scheduleTest(ctx, "600123456")
+                    Toast.makeText(ctx, "Zablokuj telefon teraz – powiadomienie pojawi się za 5 sekund", Toast.LENGTH_LONG).show()
+                }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Lock, null); Spacer(Modifier.width(8.dp)); Text("Test powiadomienia na ekranie blokady") }
+                Text("Jeśli test się nie pokazuje: Ustawienia telefonu › Ekran blokady › Powiadomienia › „Pokaż zawartość” oraz nie wybieraj „Tylko ikony”; wyłącz „Ukryj ciche powiadomienia”.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 var testNumber by remember { mutableStateOf("600 123 456") }
                 OutlinedTextField(testNumber, { testNumber = it }, label = { Text("Numer testowy") }, singleLine = true,
@@ -426,7 +447,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 val okBattery = pm.isIgnoringBatteryOptimizations(ctx.packageName)
                 // wymagane (opcjonalne: kontakty, bezpośrednie dzwonienie)
                 val okFsi = p.lockDisplay != "fullscreen" || pl.motak.zamowienia.call.LockCall.canFullScreen(ctx)
-                val missing = listOf(okScreening, okOverlay, okPhone, okNotif, okBattery, okFsi).count { !it }
+                val missing = listOf(okScreening, okOverlay, okPhone, okNotif, okBattery, okFsi, pl.motak.zamowienia.call.Notifications.blockReason(ctx) == null).count { !it }
                 PermissionsSection(missing) {
                     PermRow("Identyfikacja połączeń", "Numer przed odebraniem (nie blokuje połączeń)", okScreening) {
                         roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
@@ -458,6 +479,12 @@ fun SettingsScreen(vm: MainViewModel) {
                         PermRow("Pełny ekran przy blokadzie" + if (p.lockDisplay == "fullscreen") "" else " (opcjonalne)",
                             "Karta klienta nad ekranem blokady (Połączenia › Pełny ekran)", pl.motak.zamowienia.call.LockCall.canFullScreen(ctx)) {
                             runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.fullScreenSettingsIntent(ctx)) }
+                        }
+                    }
+                    run {
+                        val lockProblem = pl.motak.zamowienia.call.Notifications.blockReason(ctx)
+                        PermRow("Powiadomienia na ekranie blokady", lockProblem?.let { "Problem: $it" } ?: "Kanał i zgody w porządku (test: Połączenia › Diagnostyka)", lockProblem == null) {
+                            runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.lockNotificationSettingsIntent(ctx)) }
                         }
                     }
                     Text("Samsung S21 (One UI): aby widzieć klienta przy zablokowanym telefonie, włącz Ustawienia › Ekran blokady › Powiadomienia › „Pokaż zawartość” (oraz „Pokaż ikony i treść”).",

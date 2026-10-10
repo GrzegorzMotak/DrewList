@@ -1,6 +1,21 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.40 (versionCode 41) – 2026-10-10
+- Powiadomienia na ekranie blokady: przyczyny znalezione w kodzie i poprawione:
+  * kanały powiadomień są niezmienne po utworzeniu – stary kanał „calls_lock” (ze starszych wersji, ustawienia mogły zostać
+    wyciszone/ukryte) zastąpiony nowymi „calls_lock_v2” i „calls_v2” (stare usuwane), oba z widocznością PUBLIC i ważnością HIGH;
+  * kanał był „cichy” (bez dźwięku i wibracji) – One UI potrafi ukrywać takie powiadomienia na ekranie blokady („Ukryj ciche
+    powiadomienia”); kanał ma teraz krótką wibrację (dźwięku nadal nie ma);
+  * wykrywanie blokady: oprócz isKeyguardLocked sprawdzane jest też, czy ekran jest wygaszony (isInteractive) – przy wygaszonym
+    ekranie nakładka i tak nie byłaby widoczna;
+  * brak powiadomienia nie był nigdzie zgłaszany – teraz powód (wyłączone powiadomienia / kanał / brak zgody) trafia do dziennika
+    diagnostycznego; dodano setShowWhen/setWhen.
+- Ustawienia › Połączenia › „Diagnostyka ekranu blokady”: lista stanu (powiadomienia, pełny ekran Android 14+, kanał: ważność i widoczność,
+  bateria, filtr SIM, tryb przy blokadzie, wyświetlanie przy połączeniu), przyciski do ustawień oraz „Test powiadomienia na ekranie
+  blokady” (powiadomienie po 5 s – zdążysz zablokować telefon). Wskazówki dla Samsunga (Pokaż zawartość, ciche powiadomienia).
+- Zgody i przewodnik: nowa pozycja „Powiadomienia na ekranie blokady” ze stanem kanału.
+
 v1.39 (versionCode 40) – 2026-10-10
 - Start listy: widok zawsze zaczyna od góry („★ Ważne”, potem najstarsze zaległe/terminy). Wcześniej po synchronizacji lista potrafiła
   zostać na innej grupie (np. „Dziś”), bo zakotwiczała się na pierwszej widocznej pozycji, gdy nad nią pojawiały się nowe. Teraz,

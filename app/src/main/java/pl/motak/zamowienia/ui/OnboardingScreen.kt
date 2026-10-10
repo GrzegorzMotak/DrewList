@@ -123,6 +123,10 @@ object Onboarding {
                     "Karta klienta nad ekranem blokady podczas połączenia. Bez tej zgody – powiadomienie.",
                     pl.motak.zamowienia.call.LockCall.canFullScreen(ctx), full))
             }
+            val lockProblem = pl.motak.zamowienia.call.Notifications.blockReason(ctx)
+            add(Perm("lockch", "Powiadomienia na ekranie blokady" + if (lockProblem == null) "" else " – problem",
+                lockProblem?.let { "Problem: $it. Dotknij, aby otworzyć ustawienia powiadomień." } ?: "Kanał powiadomień o dzwoniących jest włączony i widoczny na ekranie blokady.",
+                lockProblem == null, false))
             add(Perm("contacts", "Kontakty (opcjonalnie)", "Nazwa klienta z kontaktów zamiast samego numeru.",
                 granted(ctx, Manifest.permission.READ_CONTACTS), false))
         }
@@ -177,6 +181,7 @@ fun OnboardingScreen(vm: MainViewModel, startStep: Int, onFinish: () -> Unit) {
             "sim" -> permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS))
             "contacts" -> permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
             "notif" -> if (Build.VERSION.SDK_INT >= 33) permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            "lockch" -> runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.lockNotificationSettingsIntent(ctx)) }
             "fsi" -> runCatching { ctx.startActivity(pl.motak.zamowienia.call.LockCall.fullScreenSettingsIntent(ctx)) }
             "overlay" -> runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }
             "battery" -> try {

@@ -13,28 +13,49 @@ import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.PhoneUtils
 
 object Notifications {
-    const val CHANNEL_CALLS = "calls"
+    const val CHANNEL_CALLS = "calls_v2"
+    private const val OLD_CHANNELS = "calls,calls_lock"
     private const val ID_CALL = 1001
     private const val ID_LOCK = 1002
     /** Kanał dla ekranu blokady: wysoka ważność, treść publiczna, bez dźwięku (dzwoni telefon). */
-    const val CHANNEL_LOCK = "calls_lock"
+    const val CHANNEL_LOCK = "calls_lock_v2"
 
+    /**
+     * Kanały powiadomień są niezmienne po utworzeniu (ustawienia z pierwszej instalacji / zmiany użytkownika zostają),
+     * dlatego v1.40 tworzy NOWE kanały (_v2) i usuwa stare – stary „calls_lock” mógł być wyciszony lub ukryty na ekranie blokady.
+     */
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
+        OLD_CHANNELS.split(',').forEach { runCatching { nm.deleteNotificationChannel(it) } }
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_CALLS, context.getString(pl.motak.zamowienia.R.string.app_name) + ": informacje o dzwoniących", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Zamówienia klienta przy połączeniu przychodzącym"
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             }
         )
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_LOCK, "Dzwoniący klient (ekran blokady)", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Klient, zamówienie i adres na ekranie blokady podczas połączenia"
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                // bez dźwięku (dzwoni telefon), ale z krótką wibracją: kanał „cichy” bywa ukrywany na ekranie blokady (One UI: „ukryj ciche powiadomienia”)
                 setSound(null, null)
-                enableVibration(false)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 60)
                 setShowBadge(false)
+                setBypassDnd(false)
             }
         )
+    }
+
+    /** Stan kanału ekranu blokady (null = brak kanału). */
+    fun lockChannel(context: Context): NotificationChannel? =
+        context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_LOCK)
+
+    /** Dlaczego powiadomienie na ekranie blokady się nie pokaże (null = nic nie stoi na przeszkodzie). */
+    fun blockReason(context: Context): String? {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return "powiadomienia aplikacji są wyłączone"
+        val ch = lockChannel(context) ?: return "brak kanału powiadomień"
+        return LockDiag.channelProblem(ch.importance, ch.lockscreenVisibility)
     }
 
     /** Fallback, gdy brak zgody na wyświetlanie nad innymi aplikacjami. */
@@ -101,10 +122,15 @@ object Notifications {
 
     /** Ekran blokady: kategoria „połączenie”, widoczność publiczna, akcje Zadzwoń / Nawiguj / Otwórz. */
     fun showLockCall(context: Context, number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?,
-                     name: String?, afterCall: Boolean, fullScreen: Boolean) {
+                     name: String?, afterCall: Boolean, fullScreen: Boolean, test: Boolean = false) {
         val nmc = NotificationManagerCompat.from(context)
-        if (!nmc.areNotificationsEnabled()) return
-        val c = lockContent(number, orders, history, name, afterCall, pl.motak.zamowienia.data.Blacklist.get(context, number))
+        blockReason(context)?.let { r ->
+            pl.motak.zamowienia.diag.DiagLog.warn("lockscreen", "Powiadomienie na ekranie blokady zablokowane: $r")
+            // kanał wyciszony przez użytkownika – nadal próbujemy (system zdecyduje), ale gdy wyłączone całkiem, nie ma po co
+            if (!nmc.areNotificationsEnabled()) return
+        }
+        var c = lockContent(number, orders, history, name, afterCall, pl.motak.zamowienia.data.Blacklist.get(context, number))
+        if (test) c = c.copy(line1 = "TEST: 5mp 25cm drobno rąbane • 2 dni temu", line2 = "ul. Testowa 1, Bielsko-Biała")
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val open = PendingIntent.getActivity(context, 11, MainActivity.intent(context, number, newOrder = orders.isEmpty()), flags)
         val card = PendingIntent.getActivity(context, 14, LockCallActivity.intent(context, number), flags)
@@ -125,6 +151,7 @@ object Notifications {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setColor(pl.motak.zamowienia.ui.AppPalettes.get(pl.motak.zamowienia.data.Prefs(context).colorStyle, true).accent.toInt())
             .setOnlyAlertOnce(true)
+            .setShowWhen(true).setWhen(System.currentTimeMillis())
             .setAutoCancel(true)
             .setOngoing(!afterCall)
             .setTimeoutAfter(if (afterCall) 10 * 60 * 1000L else 5 * 60 * 1000L)
@@ -138,7 +165,12 @@ object Notifications {
             b.addAction(0, if (mo.starred) "★ Gwiazdka" else "☆ Gwiazdka", star)
         }
         if (fullScreen) b.setFullScreenIntent(card, true)
-        try { nmc.notify(ID_LOCK, b.build()) } catch (_: SecurityException) { }
+        try {
+            nmc.notify(ID_LOCK, b.build())
+            pl.motak.zamowienia.diag.DiagLog.info("lockscreen", "Wysłano powiadomienie na ekran blokady (pełny ekran: $fullScreen)")
+        } catch (e: SecurityException) {
+            pl.motak.zamowienia.diag.DiagLog.warn("lockscreen", "Brak zgody na powiadomienia", e)
+        }
     }
 
     fun cancelLockCall(context: Context) = NotificationManagerCompat.from(context).cancel(ID_LOCK)
