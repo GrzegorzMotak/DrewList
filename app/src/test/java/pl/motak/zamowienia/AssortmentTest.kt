@@ -94,3 +94,26 @@ class AssortmentTest {
         assertEquals("", NotesFields.preview("Płatność: biuro"))
     }
 }
+
+class FineDryTest {
+    @Test fun fineRoundTrip() {
+        val t = "5mp 25cm drobno rąbane"
+        val p = OrderTitle.parse(t, Assortment.DREWNO)
+        assertTrue(p.fine); assertEquals("5mp", p.amount); assertEquals("25cm", p.length)
+        assertEquals(t, p.title)
+        assertEquals("5mp 25cm", OrderTitle(Assortment.DREWNO, "5mp", "25cm").title)
+        assertEquals("25cm", TitleParts.parse("5MP 25cm Drobno Rabane").length)
+        assertEquals("5mp", TitleParts.parse(t).amount)
+        assertEquals(5.0, Stats.mp(t), 0.0)
+        assertEquals(Assortment.DREWNO, Assortment.ofTitle(t))
+    }
+    @Test fun dryWetRoundTrip() {
+        for (d in listOf("suche", "mokre")) {
+            val t = "3pal 25cm $d"
+            val p = OrderTitle.parse(t, Assortment.PALETY)
+            assertEquals(d, p.dry); assertEquals("3", p.palQty); assertEquals("25cm", p.length); assertEquals(t, p.title)
+            assertEquals(3.0, Assortment.pallets(t), 0.0)
+        }
+        assertEquals("", OrderTitle.parse("3pal 25cm", Assortment.PALETY).dry)
+    }
+}

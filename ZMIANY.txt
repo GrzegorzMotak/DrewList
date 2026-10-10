@@ -1,6 +1,13 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.38 (versionCode 39) – 2026-10-10
+- Drewno: pod wyborem długości przełącznik „Drobno rąbane” (formularz zamówienia i formularz w oknie połączenia). Po włączeniu tytuł
+  to np. „5mp 25cm drobno rąbane” – widać to wszędzie, gdzie jest tytuł (kafelek, karta przy połączeniu, ekran blokady, historia klienta, Kasa).
+- Palety: dwa przyciski „Suche” / „Mokre” (jeden zawsze wybrany, domyślnie Suche) w obu formularzach; tytuł np. „3pal 25cm suche”.
+- Zapis w tytule zadania (synchronizuje się z Google Tasks); istniejące zamówienia z „drobno rąbane” / „suche” / „mokre” są rozpoznawane
+  przy edycji, a parsowanie mp/długości/uwag działa jak dotąd. „Uzupełnij” i podpowiedzi z zamówień klienta przenoszą oba ustawienia.
+
 v1.37 (versionCode 38) – 2026-10-10
 - Czarna lista: w menu ⋮ kafelka „Dodaj do czarnej listy” (okno z opisem powodu, wielolinijkowe; dla wszystkich numerów zamówienia),
   a dla numeru już na liście „Edytuj powód” i „Usuń z czarnej listy”. Lista jest lokalna, po znormalizowanym numerze,

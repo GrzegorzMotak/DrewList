@@ -580,6 +580,17 @@ object CallOverlay {
         gDrewno.addView(label("Długość"))
         val (lengthRow, lengthValue, lengthSet) = choiceRow(TitleParts.LENGTHS)
         gDrewno.addView(lengthRow)
+        // „Drobno rąbane” – przełącznik pod długością
+        var fine = false
+        val finePill = pill(ctx, "Drobno rąbane", pal.surface, pal.onTonal)
+        fun refreshFine() {
+            finePill.text = if (fine) "✓ Drobno rąbane" else "Drobno rąbane"
+            finePill.background = rounded(ctx, if (fine) pal.primary else pal.surface, 8, if (fine) null else pal.outline)
+            finePill.setTextColor(if (fine) pal.onPrimary else pal.onTonal)
+        }
+        finePill.setOnClickListener { fine = !fine; refreshFine() }
+        refreshFine()
+        gDrewno.addView(finePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 8) })
         // Palety: ilość sztuk + długość
         gPal.addView(label("Ilość palet (szt.)"))
         val palField = input("np. 6", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
@@ -587,6 +598,22 @@ object CallOverlay {
         gPal.addView(label("Długość"))
         val (length2Row, length2Value, length2Set) = choiceRow(TitleParts.LENGTHS)
         gPal.addView(length2Row)
+        // Palety: Suche / Mokre (dwa przyciski, jeden wybrany)
+        gPal.addView(label("Rodzaj"))
+        var dry = "suche"
+        val dryPills = listOf("suche" to "Suche", "mokre" to "Mokre").map { (k, l) -> k to pill(ctx, l, pal.surface, pal.onTonal) }
+        fun refreshDry() = dryPills.forEach { (k, v) ->
+            val on = k == dry
+            v.background = rounded(ctx, if (on) pal.primary else pal.surface, 8, if (on) null else pal.outline)
+            v.setTextColor(if (on) pal.onPrimary else pal.onTonal)
+        }
+        val dryRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
+        dryPills.forEachIndexed { i, (k, v) ->
+            v.setOnClickListener { dry = k; refreshDry() }
+            dryRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 6) })
+        }
+        refreshDry()
+        gPal.addView(dryRow)
         // Ścinki: ilość (mp)
         gScinki.addView(label("Ilość ścinek (mp)"))
         val (amount2Row, amount2Value, amount2Set) = choiceRow(TitleParts.AMOUNTS)
@@ -632,8 +659,8 @@ object CallOverlay {
             assortment = a; refreshAssortment()
             val ot = OrderTitle.parse(title, a)
             when (a) {
-                Assortment.DREWNO -> { amountSet(ot.amount); lengthSet(ot.length) }
-                Assortment.PALETY -> { palField.setText(ot.palQty); length2Set(ot.length) }
+                Assortment.DREWNO -> { amountSet(ot.amount); lengthSet(ot.length); fine = ot.fine; refreshFine() }
+                Assortment.PALETY -> { palField.setText(ot.palQty); length2Set(ot.length); dry = ot.dry.ifBlank { "suche" }; refreshDry() }
                 Assortment.SCINKI -> amount2Set(ot.amount)
                 Assortment.INNE -> { descField.setText(ot.desc); iqtyField.setText(ot.qty); iunitField.setText(ot.unit) }
             }
@@ -802,8 +829,8 @@ object CallOverlay {
         var allOpenOrders: List<Order> = emptyList()
         var freeDate: java.time.LocalDate? = null
         fun currentTitle(): String = when (assortment) {
-            Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()))
-            Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim())
+            Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine)
+            Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry)
             Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
             Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
         }.title
@@ -984,8 +1011,8 @@ object CallOverlay {
 
         val doSave = {
             val t = when (assortment) {
-                Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()))
-                Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim())
+                Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine)
+                Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry)
                 Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
                 Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
             }.title
