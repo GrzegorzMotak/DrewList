@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.44 (versionCode 45) – w przygotowaniu
+- Kilka numerów i adresów: przycisk „+” obok pola telefonu i adresu (formularz zamówienia i okno połączenia) dodaje kolejne pole (max 4, numeryczna klawiatura dla telefonów), dodatkowe pola mają „×”. Pierwszy numer/adres jest podstawowy (przycisk Zadzwoń, SIM, ostrzeżenia, historia, dojazd/dostawa, domyślna nawigacja). Numery zapisują się po przecinku jak dotąd; adresy w jednej linii „Adres:” rozdzielone „ / ” (zgodnie wstecz). Przy edycji pola uzupełniają się wszystkimi zapisanymi wartościami. Na kafelku adres z „(+N)”, a dotknięcie pokazuje wybór adresu do nawigacji. Okno połączenia, powiadomienie i ekran blokady nawigują do adresu podstawowego.
+- Formularz zamówienia i okno połączenia: pole „Opis VIP” jest w tym samym wierszu obok przycisku VIP (przycisk po lewej, małe pole wypełnia resztę). W formularzu zamówienia pole jest zawsze widoczne, a wpisanie opisu włącza VIP; w oknie połączenia pole pojawia się po włączeniu VIP. Wybór koloru VIP jest tuż pod spodem.
+
 v1.43 (versionCode 44) – w przygotowaniu
 - Kafelek, okno połączenia, historia: kolejność etykiet = ostrzeżenie (⚠ tekst, pełny, zawija się), VIP (z opisem małymi literami), dokument (Paragon/Faktura/NIP), cena, dostawa; potem ilość/długość/drobno rąbane/suche-mokre. Nic nie jest ucinane, kafelek rośnie. Karta na ekranie blokady pokazuje też dostawę.
 - Menu ⋮ kafelka: „Historia klienta” pokazuje się zawsze, gdy zamówienie ma numer (także z notatek/tytułu, gdy kolumna telefonu jest pusta).

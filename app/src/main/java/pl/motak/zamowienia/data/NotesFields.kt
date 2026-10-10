@@ -206,7 +206,20 @@ object NotesFields {
     }
 
     /** Adres: jawny albo pierwsza niepusta linia notatek bez numerów telefonu. */
-    fun address(notes: String?): String? = explicitAddress(notes) ?: derivedLine(notes)?.second
+    fun address(notes: String?): String? =
+        (explicitAddress(notes)?.let { splitAddresses(it).firstOrNull() ?: it }) ?: derivedLine(notes)?.second
+
+    /** Kilka adresów w jednej linii "Adres:" rozdziela " / " (pierwszy = podstawowy). */
+    const val ADDR_SEP = " / "
+    fun splitAddresses(raw: String?): List<String> =
+        raw.orEmpty().split(ADDR_SEP).map { it.trim() }.filter { it.isNotEmpty() }
+    fun joinAddresses(list: List<String>): String = list.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(ADDR_SEP)
+
+    /** Wszystkie adresy zamówienia (podstawowy pierwszy). */
+    fun addresses(notes: String?): List<String> {
+        val e = explicitAddress(notes)
+        return if (e != null) splitAddresses(e) else listOfNotNull(derivedLine(notes)?.second)
+    }
 
     fun isAddressDerived(notes: String?): Boolean = explicitAddress(notes) == null && derivedLine(notes) != null
 
@@ -217,7 +230,7 @@ object NotesFields {
     /** Ustawia / usuwa linię "Adres: ..." (na początku notatek). */
     fun withAddress(notes: String, address: String?): String {
         val rest = withoutAddressLine(notes)
-        val a = address?.trim()?.replace('\n', ' ').orEmpty()
+        val a = joinAddresses(splitAddresses(address?.replace('\n', ' ')))
         if (a.isEmpty()) return rest
         return if (rest.isEmpty()) "Adres: $a" else "Adres: $a\n$rest"
     }

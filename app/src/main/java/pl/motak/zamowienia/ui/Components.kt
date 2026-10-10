@@ -422,9 +422,19 @@ fun FitText(text: String, style: androidx.compose.ui.text.TextStyle, modifier: M
 /** Duże przyciski na całą szerokość: telefon (akcent, cały numer) | adres (antracyt, do 2 linii). */
 @Composable
 fun ContactRow(phone: String?, address: String?, modifier: Modifier = Modifier,
-               onDial: ((String) -> Unit)? = null, onNavigate: ((String) -> Unit)? = null, others: List<String> = emptyList()) {
+               onDial: ((String) -> Unit)? = null, onNavigate: ((String) -> Unit)? = null, others: List<String> = emptyList(), allAddresses: List<String> = emptyList()) {
     if (phone.isNullOrBlank() && address.isNullOrBlank()) return
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    var pickAddr by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (pickAddr) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { pickAddr = false },
+        title = { Text("Nawiguj do…") },
+        text = { Column { allAddresses.forEachIndexed { i, a ->
+            androidx.compose.material3.TextButton(onClick = { pickAddr = false; onNavigate?.invoke(a) ?: pl.motak.zamowienia.call.Actions.navigate(ctx, a) }, modifier = Modifier.fillMaxWidth()) {
+                Text((if (i == 0) "" else "${i + 1}. ") + a, Modifier.fillMaxWidth(), maxLines = 2)
+            } } } },
+        confirmButton = {}, dismissButton = { androidx.compose.material3.TextButton(onClick = { pickAddr = false }) { Text("Anuluj") } },
+    )
     val p = LocalAppPalette.current
     Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!phone.isNullOrBlank()) ActionTile(
@@ -436,8 +446,8 @@ fun ContactRow(phone: String?, address: String?, modifier: Modifier = Modifier,
             trailing = if (others.isEmpty()) null else ({ OtherNumbers(others, pc(p.phoneLine)) { n -> onDial?.invoke(n) ?: pl.motak.zamowienia.call.Actions.dial(ctx, n) } }),
         )
         if (!address.isNullOrBlank()) ActionTile(
-            Icons.Default.LocationOn, address, pc(p.addrFill), MaterialTheme.colorScheme.onSurface,
-            onClick = { onNavigate?.invoke(address) ?: pl.motak.zamowienia.call.Actions.navigate(ctx, address) },
+            Icons.Default.LocationOn, if (allAddresses.size > 1) "$address (+${allAddresses.size - 1})" else address, pc(p.addrFill), MaterialTheme.colorScheme.onSurface,
+            onClick = { if (allAddresses.size > 1) pickAddr = true else onNavigate?.invoke(address) ?: pl.motak.zamowienia.call.Actions.navigate(ctx, address) },
             modifier = Modifier.weight(1f).fillMaxHeight(), contentDescription = "Nawiguj",
             iconTint = pc(p.addrLine), border = pc(p.addrLine), borderWidth = 1.5.dp, maxLines = 2,
         )

@@ -794,7 +794,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 val phone = numbers.firstOrNull()
                 val address = info.address
                 if (phone != null || address != null) {
-                    ContactRow(phone, address, Modifier.padding(top = if (ts == TileSize.COMPACT) 2.dp else 4.dp), others = numbers.drop(1))
+                    ContactRow(phone, address, Modifier.padding(top = if (ts == TileSize.COMPACT) 2.dp else 4.dp), others = numbers.drop(1), allAddresses = info.addresses)
                 }
                 // plakietki: bez "Do realizacji" (oczywiste)
                 val payLater = o.isPayLater && !o.isCancelled
@@ -1072,6 +1072,7 @@ data class PageModel(val groups: List<pl.motak.zamowienia.data.OrderGroup>, val 
 class TileInfo(
     val numbers: List<String>, val doc: pl.motak.zamowienia.data.DocInfo?, val address: String?, val vip: Boolean, val price: Double?, val delivery: Double?, val office: Boolean,
     val preview: String, val fullText: String, val completed: java.time.Instant?, val vipDesc: String? = null, val vipColor: pl.motak.zamowienia.data.VipColor = pl.motak.zamowienia.data.VipColor.ORANGE,
+    val addresses: List<String> = emptyList(),
 ) {
     companion object {
         fun of(o: Order): TileInfo {
@@ -1090,6 +1091,7 @@ class TileInfo(
                     ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }) else null,
                 pl.motak.zamowienia.data.NotesFields.vipDesc(n),
                 pl.motak.zamowienia.data.NotesFields.vipColor(n),
+                pl.motak.zamowienia.data.NotesFields.addresses(n),
             )
         }
     }

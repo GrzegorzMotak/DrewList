@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
@@ -521,23 +522,21 @@ fun EditOrderContent(
                 }
             }
             Spacer(Modifier.height(2.dp))
-            OutlinedTextField(
-                form.phone, { form.phone = it }, Modifier.fillMaxWidth(),
-                label = { Text("Telefon (kilka numerów po przecinku)") },
-                leadingIcon = { Icon(Icons.Default.Phone, null) },
-                singleLine = true, shape = MaterialTheme.shapes.small,
+            MultiRowField(
+                value = form.phone, onValue = { form.phone = it }, sep = ",", joiner = ", ", max = 4,
+                label = { n -> if (n == 0) "Telefon" else "Telefon ${n + 1}" },
+                icon = Icons.Default.Phone, addDescription = "Dodaj kolejny numer",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
             client?.let { ClientSuggestionCard(it, onRepeat) }
             val derived = if (form.address.isBlank()) NotesFields.address(form.notes) else null
-            OutlinedTextField(
-                form.address, { form.address = it }, Modifier.fillMaxWidth(),
-                label = { Text("Adres") },
-                supportingText = if (addressAuto) { { Text("Z poprzedniego zamówienia klienta") } } else null,
-                placeholder = derived?.let { d -> { Text("z uwag: $d", maxLines = 1) } },
-                leadingIcon = { Icon(Icons.Default.LocationOn, null) },
-                singleLine = true, shape = MaterialTheme.shapes.small,
+            MultiRowField(
+                value = form.address, onValue = { form.address = it }, sep = NotesFields.ADDR_SEP, joiner = NotesFields.ADDR_SEP, max = 4,
+                label = { n -> if (n == 0) "Adres" else "Adres ${n + 1}" },
+                icon = Icons.Default.LocationOn, addDescription = "Dodaj kolejny adres",
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                supporting = { n -> if (n == 0 && addressAuto) "Z poprzedniego zamówienia klienta" else null },
+                placeholder = { n -> if (n == 0) derived?.let { "z uwag: $it" } else null },
             )
             if (distText != null) {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -599,13 +598,19 @@ fun EditOrderContent(
             if (vehicleWarn) pl.motak.zamowienia.data.DeliveryCar.warning(Capacity.mpOf(form.title), vSel)?.let {
                 Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 val vipCol = androidx.compose.ui.graphics.Color(form.vipColor.argb)
                 androidx.compose.material3.FilterChip(
                     selected = form.vip, onClick = { form.vip = !form.vip }, label = { Text("VIP") },
                     leadingIcon = if (form.vip) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = vipCol) } } else null,
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = vipCol.copy(alpha = 0.22f), selectedLabelColor = vipCol),
                     border = FilterChipDefaults.filterChipBorder(enabled = true, selected = form.vip, selectedBorderColor = vipCol),
+                )
+                OutlinedTextField(
+                    form.vipDesc, { form.vipDesc = it.replace('\n', ' '); if (it.isNotBlank()) form.vip = true }, Modifier.weight(1f),
+                    placeholder = { Text("Opis VIP, np. teść") },
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    singleLine = true, shape = MaterialTheme.shapes.small,
                 )
             }
             if (form.vip) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -618,11 +623,6 @@ fun EditOrderContent(
                     )
                 }
             }
-            if (form.vip) OutlinedTextField(
-                form.vipDesc, { form.vipDesc = it.replace('\n', ' ') }, Modifier.fillMaxWidth(),
-                label = { Text("Opis VIP (opcjonalnie)") }, placeholder = { Text("np. teść") },
-                singleLine = true, shape = MaterialTheme.shapes.small,
-            )
             // ostrzeżenie o kliencie: wpisany tekst pokazuje się na kafelku i przy połączeniu; puste = brak ostrzeżenia
             OutlinedTextField(
                 form.warning, { form.warning = it.replace('\n', ' ') }, Modifier.fillMaxWidth(),
@@ -843,6 +843,47 @@ fun AssortmentPicker(value: Assortment, onChange: (Assortment) -> Unit) {
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             Assortment.values().forEach { a ->
                 DropdownMenuItem(text = { Text(a.label) }, onClick = { onChange(a); expanded = false })
+            }
+        }
+    }
+}
+
+
+/**
+ * Pole z kilkoma wierszami zapisanymi w jednym tekście (oddzielonymi [sep]); przycisk „+” dodaje kolejny wiersz
+ * (do [max]), każdy dodatkowy ma „×”. Pierwszy wiersz jest podstawowy i nie da się go usunąć.
+ */
+@Composable
+fun MultiRowField(
+    value: String, onValue: (String) -> Unit, sep: String, joiner: String, max: Int,
+    label: (Int) -> String, icon: androidx.compose.ui.graphics.vector.ImageVector, addDescription: String,
+    keyboardOptions: KeyboardOptions,
+    supporting: (Int) -> String? = { null }, placeholder: (Int) -> String? = { null },
+) {
+    val rows = value.split(sep).map { it.removePrefix(" ") }.ifEmpty { listOf("") }
+    fun commit(l: List<String>) = onValue(l.joinToString(joiner))
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        rows.forEachIndexed { i, text ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(
+                    text, { v -> commit(rows.toMutableList().also { it[i] = v.replace(sep.trim(), if (sep.trim() == ",") "" else sep.trim()) }) },
+                    Modifier.weight(1f),
+                    label = { Text(label(i)) },
+                    leadingIcon = { Icon(icon, null) },
+                    supportingText = supporting(i)?.let { t -> { Text(t) } },
+                    placeholder = placeholder(i)?.let { t -> { Text(t, maxLines = 1) } },
+                    singleLine = true, shape = MaterialTheme.shapes.small, keyboardOptions = keyboardOptions,
+                )
+                if (i == 0) {
+                    androidx.compose.material3.FilledTonalIconButton(
+                        onClick = { if (rows.size < max) commit(rows + "") },
+                        enabled = rows.size < max && rows.last().isNotBlank(),
+                    ) { Icon(Icons.Default.Add, addDescription) }
+                } else {
+                    androidx.compose.material3.IconButton(onClick = { commit(rows.toMutableList().also { it.removeAt(i) }) }) {
+                        Icon(Icons.Default.Close, "Usuń")
+                    }
+                }
             }
         }
     }

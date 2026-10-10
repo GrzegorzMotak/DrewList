@@ -728,7 +728,38 @@ object CallOverlay {
 
         // telefon (numer dzwoniącego), adres (stały klient), uwagi
         val phoneField = input("Telefon (kilka numerów po przecinku)", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply { setText(PhoneUtils.pretty(number)) }
-        quick.addView(label("Telefon")); quick.addView(phoneField, fieldLp())
+        // „+” obok pola: kolejne pola (klawiatura jak w głównym), max 4; pierwsze pole = podstawowe
+        fun multiRows(primary: EditText, hintBase: String, type: Int, max: Int): Pair<LinearLayout, () -> List<String>> {
+            val extras = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            val fields = mutableListOf<EditText>()
+            val plus = pill(ctx, "+", pal.surface, pal.primary).apply {
+                background = rounded(ctx, pal.surface, 8, pal.primary); gravity = Gravity.CENTER; textSize = 20f; setPadding(0, 0, 0, 0)
+            }
+            fun refreshPlus() { plus.alpha = if (fields.size + 1 < max) 1f else 0.4f }
+            fun addRow(text: String = "") {
+                if (fields.size + 1 >= max) return
+                val et = input("$hintBase ${fields.size + 2}", type).apply { setText(text) }
+                val rm = pill(ctx, "×", pal.surface, pal.sub).apply { gravity = Gravity.CENTER; textSize = 20f; setPadding(0, 0, 0, 0) }
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                row.addView(et, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(rm, LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48)).apply { leftMargin = dp(ctx, 6) })
+                rm.setOnClickListener { fields.remove(et); extras.removeView(row); refreshPlus() }
+                fields.add(et); extras.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 6) })
+                refreshPlus()
+                et.requestFocus()
+            }
+            plus.setOnClickListener { addRow() }
+            val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            (primary.parent as? ViewGroup)?.removeView(primary)
+            top.addView(primary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            top.addView(plus, LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48)).apply { leftMargin = dp(ctx, 6) })
+            val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            box.addView(top); box.addView(extras)
+            refreshPlus()
+            return box to { fields.map { it.text.toString().trim() }.filter { it.isNotEmpty() } }
+        }
+        val (phoneBox, extraPhones) = multiRows(phoneField, "Telefon", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 4)
+        quick.addView(label("Telefon")); quick.addView(phoneBox, fieldLp())
         val addressField = input("Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)
         val addressHint = TextView(ctx).apply { textSize = 12f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 4), 0, 0, dp(ctx, 6)) }
         var autoAddress: String? = null
@@ -748,7 +779,8 @@ object CallOverlay {
         }
         addressFieldRef[0] = addressField
         phoneFieldRef[0] = phoneField
-        quick.addView(label("Adres")); quick.addView(addressField, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val (addressBox, extraAddresses) = multiRows(addressField, "Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS, 4)
+        quick.addView(label("Adres")); quick.addView(addressBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         quick.addView(addressHint)
         // ---- dojazd: odległość od bazy i dopłata (wyszukiwanie z opóźnieniem, w tle; błędy po cichu)
         var overlayKm: Int? = null
@@ -912,9 +944,13 @@ object CallOverlay {
         }
         val starVipRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
         starVipRow.addView(starPill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f))
-        starVipRow.addView(vipPill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
         quick.addView(starVipRow)
-        quick.addView(vipDescField, fieldLp())
+        // przycisk VIP po lewej, obok niego pole „Opis VIP” (wypełnia resztę wiersza; widoczne gdy VIP włączony)
+        val vipRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(ctx, 8)) }
+        vipRow.addView(vipPill, LinearLayout.LayoutParams(dp(ctx, 96), dp(ctx, 44)))
+        vipDescField.hint = "Opis VIP (opcjonalnie)"
+        vipRow.addView(vipDescField, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
+        quick.addView(vipRow)
         quick.addView(vipColorRow)
         quick.addView(label("Cena (zł)")); quick.addView(priceField, fieldLp())
         // dostawa (transport) i auto: małe do 5 mp / duże do 10 mp
@@ -1074,8 +1110,8 @@ object CallOverlay {
             } else {
                 save.isEnabled = false
                 save.alpha = 0.5f
-                val phone = phoneField.text.toString().trim().ifBlank { number }
-                val addrText = addressField.text.toString().trim().ifBlank { null }
+                val phone = (listOf(phoneField.text.toString().trim().ifBlank { number }) + extraPhones()).joinToString(", ")
+                val addrText = NotesFields.joinAddresses(listOf(addressField.text.toString()) + extraAddresses()).ifBlank { null }
                 val warningText = warningField.text.toString()
                 val order = Order(
                     title = t,
