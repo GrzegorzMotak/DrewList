@@ -39,6 +39,12 @@ object Blacklist {
     /** Dodaje lub zmienia powód (zachowuje datę dodania przy edycji). */
     fun put(ctx: Context, rawNumber: String?, reason: String) {
         val n = PhoneUtils.normalize(rawNumber) ?: return
+        putLocal(ctx, n, reason)
+        WarningNotes.propagate(ctx, n, reason.trim())
+    }
+
+    /** Tylko lokalnie (bez zapisu do notatek zadań) – np. import ostrzeżenia z notatek po synchronizacji. */
+    fun putLocal(ctx: Context, n: String, reason: String) {
         val at = get(ctx, n)?.addedAt ?: System.currentTimeMillis()
         sp(ctx).edit().putString(n, encode(reason.trim(), at)).apply()
         version.value++
@@ -48,6 +54,7 @@ object Blacklist {
         val n = PhoneUtils.normalize(rawNumber) ?: return
         sp(ctx).edit().remove(n).apply()
         version.value++
+        WarningNotes.propagate(ctx, n, null)
     }
 
     internal fun encode(reason: String, at: Long) = JSONObject().put("reason", reason).put("at", at).toString()

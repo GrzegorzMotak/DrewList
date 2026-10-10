@@ -12,7 +12,13 @@ v1.39 (versionCode 40) – 2026-10-10
 - „Czarna lista” przemianowana na „Ostrzeżenie” w całym interfejsie: menu kafelka „Dodaj / Edytuj / Usuń ostrzeżenie”, baner „⚠ OSTRZEŻENIE” + powód
   (okno połączenia, powiadomienie, ekran blokady), plakietka „Ostrzeżenie” (kafelki, historia klienta, dzisiejsze połączenia), ekran i pozycja
   menu „Ostrzeżenia”. Kolor zmieniony na pomarańczowo-czerwony. Dane i klucz kopii JSON bez zmian – istniejące wpisy zostają.
-- Testy: NoDueShortcutTest (kolejność grup, indeks sekcji „Bez terminu”).
+- Dane klienta w notatkach zadań (Google Tasks): oprócz VIP / Dokument / NIP / Firma (jak dotąd) ostrzeżenie zapisuje się jako ukryta linia
+  „Ostrzeżenie: powód” – przetrwa reinstalację i widać je na innych urządzeniach. Dodanie/zmiana trafia do otwartych zamówień klienta
+  (albo najnowszego), usunięcie czyści linię ze wszystkich jego zamówień. Po synchronizacji brakujące lokalnie ostrzeżenia są importowane
+  (wpis lokalny ma pierwszeństwo). Stare notatki bez tej linii działają jak dotąd; numer telefonu w notatkach bez zmian.
+- Nowe zamówienie: po wpisaniu znanego numeru formularz sam uzupełnia (tylko puste pola, bez zapisu) VIP oraz dokument (paragon/faktura, NIP, firma)
+  z notatek najnowszych zamówień klienta, a ostrzeżenie z notatek pojawia się w podpowiedzi klienta.
+- Testy: NoDueShortcutTest, WarningNotesTest (kolejność grup, indeks sekcji „Bez terminu”).
 
 v1.38 (versionCode 39) – 2026-10-10
 - Drewno: pod wyborem długości przełącznik „Drobno rąbane” (formularz zamówienia i formularz w oknie połączenia). Po włączeniu tytuł

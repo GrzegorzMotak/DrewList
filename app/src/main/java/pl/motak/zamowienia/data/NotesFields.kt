@@ -63,7 +63,7 @@ object NotesFields {
         } else applyPay(base, notes, mode == PayMode.LATER)
 
     // ---- VIP, cena własna, asortyment „Inne” (ukryte linie)
-    private val extraLine = Regex("""^\s*(?:(?:vip|cena|asortyment|km|dokument|nip|firma)\s*:.*|dostawa\s*:\s*[\d\s.,]+(?:zł)?\s*|auto\s*:\s*(?:małe|duże|male|duze)\s*)$""", RegexOption.IGNORE_CASE)
+    private val extraLine = Regex("""^\s*(?:(?:vip|cena|asortyment|km|dokument|nip|firma|ostrzeżenie)\s*:.*|dostawa\s*:\s*[\d\s.,]+(?:zł)?\s*|auto\s*:\s*(?:małe|duże|male|duze)\s*)$""", RegexOption.IGNORE_CASE)
     private val deliveryLine = Regex("""^\s*dostawa\s*:\s*([\d\s.,]+?)\s*(?:zł)?\s*$""", RegexOption.IGNORE_CASE)
     private val vehicleLine = Regex("""^\s*auto\s*:\s*(małe|duże|male|duze)\s*$""", RegexOption.IGNORE_CASE)
     private val vipLine = Regex("""^\s*vip\s*:\s*tak\s*$""", RegexOption.IGNORE_CASE)
@@ -78,6 +78,16 @@ object NotesFields {
         val kind = DocKind.of(lineValue(notes, docLine)) ?: return null
         if (kind == DocKind.RECEIPT) return DocInfo(kind)
         return DocInfo(kind, Nip.digits(lineValue(notes, nipLine)).takeIf { it.isNotEmpty() }, lineValue(notes, firmaLine))
+    }
+    private val warningLine = Regex("""^\s*ostrzeżenie\s*:\s*(.*?)\s*$""", RegexOption.IGNORE_CASE)
+    /** Ostrzeżenie klienta z ukrytej linii „Ostrzeżenie: powód” (null = brak linii; "" = bez opisu). */
+    fun warning(notes: String?): String? = notes.orEmpty().lineSequence().firstNotNullOfOrNull { warningLine.matchEntire(it)?.groupValues?.get(1) }
+    /** Ustawia (reason != null) albo usuwa (null) linię ostrzeżenia; reszta notatek bez zmian. Linia w jednej linii. */
+    fun withWarning(notes: String, reason: String?): String {
+        val rest = notes.lineSequence().filterNot { warningLine.matches(it) }.joinToString("\n")
+        if (reason == null) return rest
+        val line = "Ostrzeżenie: " + reason.replace(Regex("\\s*[\\r\\n]+\\s*"), " / ").trim()
+        return if (rest.isBlank()) line else line + "\n" + rest
     }
     fun isVip(notes: String?) = notes.orEmpty().lineSequence().any { vipLine.matches(it) }
     /** Odległość od bazy w km (ukryta linia „Km: 30”). */

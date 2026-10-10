@@ -195,6 +195,7 @@ class SyncRepository(private val context: Context) {
                     dirty = false,
                     deleted = false,
                 )
+                pl.motak.zamowienia.data.WarningNotes.importFrom(context, listOf(merged))
                 if (local == merged) continue
                 val localId = if (local == null) dao.insert(merged) else { dao.update(merged); local.localId }
                 // lokalne statystyki (nie są wysyłane do Google)

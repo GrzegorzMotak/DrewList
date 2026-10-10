@@ -235,6 +235,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     // stały klient: podpowiedzi po wpisaniu numeru (tylko nowe zamówienie)
     var client by remember { mutableStateOf<ClientSuggestion?>(null) }
     var autoAddress by remember { mutableStateOf<String?>(null) }
+    var autoClientFor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var autoFilledFor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(form.phone, ready) {
         if (id != null || !ready) return@LaunchedEffect
@@ -255,6 +256,23 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 val (a, len) = pl.motak.zamowienia.data.CallsToday.prefillFrom(e.title, e.assortment)
                 form.assortment = a
                 if (a != Assortment.INNE) form.setLength(len)
+            }
+        }
+        // dane klienta z notatek najnowszego zamówienia: VIP, dokument (paragon / faktura + NIP + firma) – tylko do pustych pól, bez zapisu
+        if (h != null && autoClientFor != n) {
+            autoClientFor = n
+            val latest = h.entries.firstOrNull { it.kind != pl.motak.zamowienia.data.HistoryEntry.Kind.CANCELLED } ?: h.entries.firstOrNull()
+            if (latest != null) {
+                if (latest.vip && !form.vip) form.vip = true
+                val d = h.entries.firstOrNull { it.doc != null }?.doc
+                if (d != null && form.docKind == null && form.nip.isBlank() && form.firma.isBlank()) {
+                    form.docKind = d.kind; form.nip = d.nip?.let { pl.motak.zamowienia.data.Nip.format(it) }.orEmpty(); form.firma = d.firma.orEmpty()
+                }
+            }
+            // ostrzeżenie z notatek zadań (np. po reinstalacji) – lokalny wpis ma pierwszeństwo
+            h.entries.firstNotNullOfOrNull { it.warning }?.let { w ->
+                val app = vm.getApplication<android.app.Application>()
+                if (!Blacklist.isListed(app, n)) Blacklist.putLocal(app, pl.motak.zamowienia.data.PhoneUtils.normalize(n) ?: n, w)
             }
         }
         client = if (h == null && name == null && !Blacklist.isListed(vm.getApplication<android.app.Application>(), n)) null else ClientSuggestion(name, h, n)

@@ -1,0 +1,30 @@
+package pl.motak.zamowienia
+
+import org.junit.Assert.*
+import org.junit.Test
+import pl.motak.zamowienia.data.*
+
+class WarningNotesTest {
+    @Test fun roundTrip() {
+        val n = "Tel: 600 123 456\nAdres: Gorlice"
+        val w = NotesFields.withWarning(n, "nie płaci\nnie odbiera")
+        assertEquals("nie płaci / nie odbiera", NotesFields.warning(w))
+        assertTrue(w.contains("Tel: 600 123 456"))
+        assertEquals(n, NotesFields.withWarning(w, null))
+        assertNull(NotesFields.warning(n))
+        assertEquals("", NotesFields.warning("Ostrzeżenie:"))
+    }
+    @Test fun replacesExistingAndHiddenFromPreview() {
+        val w = NotesFields.withWarning(NotesFields.withWarning("x", "a"), "b")
+        assertEquals(1, w.lines().count { it.startsWith("Ostrzeżenie") })
+        assertEquals("b", NotesFields.warning(w))
+        assertEquals("x", NotesFields.withoutExtra(w))
+    }
+    @Test fun targets() {
+        val open = Order(localId = 1, notes = "", status = Order.STATUS_OPEN)
+        val done = Order(localId = 2, notes = "Ostrzeżenie: a", status = Order.STATUS_DONE)
+        assertEquals(listOf(1L), WarningNotes.targets(listOf(open, done), "x").map { it.localId })
+        assertEquals(listOf(2L), WarningNotes.targets(listOf(done), "x").map { it.localId })
+        assertEquals(listOf(2L), WarningNotes.targets(listOf(open, done), null).map { it.localId })
+    }
+}

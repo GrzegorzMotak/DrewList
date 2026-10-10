@@ -40,7 +40,11 @@ class OrderRepository(private val context: Context) {
             NotesFields.completed(base) ?: order.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() } ?: now
         // "Dodano:" tylko gdy już był albo nowe zamówienie; "Zrealizowano:" zawsze przy ukończeniu
         val createdForNotes = if (NotesFields.created(base) != null || order.localId == 0L) created else null
-        val notes = NotesFields.withStar(NotesFields.withDates(notesWithPhone(base, phone), createdForNotes, completed), order.starred)
+        var notes = NotesFields.withStar(NotesFields.withDates(notesWithPhone(base, phone), createdForNotes, completed), order.starred)
+        // ostrzeżenie klienta: lokalny wpis ma pierwszeństwo; bez niego zostaje linia zapisana w bazie (formularz jej nie zna)
+        val warnNow = Blacklist.forNumbers(context, PhoneUtils.phonesColumn(order.title, notes).let { PhoneUtils.fromColumn(it) })?.reason
+            ?: NotesFields.warning(order.notes) ?: if (order.localId != 0L) dao.byId(order.localId)?.let { NotesFields.warning(it.notes) } else null
+        if (warnNow != null) notes = NotesFields.withWarning(notes, warnNow)
         val o = order.copy(
             createdAt = created?.toString(),
             notes = notes,
