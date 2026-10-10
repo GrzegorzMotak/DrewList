@@ -5,6 +5,11 @@ import kotlinx.coroutines.flow.Flow
 import pl.motak.zamowienia.sync.SyncWorker
 
 class OrderRepository(private val context: Context) {
+    companion object {
+        /** Znacznik „nie zmieniaj ostrzeżenia” (porównywany referencją, nie wartością). */
+        val KEEP_WARNING: String = String(charArrayOf('k', 'e', 'e', 'p'))
+    }
+
     private val dao = AppDatabase.get(context).orders()
     private val prefs = Prefs(context)
 
@@ -30,7 +35,7 @@ class OrderRepository(private val context: Context) {
         return if (notes.isBlank()) line else "$line\n$notes"
     }
 
-    suspend fun save(order: Order, phone: String? = null, syncNow: Boolean = true): Long {
+    suspend fun save(order: Order, phone: String? = null, syncNow: Boolean = true, warning: String? = KEEP_WARNING): Long {
         // "Do realizacji" nigdy nie jest rezygnacją – usuń linię statusu
         val base = if (order.isCompleted) order.notes else NotesFields.withoutStatusLine(order.notes)
         val now = java.time.Instant.now()
@@ -40,11 +45,19 @@ class OrderRepository(private val context: Context) {
             NotesFields.completed(base) ?: order.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() } ?: now
         // "Dodano:" tylko gdy już był albo nowe zamówienie; "Zrealizowano:" zawsze przy ukończeniu
         val createdForNotes = if (NotesFields.created(base) != null || order.localId == 0L) created else null
+        var warnPropagate: List<Pair<String, String?>> = emptyList()
         var notes = NotesFields.withStar(NotesFields.withDates(notesWithPhone(base, phone), createdForNotes, completed), order.starred)
         // ostrzeżenie klienta: lokalny wpis ma pierwszeństwo; bez niego zostaje linia zapisana w bazie (formularz jej nie zna)
         val warnNow = Blacklist.forNumbers(context, PhoneUtils.phonesColumn(order.title, notes).let { PhoneUtils.fromColumn(it) })?.reason
             ?: NotesFields.warning(order.notes) ?: if (order.localId != 0L) dao.byId(order.localId)?.let { NotesFields.warning(it.notes) } else null
-        if (warnNow != null) notes = NotesFields.withWarning(notes, warnNow)
+        if (warning !== KEEP_WARNING) {
+            // tekst z formularza: pusty = usuń ostrzeżenie klienta, niepusty = zapisz (lokalnie + linia w notatkach)
+            val nums = PhoneUtils.fromColumn(PhoneUtils.phonesColumn(order.title, notes))
+            val w = warning?.replace(Regex("\\s*[\\r\\n]+\\s*"), " / ")?.trim().orEmpty()
+            nums.forEach { if (w.isEmpty()) Blacklist.removeLocal(context, it) else Blacklist.putLocal(context, it, w) }
+            notes = NotesFields.withWarning(notes, w.ifEmpty { null })
+            warnPropagate = nums.map { it to w.ifEmpty { null } }
+        } else if (warnNow != null) notes = NotesFields.withWarning(notes, warnNow)
         val o = order.copy(
             createdAt = created?.toString(),
             notes = notes,
@@ -56,6 +69,7 @@ class OrderRepository(private val context: Context) {
         )
         val id = if (o.localId == 0L) dao.insert(o) else { dao.update(o); o.localId }
         DeliveryLog(context).onOrderState(o.copy(localId = id))
+        warnPropagate.forEach { (n, w) -> WarningNotes.propagate(context, n, w) } // pozostałe zamówienia klienta
         if (syncNow && prefs.signedIn) SyncWorker.syncNow(context)
         return id
     }

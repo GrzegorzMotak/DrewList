@@ -328,9 +328,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pl.motak.zamowienia.sync.MinuteSync.apply(getApplication())
     }
 
-    fun save(order: Order, phone: String?) {
+    fun save(order: Order, phone: String?, warning: String? = OrderRepository.KEEP_WARNING) {
         viewModelScope.launch {
-            repo.save(order, phone)
+            repo.save(order, phone, warning = warning)
             screen.value = editReturn
             message(pl.motak.zamowienia.call.Format.savedText(order.title, pl.motak.zamowienia.data.NotesFields.address(order.notes), order.due))
         }

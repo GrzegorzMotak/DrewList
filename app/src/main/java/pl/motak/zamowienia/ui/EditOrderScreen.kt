@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
@@ -103,6 +104,8 @@ class EditFormState(
     var innerQty by mutableStateOf("")
     var innerUnit by mutableStateOf("")
     var vip by mutableStateOf(false)
+    /** Ostrzeżenie o kliencie (tekst); puste = brak. */
+    var warning by mutableStateOf("")
     /** Odległość od bazy (km) do zapisu w ukrytej linii „Km:”. */
     var km by mutableStateOf<Int?>(null)
     /** Cena własna = całkowita kwota zamówienia (zł); puste = cena domyślna z Ustawień. */
@@ -171,10 +174,10 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     var loaded by remember { mutableStateOf<Order?>(null) }
     var ready by remember { mutableStateOf(id == null) }
     val form = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver(
-        save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address, it.assortment.name, it.vip.toString(), it.price, it.payMode.name, it.docKind?.key ?: "", it.nip, it.firma, it.delivery, it.vehicle?.key ?: "") }, // title -> setTitle
+        save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address, it.assortment.name, it.vip.toString(), it.price, it.payMode.name, it.docKind?.key ?: "", it.nip, it.firma, it.delivery, it.vehicle?.key ?: "", it.warning) }, // title -> setTitle
         restore = {
             EditFormState(it[0], it[1], it[2], it[3].ifBlank { null }, it[4].toBoolean(), it[5], it[6], Assortment.valueOf(it[7])).also { f ->
-                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10]); f.docKind = pl.motak.zamowienia.data.DocKind.of(it[11]); f.nip = it[12]; f.firma = it[13]; f.delivery = it[14]; f.vehicle = pl.motak.zamowienia.data.DeliveryCar.of(it[15])
+                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10]); f.docKind = pl.motak.zamowienia.data.DocKind.of(it[11]); f.nip = it[12]; f.firma = it[13]; f.delivery = it[14]; f.vehicle = pl.motak.zamowienia.data.DeliveryCar.of(it[15]); f.warning = it[16]
             }
         }
     )) {
@@ -187,6 +190,8 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 loaded = o
                 form.setTitle(o.title, Assortment.of(o.title, o.notes))
                 form.vip = NotesFields.isVip(o.notes)
+                form.warning = Blacklist.forNumbers(vm.getApplication<android.app.Application>(), PhoneUtils.fromColumn(o.phones).ifEmpty { PhoneUtils.extractAll(o.notes) })?.reason
+                    ?: NotesFields.warning(o.notes).orEmpty()
                 form.km = NotesFields.km(o.notes)
                 form.price = NotesFields.price(o.notes)?.let { Stats.fmtNum(it).replace(" ", "") } ?: ""
                 form.address = NotesFields.explicitAddress(o.notes).orEmpty()
@@ -237,6 +242,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     var autoAddress by remember { mutableStateOf<String?>(null) }
     var autoClientFor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var autoFilledFor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var warnFilledFor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(form.phone, ready) {
         if (id != null || !ready) return@LaunchedEffect
         val n = PhoneUtils.splitNumbers(form.phone).firstOrNull()
@@ -274,6 +280,12 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 val app = vm.getApplication<android.app.Application>()
                 if (!Blacklist.isListed(app, n)) Blacklist.putLocal(app, pl.motak.zamowienia.data.PhoneUtils.normalize(n) ?: n, w)
             }
+        }
+        // pole „Ostrzeżenie”: podpowiedź z historii klienta (lokalny wpis albo najnowsze notatki), edytowalna; raz na numer, tylko do pustego pola
+        if (warnFilledFor != n) {
+            warnFilledFor = n
+            val w = Blacklist.get(vm.getApplication<android.app.Application>(), n)?.reason ?: h?.entries?.firstNotNullOfOrNull { it.warning }
+            if (!w.isNullOrBlank() && form.warning.isBlank()) form.warning = w
         }
         client = if (h == null && name == null && !Blacklist.isListed(vm.getApplication<android.app.Application>(), n)) null else ClientSuggestion(name, h, n)
     }
@@ -350,7 +362,8 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                     starred = form.starred,
                     listId = if (base.remoteId == null) form.listId else base.listId,
                 ),
-                form.phone.takeIf { it.isNotBlank() }
+                form.phone.takeIf { it.isNotBlank() },
+                warning = form.warning,
             )
         }
     )
@@ -588,6 +601,13 @@ fun EditOrderContent(
                     border = FilterChipDefaults.filterChipBorder(enabled = true, selected = form.vip, selectedBorderColor = VipOrange),
                 )
             }
+            // ostrzeżenie o kliencie: wpisany tekst pokazuje się na kafelku i przy połączeniu; puste = brak ostrzeżenia
+            OutlinedTextField(
+                form.warning, { form.warning = it.replace('\n', ' ') }, Modifier.fillMaxWidth(),
+                label = { Text("Ostrzeżenie (opcjonalnie)") }, placeholder = { Text("np. nie odbiera towaru, nie płaci") },
+                leadingIcon = { Icon(Icons.Default.Warning, null, tint = BlacklistRed) },
+                singleLine = true, shape = MaterialTheme.shapes.small,
+            )
             // dokument: Brak / Paragon / Faktura (NIP z walidacją sumy kontrolnej, nazwa firmy)
             Text("Dokument", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

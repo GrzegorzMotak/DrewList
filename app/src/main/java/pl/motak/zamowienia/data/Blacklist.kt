@@ -57,6 +57,12 @@ object Blacklist {
         WarningNotes.propagate(ctx, n, null)
     }
 
+    /** Tylko lokalnie (bez zmian w notatkach zadań) – zapis z formularza zamówienia robi to sam po zapisie zamówienia. */
+    fun removeLocal(ctx: Context, rawNumber: String?) {
+        val n = PhoneUtils.normalize(rawNumber) ?: return
+        if (sp(ctx).contains(n)) { sp(ctx).edit().remove(n).apply(); version.value++ }
+    }
+
     internal fun encode(reason: String, at: Long) = JSONObject().put("reason", reason).put("at", at).toString()
 
     // ---- kopia JSON
@@ -88,6 +94,6 @@ object Blacklist {
         return keys.firstNotNullOfOrNull { k -> list.firstOrNull { it.number == k } }
     }
 
-    /** Tekst do powiadomień: „OSTRZEŻENIE: powód”. */
-    fun label(e: BlacklistEntry): String = "OSTRZEŻENIE" + if (e.reason.isNotBlank()) ": " + e.reason.replace('\n', ' ').trim() else " (bez opisu)"
+    /** Tekst etykiety / powiadomień: „⚠ powód” (sam tekst ostrzeżenia). */
+    fun label(e: BlacklistEntry): String = "⚠ " + e.reason.replace('\n', ' ').trim().ifBlank { "(bez opisu)" }
 }

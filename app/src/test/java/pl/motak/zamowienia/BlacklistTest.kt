@@ -23,8 +23,8 @@ class BlacklistTest {
     }
 
     @Test fun labelContainsReason() {
-        assertEquals("OSTRZEŻENIE: nie płaci", Blacklist.label(list[0]))
-        assertEquals("OSTRZEŻENIE (bez opisu)", Blacklist.label(list[1]))
-        assertEquals("OSTRZEŻENIE: a b", Blacklist.label(BlacklistEntry("600123456", "a\nb ", 0)))
+        assertEquals("⚠ nie płaci", Blacklist.label(list[0]))
+        assertEquals("⚠ (bez opisu)", Blacklist.label(list[1]))
+        assertEquals("⚠ a b", Blacklist.label(BlacklistEntry("600123456", "a\nb ", 0)))
     }
 }

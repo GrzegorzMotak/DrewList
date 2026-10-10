@@ -1,6 +1,8 @@
 package pl.motak.zamowienia.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,17 +60,16 @@ fun rememberBlacklistEntry(numbers: List<String>): BlacklistEntry? {
     return remember(numbers, v) { Blacklist.forNumbers(ctx, numbers) }
 }
 
-/** Wyraźny czerwony baner „OSTRZEŻENIE” z powodem (karta na ekranie blokady, podpowiedź klienta). */
+/** Wyraźny czerwony baner z tekstem ostrzeżenia (karta na ekranie blokady, podpowiedź klienta). */
 @Composable
 fun BlacklistBanner(e: BlacklistEntry, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().background(BlacklistRed, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Warning, null, tint = Color.White)
-            Spacer(Modifier.width(8.dp))
-            Text("⚠ OSTRZEŻENIE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 1.sp)
-        }
-        Text(e.reason.ifBlank { "Bez opisu powodu" }, color = Color.White, style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 4.dp))
+    var open by remember { mutableStateOf(false) }
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(BlacklistRed).clickable { open = !open }
+        .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Default.Warning, null, tint = Color.White)
+        Spacer(Modifier.width(8.dp))
+        Text(e.reason.replace('\n', ' ').trim().ifBlank { "(bez opisu)" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+            maxLines = if (open) Int.MAX_VALUE else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
 

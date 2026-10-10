@@ -769,6 +769,10 @@ object CallOverlay {
         val notesField = input("Uwagi", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, multi = true)
         notesFieldRef[0] = notesField
         quick.addView(label("Uwagi")); quick.addView(notesField, fieldLp())
+        // ostrzeżenie o kliencie (podpowiedź z historii: lokalny wpis albo najnowsze notatki), edytowalne; puste = brak
+        val warningField = input("Ostrzeżenie (opcjonalnie), np. nie płaci", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        warningField.setText(pl.motak.zamowienia.data.Blacklist.get(ctx, number)?.reason ?: history?.entries?.firstNotNullOfOrNull { it.warning }.orEmpty())
+        quick.addView(label("⚠ Ostrzeżenie")); quick.addView(warningField, fieldLp())
 
         // termin: Dziś / Jutro / kalendarz (wbudowany – okno dialogowe nie działa pewnie nad połączeniem)
         quick.addView(label("Termin"))
@@ -989,7 +993,7 @@ object CallOverlay {
         refreshPay()
         quick.addView(payHead, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)))
         quick.addView(payList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 10) })
-        fields += listOf(phoneField, addressField, notesField)
+        fields += listOf(phoneField, addressField, notesField, warningField)
 
         val save = pill(ctx, "Zapisz zamówienie", pal.primary, pal.onPrimary)
         quick.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 52)))
@@ -1040,6 +1044,7 @@ object CallOverlay {
                 save.alpha = 0.5f
                 val phone = phoneField.text.toString().trim().ifBlank { number }
                 val addrText = addressField.text.toString().trim().ifBlank { null }
+                val warningText = warningField.text.toString()
                 val order = Order(
                     title = t,
                     notes = NotesFields.applyPayMode("", NotesFields.withAddress(
@@ -1054,7 +1059,7 @@ object CallOverlay {
                 scope.launch {
                     val app = ctx.applicationContext
                     val repo = OrderRepository(app)
-                    withContext(Dispatchers.IO) { repo.save(order, phone) } // zapis + natychmiastowa synchronizacja
+                    withContext(Dispatchers.IO) { repo.save(order, phone, warning = warningText) } // zapis + natychmiastowa synchronizacja
                     fields.forEach { ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
                     setFocusable(ctx, false)
                     android.widget.Toast.makeText(app, Format.savedText(t, addrText, order.due), android.widget.Toast.LENGTH_LONG).show()
@@ -1107,7 +1112,7 @@ object CallOverlay {
      * telefon / adres. Dotknięcie paska = pełny panel.
      */
     @SuppressLint("SetTextI18n")
-    /** Czerwony baner „OSTRZEŻENIE” z powodem (null, gdy numer nie jest na liście). */
+    /** Czerwony baner z tekstem ostrzeżenia (null, gdy numer nie jest na liście). */
     internal fun blacklistBanner(ctx: Context, number: String): View? {
         val e = pl.motak.zamowienia.data.Blacklist.get(ctx, number) ?: return null
         return LinearLayout(ctx).apply {
@@ -1116,12 +1121,10 @@ object CallOverlay {
             setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
             contentDescription = "Ostrzeżenie"
             addView(TextView(ctx).apply {
-                text = "⚠ OSTRZEŻENIE"; textSize = 17f; letterSpacing = 0.08f; setTextColor(0xFFFFFFFF.toInt())
+                text = "⚠ " + e.reason.replace('\n', ' ').trim().ifBlank { "(bez opisu)" }; textSize = 16f; setTextColor(0xFFFFFFFF.toInt())
                 typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            })
-            addView(TextView(ctx).apply {
-                text = e.reason.ifBlank { "Bez opisu powodu" }; textSize = 14f; setTextColor(0xFFFFFFFF.toInt())
-                setPadding(0, dp(ctx, 3), 0, 0)
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                setOnClickListener { maxLines = if (maxLines == 1) Int.MAX_VALUE else 1 }
             })
         }
     }
