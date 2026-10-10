@@ -5,6 +5,16 @@ import org.junit.Test
 import pl.motak.zamowienia.data.*
 
 class WarningNotesTest {
+    @Test fun vipDescription() {
+        val n = NotesFields.withExtra("uwaga", true, null, false, vipDesc = "teść")
+        assertEquals("teść", NotesFields.vipDesc(n)); assertTrue(NotesFields.isVip(n))
+        assertEquals("VIP teść", NotesFields.vipLabel(NotesFields.vipDesc(n)))
+        assertEquals("uwaga", NotesFields.withoutExtra(n))
+        assertNull(NotesFields.vipDesc(NotesFields.withExtra("x", true, null, false)))
+        assertEquals("VIP", NotesFields.vipLabel(null))
+        assertNull(NotesFields.vipDesc(NotesFields.withExtra("x", false, null, false, vipDesc = "teść")))
+        assertNull(NotesFields.vipDesc("VIP: tak"))
+    }
     @Test fun roundTrip() {
         val n = "Tel: 600 123 456\nAdres: Gorlice"
         val w = NotesFields.withWarning(n, "nie płaci\nnie odbiera")

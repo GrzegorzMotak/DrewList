@@ -640,8 +640,14 @@ object CallOverlay {
             vipPill.background = rounded(ctx, pal.surface, 8, if (vip) 0xFFFF9800.toInt() else pal.outline, if (vip) 1.5f else 1f)
             vipPill.setTextColor(if (vip) 0xFFFF9800.toInt() else pal.onTonal)
         }
-        vipPill.setOnClickListener { vip = !vip; refreshVip() }
+        var vipDescView: View? = null
+        vipPill.setOnClickListener { vip = !vip; refreshVip(); vipDescView?.visibility = if (vip) View.VISIBLE else View.GONE }
         refreshVip()
+        // opis VIP (np. „teść”) – tylko gdy VIP włączony
+        val vipDescField = input("Opis VIP (opcjonalnie), np. teść", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        vipDescField.setText(history?.entries?.firstOrNull { it.vip }?.vipDesc.orEmpty())
+        vipDescView = vipDescField
+        vipDescField.visibility = if (vip) View.VISIBLE else View.GONE
         val priceField = input("Cena (zł) – całkowita kwota, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         fields += priceField
         val deliveryField = input("Dostawa, zł – doliczana do kwoty, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
@@ -655,7 +661,7 @@ object CallOverlay {
         val addressFieldRef = arrayOfNulls<EditText>(1)
         val phoneFieldRef = arrayOfNulls<EditText>(1)
         val notesFieldRef = arrayOfNulls<EditText>(1)
-        fun fillForm(title: String, a: Assortment, address: String?, notes: String?, isVip: Boolean, price: Double?) {
+        fun fillForm(title: String, a: Assortment, address: String?, notes: String?, isVip: Boolean, price: Double?, vipDesc: String? = null) {
             assortment = a; refreshAssortment()
             val ot = OrderTitle.parse(title, a)
             when (a) {
@@ -664,7 +670,7 @@ object CallOverlay {
                 Assortment.SCINKI -> amount2Set(ot.amount)
                 Assortment.INNE -> { descField.setText(ot.desc); iqtyField.setText(ot.qty); iunitField.setText(ot.unit) }
             }
-            vip = isVip; refreshVip()
+            vip = isVip; refreshVip(); if (isVip && !vipDesc.isNullOrBlank()) vipDescField.setText(vipDesc); vipDescField.visibility = if (vip) View.VISIBLE else View.GONE
             priceField.setText(price?.let { Stats.fmtNum(it).replace(" ", "") } ?: "")
             address?.takeIf { it.isNotBlank() }?.let { addressFieldRef[0]?.setText(it) }
             notes?.takeIf { it.isNotBlank() }?.let { notesFieldRef[0]?.setText(it) }
@@ -684,13 +690,13 @@ object CallOverlay {
             orders.take(3).forEach { o ->
                 val addr = NotesFields.address(o.notes)
                 suggestPill("● ${o.title.ifBlank { "(bez tytułu)" }}" + (addr?.let { " • $it" } ?: "")) {
-                    fillForm(o.title, Assortment.of(o.title, o.notes), addr, NotesFields.preview(o.notes).ifBlank { null }, NotesFields.isVip(o.notes), NotesFields.price(o.notes))
+                    fillForm(o.title, Assortment.of(o.title, o.notes), addr, NotesFields.preview(o.notes).ifBlank { null }, NotesFields.isVip(o.notes), NotesFields.price(o.notes), NotesFields.vipDesc(o.notes))
                 }
             }
         }
         history?.last?.takeIf { it.title.isNotBlank() && (it.orderLocalId == null || orders.none { o -> o.localId == it.orderLocalId }) }?.let { e ->
             suggestPill("↻ Uzupełnij: ${e.title}" + (e.address?.let { " • $it" } ?: "")) { 
-                fillForm(e.title, e.assortment, e.address ?: history.lastAddress, e.notes, e.vip, e.ownPrice)
+                fillForm(e.title, e.assortment, e.address ?: history.lastAddress, e.notes, e.vip, e.ownPrice, e.vipDesc)
                 val all = (PhoneUtils.splitNumbers(phoneFieldRef[0]?.text?.toString()) + e.phones).distinct()
                 if (all.size > 1) phoneFieldRef[0]?.setText(all.joinToString(", ") { PhoneUtils.pretty(it) })
             }
@@ -884,6 +890,7 @@ object CallOverlay {
         starVipRow.addView(starPill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f))
         starVipRow.addView(vipPill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
         quick.addView(starVipRow)
+        quick.addView(vipDescField, fieldLp())
         quick.addView(label("Cena (zł)")); quick.addView(priceField, fieldLp())
         // dostawa (transport) i auto: małe do 5 mp / duże do 10 mp
         run {
@@ -993,7 +1000,7 @@ object CallOverlay {
         refreshPay()
         quick.addView(payHead, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)))
         quick.addView(payList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 10) })
-        fields += listOf(phoneField, addressField, notesField, warningField)
+        fields += listOf(phoneField, addressField, notesField, warningField, vipDescField)
 
         val save = pill(ctx, "Zapisz zamówienie", pal.primary, pal.onPrimary)
         quick.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 52)))
@@ -1051,7 +1058,7 @@ object CallOverlay {
                         NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm,
                             docKind?.let { k -> pl.motak.zamowienia.data.DocInfo(k, pl.motak.zamowienia.data.Nip.digits(nipField.text.toString()).takeIf { it.isNotEmpty() }, firmaField.text.toString().trim().ifEmpty { null }) },
                             delivery = deliveryField.text.toString().takeIf { it.isNotBlank() },
-                            vehicle = vehicleSel ?: (pl.motak.zamowienia.data.DeliveryCar.of(pl.motak.zamowienia.data.Prefs(ctx).defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL).takeIf { deliveryField.text.toString().isNotBlank() }), addrText), payMode),
+                            vehicle = vehicleSel ?: (pl.motak.zamowienia.data.DeliveryCar.of(pl.motak.zamowienia.data.Prefs(ctx).defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL).takeIf { deliveryField.text.toString().isNotBlank() }, vipDesc = vipDescField.text.toString()), addrText), payMode),
                     due = Format.dueToRfc(due),
                     starred = starred,
                     listId = listId,
@@ -1466,7 +1473,7 @@ object CallOverlay {
             if (!vipNow && priceNow == null && docNow == null && delNow == null) return@run
             val orange = 0xFFFF9800.toInt()
             fun vipView() = TextView(ctx).apply {
-                text = "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
+                text = NotesFields.vipLabel(NotesFields.vipDesc(o.notes)); textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
                 background = rounded(ctx, orange, 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
             }
             fun priceView() = chip(ctx, pl.motak.zamowienia.data.Settlement.fmtZl(priceNow ?: 0.0), orange, 0x2EFF9800)

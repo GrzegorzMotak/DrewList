@@ -4,6 +4,10 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 v1.42 (versionCode 43) – 2026-10-10
 - Etykieta ostrzeżenia pokazuje już tylko tekst ostrzeżenia (z ikoną ⚠, bez słowa „OSTRZEŻENIE”): kafelek, okno połączenia,
   ekran blokady, podpowiedź i historia klienta, powiadomienia. Jedna linia z wielokropkiem, dotknięcie rozwija cały tekst.
+- Opcjonalny „Opis VIP” (np. „teść”): pole pojawia się po włączeniu VIP w formularzu zamówienia i w oknie połączenia; etykieta
+  pokazuje „VIP teść” (bez opisu zwykłe „VIP”) na kafelku, w oknie połączenia, na ekranie blokady i w historii klienta.
+  Zapis w notatkach Google Tasks jako ukryta linia „VIP opis: …” obok „VIP: tak”; uzupełnia się z historii klienta po znanym numerze.
+  Stare zamówienia bez linii działają jak dotąd.
 - Pole „Ostrzeżenie” w formularzu zamówienia i w formularzu w oknie połączenia: wpisany tekst zapisuje się jako ostrzeżenie klienta
   (wpis lokalny + ukryta linia „Ostrzeżenie:” w notatkach zadań Google Tasks jego zamówień); puste pole usuwa ostrzeżenie.
 - Po wpisaniu znanego numeru pole uzupełnia się z historii klienta (wpis lokalny albo najnowsze notatki) – można je edytować.
