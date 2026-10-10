@@ -3,6 +3,8 @@ package pl.motak.zamowienia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.Prices
 import pl.motak.zamowienia.data.Settlement
@@ -57,5 +59,15 @@ class SettlementTest {
         assertEquals(h, Settlement.decodeHistory(Settlement.encodeHistory(h)))
         val now = 10_000_000_000 + 1000L
         assertEquals(1, Settlement.pruneHistory(h, now).size)
+    }
+
+    @Test fun settledText_listsDaysAndDifference() {
+        val d = java.time.LocalDate.of(2026, 10, 12)
+        val lines = listOf(Settlement.Line(d, 1500.0, 2), Settlement.Line(d.plusDays(1), 200.0, 1))
+        val t = Settlement.settledText(lines, 1700.0, 1650.0)
+        assertTrue(t.startsWith("Saszetka rozliczona"))
+        assertTrue(t.contains("Poniedziałek 12.10.26: 1 500 zł"))
+        assertTrue(t.contains("Oddano: 1 650 zł (-50 zł)"))
+        assertFalse(Settlement.settledText(lines, 1700.0, null).contains("Oddano"))
     }
 }

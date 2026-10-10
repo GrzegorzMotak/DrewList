@@ -80,6 +80,19 @@ object Settlement {
         return sb.toString()
     }
 
+    /** Wpis historii „Saszetka rozliczona”: oczekiwana kwota, faktycznie oddana (null = tyle co oczekiwano) i różnica. */
+    fun settledText(lines: List<Line>, expected: Double, handed: Double?): String {
+        val sb = StringBuilder("Saszetka rozliczona\n")
+        if (lines.isEmpty()) sb.append("(brak dni)") else sb.append(lines.joinToString("\n") { dayLong(it.date) + ": " + fmtZl(it.amount) })
+        sb.append("\nSuma: ").append(fmtZl(expected))
+        if (handed != null) {
+            sb.append("\nOddano: ").append(fmtZl(handed))
+            val d = handed - expected
+            if (kotlin.math.abs(d) >= 0.005) sb.append(" (").append(if (d > 0) "+" else "").append(fmtZl(d)).append(")")
+        }
+        return sb.toString()
+    }
+
     /** Suma policzona z liczby sztuk (nominał → liczba). */
     fun countedTotal(counts: Map<Int, Int>): Double = counts.entries.sumOf { it.key.toLong() * it.value }.toDouble()
 
@@ -91,6 +104,6 @@ object Settlement {
         val p = e.split(US, limit = 3)
         if (p.size < 3) null else Entry(p[0].toLongOrNull() ?: return@mapNotNull null, p[1].toDoubleOrNull() ?: 0.0, p[2])
     }
-    fun pruneHistory(h: List<Entry>, nowMs: Long, days: Int = 5): List<Entry> =
+    fun pruneHistory(h: List<Entry>, nowMs: Long, days: Int = 30): List<Entry> =
         h.filter { it.at >= nowMs - days * 86_400_000L }.sortedByDescending { it.at }
 }
