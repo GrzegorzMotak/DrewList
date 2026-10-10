@@ -127,7 +127,7 @@ fun VipPriceRow(vip: Boolean, price: Double?, modifier: Modifier = Modifier, doc
     androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (warning != null) WarningLabel(warning.reason)
         // kolejność: ostrzeżenie, VIP, dokument, cena, dostawa – zawija się do kolejnych linii, nic nie jest ucinane
-        if (vip || price != null || delivery != null || doc != null) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        if (vip || price != null || delivery != null || doc != null) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (vip) VipBadge(desc = vipDesc, color = vipColor)
             doc?.let { DocChip(it) }
             price?.let { PriceChip(it) }
