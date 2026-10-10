@@ -1,6 +1,16 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.39 (versionCode 40) – 2026-10-10
+- Start listy: widok zawsze zaczyna od góry („★ Ważne”, potem najstarsze zaległe/terminy). Wcześniej po synchronizacji lista potrafiła
+  zostać na innej grupie (np. „Dziś”), bo zakotwiczała się na pierwszej widocznej pozycji, gdy nad nią pojawiały się nowe. Teraz,
+  jeśli jesteś na górze, po zmianie danych wracasz na górę.
+- Skrót „Bez terminu”: pozycja w menu ⋮ i przycisk obok „Zrealizowane ›” (przed „Niezapłacone ›”); przewija listę do sekcji „Bez terminu”.
+  Widoczny tylko, gdy takie zamówienia istnieją.
+- Płynność przewijania: usunięto animację rozmiaru panelu nagłówka (przeliczała układ całej listy przy zwijaniu panelu podczas przewijania);
+  wersja na telefon jest budowana bez flagi debuggable (szybszy Compose / ART), z profilem bazowym i R8 jak dotąd.
+- Testy: NoDueShortcutTest (kolejność grup, indeks sekcji „Bez terminu”).
+
 v1.38 (versionCode 39) – 2026-10-10
 - Drewno: pod wyborem długości przełącznik „Drobno rąbane” (formularz zamówienia i formularz w oknie połączenia). Po włączeniu tytuł
   to np. „5mp 25cm drobno rąbane” – widać to wszędzie, gdzie jest tytuł (kafelek, karta przy połączeniu, ekran blokady, historia klienta, Kasa).

@@ -30,6 +30,17 @@ object OrderGroups {
     private fun sortInGroup(list: List<P>): List<Order> = list.sortedBy { it.due ?: LocalDate.MAX }.map { it.o }
 
     const val STARRED_KEY = "starred"
+    const val NODUE_KEY = "nodue"
+
+    /** Czy istnieje grupa „Bez terminu” (otwarte, bez gwiazdki, bez daty) – tak samo jak w [group]. */
+    fun hasNoDue(orders: List<Order>): Boolean = orders.any { !it.isCompleted && !it.starred && due(it) == null }
+
+    /** Indeks pozycji nagłówka grupy [key] w LazyColumn: [leading] pozycji przed grupami + (nagłówek + zamówienia) wcześniejszych grup. -1 gdy brak. */
+    fun headerIndex(groups: List<OrderGroup>, key: String, leading: Int): Int {
+        var idx = leading
+        for (g in groups) { if (g.key == key) return idx; idx += 1 + g.orders.size }
+        return -1
+    }
 
     fun group(orders: List<Order>, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): List<OrderGroup> {
         val result = mutableListOf<OrderGroup>()
@@ -56,7 +67,7 @@ object OrderGroups {
         if (todayL.isNotEmpty()) result += OrderGroup("today", "Dziś", false, sortInGroup(todayL))
         if (tomorrowL.isNotEmpty()) result += OrderGroup("tomorrow", "Jutro", false, sortInGroup(tomorrowL))
         later.forEach { (d, l) -> result += OrderGroup("d$d", dayLabel(d), false, sortInGroup(l)) }
-        if (noDue.isNotEmpty()) result += OrderGroup("nodue", "Bez terminu", false, sortInGroup(noDue))
+        if (noDue.isNotEmpty()) result += OrderGroup(NODUE_KEY, "Bez terminu", false, sortInGroup(noDue))
 
         // zrealizowane: wg daty realizacji (najnowsze najpierw)
         val done = orders.filter { it.isCompleted }.map { it to completedAt(it, zone) }

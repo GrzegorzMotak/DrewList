@@ -82,6 +82,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -239,6 +240,9 @@ fun OrderListContent(
     val curList = listStates[pager.currentPage.coerceIn(0, pageCount - 1)]
     val collapsed by remember(curList) { androidx.compose.runtime.derivedStateOf { curList.firstVisibleItemIndex > 0 || curList.firstVisibleItemScrollOffset > 60 } }
     val pal = LocalAppPalette.current
+    // skrót „Bez terminu”: licznik kliknięć; strona listy przewija do nagłówka grupy (tylko jeśli takie zamówienia istnieją)
+    var jumpNoDue by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val hasNoDue = remember(pageSplit, pager.currentPage) { OrderGroups.hasNoDue(pageSplit.getOrElse(pager.currentPage.coerceIn(0, pageCount - 1)) { emptyList() }) }
     // pasek numerów telefonów: dotknięcie numeru pokazuje zamówienia albo proponuje nowe
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -269,7 +273,7 @@ fun OrderListContent(
                     }
             ) {
                 // nagłówek: panel "szkło" – nazwa listy, synchronizacja, statystyki/ustawienia, kafelki liczb
-                GlassPanel(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp).animateContentSize(), shape = RoundedCornerShape(22.dp)) {
+                GlassPanel(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(start = 16.dp, end = 12.dp, top = if (collapsed) 8.dp else 12.dp, bottom = if (collapsed) 8.dp else 14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -285,6 +289,7 @@ fun OrderListContent(
                                 androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                                     @Composable fun item(label: String, icon: @Composable () -> Unit, onClick: () -> Unit) = androidx.compose.material3.DropdownMenuItem(
                                         text = { Text(label) }, leadingIcon = icon, onClick = { menuOpen = false; onClick() })
+                                    if (hasNoDue) item("Bez terminu", { Icon(Icons.Default.KeyboardArrowDown, null) }, { jumpNoDue++ })
                                     item("Dzisiejsze połączenia", { Icon(Icons.Default.Phone, null) }, onCalls)
                                     item("Kasa", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_coin), null) }, onSettlement)
                                     item("Statystyki", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), null) }, onStats)
@@ -342,6 +347,7 @@ fun OrderListContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GlassPill("Zrealizowane ›", pc(pal.okFg), Icons.Default.Check, onToggleShowDone)
+                    if (hasNoDue) GlassPill("Bez terminu ↓", MaterialTheme.colorScheme.onSurfaceVariant, Icons.Default.KeyboardArrowDown) { jumpNoDue++ }
                     GlassPill("Niezapłacone ›", pc(pal.payFg), androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), onUnpaid)
                 }
             }
@@ -389,6 +395,22 @@ fun OrderListContent(
                 }
                 val groups = model.groups
                 val listState = listStates[page.coerceIn(0, listStates.size - 1)]
+                // Lista zakotwicza widok na kluczu pierwszej widocznej pozycji – gdy po synchronizacji pojawi się „★ Ważne” / „Zaległe” nad nią,
+                // widok zostawał na innej grupie. Jeśli użytkownik jest na samej górze, po zmianie danych wracamy na górę (bez animacji).
+                var userAtTop by remember { mutableStateOf(true) }
+                LaunchedEffect(listState) {
+                    snapshotFlow { listState.isScrollInProgress }.collect { moving ->
+                        if (!moving) userAtTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                    }
+                }
+                LaunchedEffect(groups) { if (userAtTop && (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)) listState.scrollToItem(0) }
+                val leading = alerts.size + (if (!prefs.signedIn) 1 else 0) + (if (pageOrders.isEmpty()) 1 else 0)
+                LaunchedEffect(jumpNoDue) {
+                    if (jumpNoDue > 0 && page == pager.currentPage) {
+                        val idx = OrderGroups.headerIndex(groups, OrderGroups.NODUE_KEY, leading)
+                        if (idx >= 0) { userAtTop = false; listState.animateScrollToItem(idx) }
+                    }
+                }
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
