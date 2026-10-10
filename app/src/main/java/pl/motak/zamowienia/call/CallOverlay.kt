@@ -310,6 +310,7 @@ object CallOverlay {
         handleWrap.addView(View(ctx).apply { background = rounded(ctx, pal.sub, 2); alpha = 0.5f },
             android.widget.FrameLayout.LayoutParams(dp(ctx, 32), dp(ctx, 4), Gravity.CENTER_HORIZONTAL))
         card.addView(handleWrap)
+        blacklistBanner(ctx, number)?.let { card.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(ctx, 12); rightMargin = dp(ctx, 12); bottomMargin = dp(ctx, 8) }) }
         val headPanel = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(ctx, pal.glass, 22, pal.glassBorder)
@@ -1079,6 +1080,25 @@ object CallOverlay {
      * telefon / adres. Dotknięcie paska = pełny panel.
      */
     @SuppressLint("SetTextI18n")
+    /** Czerwony baner „CZARNA LISTA” z powodem (null, gdy numer nie jest na liście). */
+    internal fun blacklistBanner(ctx: Context, number: String): View? {
+        val e = pl.motak.zamowienia.data.Blacklist.get(ctx, number) ?: return null
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(ctx, 0xFFE53935.toInt(), 14)
+            setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
+            contentDescription = "Czarna lista"
+            addView(TextView(ctx).apply {
+                text = "⛔ CZARNA LISTA"; textSize = 17f; letterSpacing = 0.08f; setTextColor(0xFFFFFFFF.toInt())
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            })
+            addView(TextView(ctx).apply {
+                text = e.reason.ifBlank { "Bez opisu powodu" }; textSize = 14f; setTextColor(0xFFFFFFFF.toInt())
+                setPadding(0, dp(ctx, 3), 0, 0)
+            })
+        }
+    }
+
     internal fun buildBanner(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null, history: ClientHistory? = null): View {
         val pal = pal(ctx)
         val outer = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 10), 0, dp(ctx, 10), 0) }
@@ -1090,6 +1110,7 @@ object CallOverlay {
             setPadding(dp(ctx, 10), dp(ctx, 10), dp(ctx, 8), dp(ctx, 10))
             contentDescription = "Rozwiń"
         }
+        blacklistBanner(ctx, number)?.let { outer.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 6) }) }
         outer.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val name = nameOverride
         val initials = name?.split(' ')?.filter { it.isNotBlank() }?.take(2)?.joinToString("") { it.take(1).uppercase() }

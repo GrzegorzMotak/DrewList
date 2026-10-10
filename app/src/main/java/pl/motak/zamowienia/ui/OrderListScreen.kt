@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.motak.zamowienia.call.Format
 import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.Blacklist
 import pl.motak.zamowienia.data.OrderGroups
 import pl.motak.zamowienia.data.isCancelled
 import pl.motak.zamowienia.data.isPayLater
@@ -128,6 +129,7 @@ fun OrderListScreen(vm: MainViewModel) {
         onSettlement = { vm.screen.value = Screen.Settlement },
         onCalls = { vm.screen.value = Screen.Calls },
         onVehicles = { vm.screen.value = Screen.Vehicles },
+        onBlacklist = { vm.screen.value = Screen.Blacklist },
         onCalendar = { vm.screen.value = Screen.Calendar },
         alerts = alerts,
         onAlertDismiss = { vm.dismissReminder(it.key) },
@@ -170,6 +172,7 @@ fun OrderListContent(
     onSettlement: () -> Unit = {},
     onCalls: () -> Unit = {},
     onVehicles: () -> Unit = {},
+    onBlacklist: () -> Unit = {},
     onCalendar: () -> Unit = {},
     menuInitiallyOpen: Boolean = false,
     alerts: List<pl.motak.zamowienia.data.Reminders.Item> = emptyList(),
@@ -286,6 +289,7 @@ fun OrderListContent(
                                     item("Kasa", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_coin), null) }, onSettlement)
                                     item("Statystyki", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), null) }, onStats)
                                     item("Samochody", { Icon(Icons.Default.Build, null) }, onVehicles)
+                                    item("Czarna lista", { Icon(Icons.Default.Warning, null, tint = BlacklistRed) }, { onBlacklist() })
                                     item("Ustawienia", { Icon(Icons.Default.Settings, null) }, onSettings)
                                 }
                             }
@@ -774,8 +778,10 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 val doneAt = info.completed
                 val vip = info.vip
                 val office = info.office && !o.isCancelled
-                if (payLater || (labelsBottom && (vipOrder || ownPrice != null || info.doc != null || info.delivery != null)) || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
+                val blEntry = rememberBlacklistEntry(numbers)
+                if (blEntry != null || payLater || (labelsBottom && (vipOrder || ownPrice != null || info.doc != null || info.delivery != null)) || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (blEntry != null) BlacklistBadge()
                         if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
                         if (o.isCancelled) StatusBadge(true, cancelled = true)
                         else doneAt?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.formatStamp(it), pc(pal.okFg), pc(pal.okBg), Icons.Default.Check) }
@@ -810,6 +816,12 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
 @Composable
 private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCancel: (Boolean) -> Unit, onDelete: () -> Unit, onStar: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    val bctx = androidx.compose.ui.platform.LocalContext.current
+    val numbers = pl.motak.zamowienia.data.PhoneUtils.fromColumn(o.phones)
+    val bl = rememberBlacklistEntry(numbers)
+    var blDialog by remember { mutableStateOf(false) }
+    if (blDialog) BlacklistReasonDialog("Dodaj do czarnej listy", bl?.reason.orEmpty(),
+        { r -> numbers.forEach { n -> Blacklist.put(bctx, n, r) }; blDialog = false }, { blDialog = false })
     Box {
         IconButton(onClick = { menu = true }) {
             Icon(Icons.Default.MoreVert, "Więcej", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -846,6 +858,20 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
                 leadingIcon = { Icon(if (o.isCancelled) Icons.Default.Refresh else Icons.Default.Close, null,
                     tint = if (o.isCancelled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error) },
                 onClick = { menu = false; onCancel(!o.isCancelled) })
+            if (numbers.isNotEmpty()) {
+                if (bl == null) androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Dodaj do czarnej listy", color = BlacklistRed) },
+                    leadingIcon = { Icon(Icons.Default.Warning, null, tint = BlacklistRed) },
+                    onClick = { menu = false; blDialog = true })
+                else {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Edytuj powód (czarna lista)") }, leadingIcon = { Icon(Icons.Default.Warning, null, tint = BlacklistRed) },
+                        onClick = { menu = false; blDialog = true })
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Usuń z czarnej listy") }, leadingIcon = { Icon(Icons.Default.Close, null) },
+                        onClick = { menu = false; numbers.forEach { n -> Blacklist.remove(bctx, n) } })
+                }
+            }
             androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Usuń", color = MaterialTheme.colorScheme.error) },

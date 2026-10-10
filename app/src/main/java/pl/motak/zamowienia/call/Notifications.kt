@@ -42,10 +42,11 @@ object Notifications {
         val nmc = NotificationManagerCompat.from(context)
         if (!nmc.areNotificationsEnabled()) return
         val pretty = name ?: PhoneUtils.pretty(number)
-        val title = (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + pretty +
+        val bl = pl.motak.zamowienia.data.Blacklist.get(context, number)
+        val title = (if (bl != null) "⛔ " else "") + (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + pretty +
             if (orders.isNotEmpty()) " • " + pl.motak.zamowienia.data.ClientHistory.plural(orders.size, "zamówienie", "zamówienia", "zamówień") else ""
-        val text = if (orders.isEmpty()) "Brak zamówień – dotknij, aby dodać nowe"
-        else orders.joinToString("\n") { Format.summary(it) + if (it.notes.isNotBlank()) "\n   " + it.notes.replace("\n", " ").take(80) else "" }
+        val text = (if (bl != null) pl.motak.zamowienia.data.Blacklist.label(bl) + "\n" else "") + (if (orders.isEmpty()) "Brak zamówień – dotknij, aby dodać nowe"
+        else orders.joinToString("\n") { Format.summary(it) + if (it.notes.isNotBlank()) "\n   " + it.notes.replace("\n", " ").take(80) else "" })
 
         val open = PendingIntent.getActivity(
             context, 1,
@@ -77,12 +78,13 @@ object Notifications {
     /** Treść powiadomienia na ekran blokady (także do testów/zrzutów). */
     data class LockContent(val title: String, val line1: String, val line2: String?, val phone: String?, val address: String?)
 
-    fun lockContent(number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?, name: String?, afterCall: Boolean): LockContent {
+    fun lockContent(number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?, name: String?, afterCall: Boolean,
+                    blacklist: pl.motak.zamowienia.data.BlacklistEntry? = null): LockContent {
         val who = name ?: PhoneUtils.pretty(number)
         val o = LockCall.mainOrder(orders)
-        val title = (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + who
+        val title = (if (blacklist != null) "⛔ " else "") + (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + who
         val address = o?.let { pl.motak.zamowienia.data.NotesFields.address(it.notes) }
-        val line1 = when {
+        val line1 = (if (blacklist != null) pl.motak.zamowienia.data.Blacklist.label(blacklist) + " • " else "") + when {
             o != null -> {
                 val mp = pl.motak.zamowienia.data.Stats.mp(o.title)
                 o.title.ifBlank { "(bez tytułu)" } +
@@ -102,7 +104,7 @@ object Notifications {
                      name: String?, afterCall: Boolean, fullScreen: Boolean) {
         val nmc = NotificationManagerCompat.from(context)
         if (!nmc.areNotificationsEnabled()) return
-        val c = lockContent(number, orders, history, name, afterCall)
+        val c = lockContent(number, orders, history, name, afterCall, pl.motak.zamowienia.data.Blacklist.get(context, number))
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val open = PendingIntent.getActivity(context, 11, MainActivity.intent(context, number, newOrder = orders.isEmpty()), flags)
         val card = PendingIntent.getActivity(context, 14, LockCallActivity.intent(context, number), flags)

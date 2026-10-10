@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.motak.zamowienia.call.Format
 import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.Blacklist
 import pl.motak.zamowienia.data.PhoneUtils
 import pl.motak.zamowienia.data.NotesFields
 import pl.motak.zamowienia.data.TitleParts
@@ -252,7 +253,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 if (a != Assortment.INNE) form.setLength(len)
             }
         }
-        client = if (h == null && name == null) null else ClientSuggestion(name, h)
+        client = if (h == null && name == null && !Blacklist.isListed(vm.getApplication<android.app.Application>(), n)) null else ClientSuggestion(name, h, n)
     }
 
     EditOrderContent(
@@ -705,10 +706,12 @@ object DateLabels {
 }
 
 /** Podpowiedź dla stałego klienta (nazwa z kontaktów + historia z lokalnej bazy). */
-data class ClientSuggestion(val name: String?, val history: pl.motak.zamowienia.data.ClientHistory?)
+data class ClientSuggestion(val name: String?, val history: pl.motak.zamowienia.data.ClientHistory?, val number: String? = null)
 
 @Composable
 fun ClientSuggestionCard(c: ClientSuggestion, onRepeat: () -> Unit) {
+    val bl = rememberBlacklistEntry(listOfNotNull(c.number))
+    if (bl != null) BlacklistBanner(bl, Modifier.padding(bottom = 8.dp))
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
         shape = MaterialTheme.shapes.medium,

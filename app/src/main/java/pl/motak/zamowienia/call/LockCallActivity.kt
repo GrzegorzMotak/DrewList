@@ -171,6 +171,9 @@ fun LockCallContent(
         Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(pc(p.sub2)))
         }
+        pl.motak.zamowienia.ui.rememberBlacklistEntry(listOf(number))?.let {
+            pl.motak.zamowienia.ui.BlacklistBanner(it, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp))
+        }
         // nagłówek: avatar, klient, kafelki
         GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Column(Modifier.padding(14.dp)) {

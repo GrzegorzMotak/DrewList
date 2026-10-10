@@ -68,6 +68,7 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?,
             Text("Historia klienta", style = MaterialTheme.typography.titleLarge)
             if (history?.entries?.any { it.vip } == true) { Spacer(Modifier.width(10.dp)); VipBadge() }
         }
+        rememberBlacklistEntry(PhoneUtils.splitNumbers(phone).ifEmpty { listOfNotNull(phone) })?.let { BlacklistBanner(it) }
         Text(listOfNotNull(name, phone?.let { PhoneUtils.pretty(it) }).joinToString(" • ").ifBlank { "Brak numeru telefonu" },
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val h = history

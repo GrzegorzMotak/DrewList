@@ -47,6 +47,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.Calls -> CallsScreen(vm)
                 Screen.Vehicles -> VehiclesScreen(vm)
                 Screen.Calendar -> CalendarScreen(vm)
+                Screen.Blacklist -> BlacklistScreen(vm)
             }
         }
     }

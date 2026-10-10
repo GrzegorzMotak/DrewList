@@ -130,6 +130,8 @@ private fun CallRowCard(r: CallRow, name: String?, onOpen: (CallRow) -> Unit, on
                     if (r.count > 1) Text("×${r.count}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            val blE = rememberBlacklistEntry(listOf(r.number))
+            if (blE != null) { BlacklistBanner(blE) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 when (r.status) {
                     CallRow.Status.OPEN -> {

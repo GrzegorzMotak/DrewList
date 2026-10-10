@@ -67,7 +67,7 @@ object BackupFormat {
         }
     )
 
-    fun toJson(orders: List<Order>, deliveries: List<Delivery>, now: Long = System.currentTimeMillis(), vehicles: List<pl.motak.zamowienia.data.Vehicle> = emptyList()): String {
+    fun toJson(orders: List<Order>, deliveries: List<Delivery>, now: Long = System.currentTimeMillis(), vehicles: List<pl.motak.zamowienia.data.Vehicle> = emptyList(), blacklist: List<pl.motak.zamowienia.data.BlacklistEntry> = emptyList()): String {
         val root = JSONObject()
         root.put("app", "DrewList"); root.put("format", FORMAT); root.put("created", now)
         root.put("deliveries", JSONArray().apply {
@@ -81,6 +81,7 @@ object BackupFormat {
                 })
             }
         })
+        root.put("blacklist", pl.motak.zamowienia.data.Blacklist.toJson(blacklist))
         root.put("vehicles", JSONArray().apply {
             vehicles.forEach { v ->
                 put(JSONObject().apply {
@@ -152,7 +153,7 @@ class BackupManager(private val context: Context) {
 
     suspend fun deliveriesCsv() = withContext(Dispatchers.IO) { BackupFormat.deliveriesCsv(db.deliveries().all()) }
     suspend fun ordersCsv() = withContext(Dispatchers.IO) { BackupFormat.ordersCsv(db.orders().all(), prefs.listNames) }
-    suspend fun json() = withContext(Dispatchers.IO) { BackupFormat.toJson(db.orders().all(), db.deliveries().all(), vehicles = db.vehicles().all()) }
+    suspend fun json() = withContext(Dispatchers.IO) { BackupFormat.toJson(db.orders().all(), db.deliveries().all(), vehicles = db.vehicles().all(), blacklist = pl.motak.zamowienia.data.Blacklist.all(context)) }
 
     suspend fun write(uri: Uri, text: String) = withContext(Dispatchers.IO) {
         context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) }
@@ -167,13 +168,14 @@ class BackupManager(private val context: Context) {
         val vAdd = BackupFormat.missingVehicles(db.vehicles().all(), BackupFormat.vehiclesFromJson(text))
         vAdd.forEach { db.vehicles().insert(it.copy(id = 0)) }
         if (vAdd.isNotEmpty()) pl.motak.zamowienia.call.ReminderScheduler.run(context)
-        toAdd.size + vAdd.size
+        val bAdd = pl.motak.zamowienia.data.Blacklist.restore(context, pl.motak.zamowienia.data.Blacklist.fromJson(JSONObject(text).optJSONArray("blacklist")))
+        toAdd.size + vAdd.size + bAdd
     }
 
     /** Udostępnianie (np. Gmail, Dysk): plik w cache + FileProvider. */
     suspend fun shareIntent(): Intent = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
-        val f = File(dir, fileName()).apply { writeText(BackupFormat.toJson(db.orders().all(), db.deliveries().all(), vehicles = db.vehicles().all())) }
+        val f = File(dir, fileName()).apply { writeText(BackupFormat.toJson(db.orders().all(), db.deliveries().all(), vehicles = db.vehicles().all(), blacklist = pl.motak.zamowienia.data.Blacklist.all(context))) }
         val uri = FileProvider.getUriForFile(context, context.packageName + ".files", f)
         Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
             .putExtra(Intent.EXTRA_SUBJECT, "DrewList – kopia danych ${LocalDate.now()}")
@@ -186,7 +188,7 @@ class BackupManager(private val context: Context) {
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val doc = DocumentsContract.createDocument(context.contentResolver, parent, "application/json", fileName())
             ?: return@withContext false
-        write(doc, BackupFormat.toJson(db.orders().all(), db.deliveries().all(), vehicles = db.vehicles().all()))
+        write(doc, BackupFormat.toJson(db.orders().all(), db.deliveries().all(), vehicles = db.vehicles().all(), blacklist = pl.motak.zamowienia.data.Blacklist.all(context)))
         prefs.lastBackup = System.currentTimeMillis()
         true
     }
