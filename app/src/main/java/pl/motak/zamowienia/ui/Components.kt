@@ -569,7 +569,7 @@ fun GlassTopBar(
 fun WarningLabel(reason: String, modifier: Modifier = Modifier) {
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val text = androidx.compose.ui.text.buildAnnotatedString {
-        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, letterSpacing = 0.8.sp)) { append("⚠ OSTRZEŻENIE") }
+        androidx.compose.ui.text.withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, letterSpacing = 0.8.sp)) { append("⚠ OSTRZEŻENIE") }
         if (reason.isNotBlank()) append(" • " + reason.replace('\n', ' '))
     }
     Text(text, color = Color.White, fontSize = 16.sp, maxLines = if (open) Int.MAX_VALUE else 1,
