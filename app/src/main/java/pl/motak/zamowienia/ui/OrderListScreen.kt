@@ -748,7 +748,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
     val ownPrice = info.price
     val blEntry = rememberBlacklistEntry(info.numbers)
     // ramka: VIP = pomarańczowa (ma pierwszeństwo), cena własna = czerwona
-    val outline = if (vipOrder) VipOrange else if (ownPrice != null) PriceRed else null
+    val outline = if (vipOrder) androidx.compose.ui.graphics.Color(info.vipColor.argb) else if (ownPrice != null) PriceRed else null
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
         .glass(RoundedCornerShape(20.dp), border = outline, borderWidth = if (outline != null) 1.5.dp else 1.dp).clickable(onClick = toggleExpand)) {
         val vpad = when (ts) { TileSize.COMPACT -> 0.dp; TileSize.NORMAL -> 1.dp; TileSize.LARGE -> 4.dp }
@@ -775,7 +775,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         append(" • "); append(if (expanded) preview else preview.replace('\n', ' '))
                     }
                 }
-                if (!labelsBottom) VipPriceRow(vipOrder, ownPrice, Modifier.padding(bottom = 4.dp, end = 4.dp), info.doc, info.delivery, blEntry, info.vipDesc)
+                if (!labelsBottom) VipPriceRow(vipOrder, ownPrice, Modifier.padding(bottom = 4.dp, end = 4.dp), info.doc, info.delivery, blEntry, info.vipDesc, info.vipColor)
                 Text(
                     inline, style = titleStyle,
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
@@ -806,7 +806,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
                         if (o.isCancelled) StatusBadge(true, cancelled = true)
                         else doneAt?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.formatStamp(it), pc(pal.okFg), pc(pal.okBg), Icons.Default.Check) }
-                        if (labelsBottom) { blEntry?.let { WarningLabel(it.reason) }; if (vipOrder) VipBadge(desc = info.vipDesc); ownPrice?.let { PriceChip(it) }; info.delivery?.let { d -> TonalChip(pl.motak.zamowienia.data.NotesFields.deliveryLabel(d), VipOrange, VipOrange.copy(alpha = 0.18f), null, Modifier, compact = true) }; info.doc?.let { DocChip(it) } }
+                        if (labelsBottom) { blEntry?.let { WarningLabel(it.reason) }; if (vipOrder) VipBadge(desc = info.vipDesc, color = info.vipColor); ownPrice?.let { PriceChip(it) }; info.delivery?.let { d -> TonalChip(pl.motak.zamowienia.data.NotesFields.deliveryLabel(d), VipOrange, VipOrange.copy(alpha = 0.18f), null, Modifier, compact = true) }; info.doc?.let { DocChip(it) } }
                         if (payLater) PayLaterBadge()
                         if (office) OfficeBadge()
                         if (o.dirty) TonalChip("niezsynchronizowane", MaterialTheme.colorScheme.onSurfaceVariant, pc(pal.glass), Icons.Default.Refresh)
@@ -1069,7 +1069,7 @@ data class PageModel(val groups: List<pl.motak.zamowienia.data.OrderGroup>, val 
 @androidx.compose.runtime.Immutable
 class TileInfo(
     val numbers: List<String>, val doc: pl.motak.zamowienia.data.DocInfo?, val address: String?, val vip: Boolean, val price: Double?, val delivery: Double?, val office: Boolean,
-    val preview: String, val fullText: String, val completed: java.time.Instant?, val vipDesc: String? = null,
+    val preview: String, val fullText: String, val completed: java.time.Instant?, val vipDesc: String? = null, val vipColor: pl.motak.zamowienia.data.VipColor = pl.motak.zamowienia.data.VipColor.ORANGE,
 ) {
     companion object {
         fun of(o: Order): TileInfo {
@@ -1087,6 +1087,7 @@ class TileInfo(
                 if (o.isCompleted) (pl.motak.zamowienia.data.NotesFields.completed(n)
                     ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }) else null,
                 pl.motak.zamowienia.data.NotesFields.vipDesc(n),
+                pl.motak.zamowienia.data.NotesFields.vipColor(n),
             )
         }
     }

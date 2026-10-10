@@ -637,8 +637,8 @@ object CallOverlay {
         val vipPill = pill(ctx, "VIP", pal.surface, pal.onTonal)
         fun refreshVip() {
             vipPill.text = if (vip) "✓ VIP" else "VIP"
-            vipPill.background = rounded(ctx, pal.surface, 8, if (vip) 0xFFFF9800.toInt() else pal.outline, if (vip) 1.5f else 1f)
-            vipPill.setTextColor(if (vip) 0xFFFF9800.toInt() else pal.onTonal)
+            vipPill.background = rounded(ctx, pal.surface, 8, if (vip) vipColorSel.argbInt else pal.outline, if (vip) 1.5f else 1f)
+            vipPill.setTextColor(if (vip) vipColorSel.argbInt else pal.onTonal)
         }
         var vipDescView: View? = null
         vipPill.setOnClickListener { vip = !vip; refreshVip(); vipDescView?.visibility = if (vip) View.VISIBLE else View.GONE }
@@ -1474,7 +1474,8 @@ object CallOverlay {
             val orange = 0xFFFF9800.toInt()
             fun vipView() = TextView(ctx).apply {
                 text = NotesFields.vipLabel(NotesFields.vipDesc(o.notes)); textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
-                background = rounded(ctx, orange, 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
+                val vc = NotesFields.vipColor(o.notes); setTextColor(vc.fgInt)
+                background = rounded(ctx, vc.argbInt, 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
             }
             fun priceView() = chip(ctx, pl.motak.zamowienia.data.Settlement.fmtZl(priceNow ?: 0.0), orange, 0x2EFF9800)
             fun delView() = chip(ctx, NotesFields.deliveryLabel(delNow ?: 0.0), orange, 0x2EFF9800)
@@ -1574,7 +1575,7 @@ object CallOverlay {
         val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4)) }
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = if (NotesFields.isVip(o.notes)) rounded(ctx, pal.glass, 20, 0xFFFF9800.toInt(), 1.5f) else if (NotesFields.price(o.notes) != null) rounded(ctx, pal.glass, 20, 0xFFD84315.toInt(), 1.5f) else rounded(ctx, pal.glass, 20, pal.glassBorder)
+            background = if (NotesFields.isVip(o.notes)) rounded(ctx, pal.glass, 20, NotesFields.vipColor(o.notes).argbInt, 1.5f) else if (NotesFields.price(o.notes) != null) rounded(ctx, pal.glass, 20, 0xFFD84315.toInt(), 1.5f) else rounded(ctx, pal.glass, 20, pal.glassBorder)
             addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }

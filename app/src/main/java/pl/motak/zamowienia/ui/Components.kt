@@ -120,13 +120,13 @@ fun PriceChip(price: Double, modifier: Modifier = Modifier) {
 
 /** Etykiety VIP i ceny obok siebie w jednym rzędzie (nie nakładają się). */
 @Composable
-fun VipPriceRow(vip: Boolean, price: Double?, modifier: Modifier = Modifier, doc: pl.motak.zamowienia.data.DocInfo? = null, delivery: Double? = null, warning: pl.motak.zamowienia.data.BlacklistEntry? = null, vipDesc: String? = null) {
+fun VipPriceRow(vip: Boolean, price: Double?, modifier: Modifier = Modifier, doc: pl.motak.zamowienia.data.DocInfo? = null, delivery: Double? = null, warning: pl.motak.zamowienia.data.BlacklistEntry? = null, vipDesc: String? = null, vipColor: pl.motak.zamowienia.data.VipColor = pl.motak.zamowienia.data.VipColor.ORANGE) {
     if (!vip && price == null && doc == null && delivery == null && warning == null) return
     // VIP i cena obok siebie; dokument (długa etykieta z NIP) w osobnej linii, gdy są też VIP / cena – nic się nie ucina
     androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (warning != null) WarningLabel(warning.reason)
         if (vip || price != null || delivery != null || doc?.nip == null) androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (vip) VipBadge(desc = vipDesc)
+            if (vip) VipBadge(desc = vipDesc, color = vipColor)
             price?.let { PriceChip(it) }
             delivery?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.deliveryLabel(it), VipOrange, VipOrange.copy(alpha = 0.18f), null, Modifier, compact = true) }
             if (doc?.nip == null) doc?.let { DocChip(it) } // krótka etykieta (PARAGON / FAKTURA) obok VIP i ceny
@@ -149,9 +149,9 @@ fun DocChip(doc: pl.motak.zamowienia.data.DocInfo, modifier: Modifier = Modifier
 
 /** Etykieta „VIP” albo „VIP opis” (bez ikony gwiazdki). */
 @Composable
-fun VipBadge(modifier: Modifier = Modifier, desc: String? = null) {
-    Box(modifier.clip(RoundedCornerShape(50)).background(VipOrange).padding(horizontal = 12.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
-        Text(pl.motak.zamowienia.data.NotesFields.vipLabel(desc), color = Color(0xFF1A1000), fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+fun VipBadge(modifier: Modifier = Modifier, desc: String? = null, color: pl.motak.zamowienia.data.VipColor = pl.motak.zamowienia.data.VipColor.ORANGE) {
+    Box(modifier.clip(RoundedCornerShape(50)).background(Color(color.argb)).padding(horizontal = 12.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+        Text(pl.motak.zamowienia.data.NotesFields.vipLabel(desc), color = Color(color.fgArgb), fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
             style = MaterialTheme.typography.titleMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp)))
     }
 }

@@ -66,7 +66,7 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?,
     ) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Historia klienta", style = MaterialTheme.typography.titleLarge)
-            if (history?.entries?.any { it.vip } == true) { Spacer(Modifier.width(10.dp)); VipBadge(desc = history.entries.firstNotNullOfOrNull { it.vipDesc }) }
+            if (history?.entries?.any { it.vip } == true) { Spacer(Modifier.width(10.dp)); VipBadge(desc = history.entries.firstNotNullOfOrNull { it.vipDesc }, color = history.entries.firstOrNull { it.vip }?.vipColor ?: pl.motak.zamowienia.data.VipColor.ORANGE) }
         }
         rememberBlacklistEntry(PhoneUtils.splitNumbers(phone).ifEmpty { listOfNotNull(phone) })?.let { BlacklistBanner(it) }
         Text(listOfNotNull(name, phone?.let { PhoneUtils.pretty(it) }).joinToString(" • ").ifBlank { "Brak numeru telefonu" },
@@ -99,14 +99,14 @@ fun ClientHistoryContent(phone: String?, name: String?, history: ClientHistory?,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    if (!lblBottom) VipPriceRow(e.vip, e.ownPrice, Modifier.padding(bottom = 4.dp), e.doc, vipDesc = e.vipDesc)
+                    if (!lblBottom) VipPriceRow(e.vip, e.ownPrice, Modifier.padding(bottom = 4.dp), e.doc, vipDesc = e.vipDesc, vipColor = e.vipColor)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(e.title.ifBlank { "(bez tytułu)" } + (if (e.kind == HistoryEntry.Kind.CANCELLED) " – rezygnacja" else "") +
                             (if (e.payLater && e.kind != HistoryEntry.Kind.CANCELLED) " – do zapłaty" else ""),
                             style = MaterialTheme.typography.bodyLarge)
                     }
                     if (e.office || (lblBottom && (e.vip || e.ownPrice != null || e.doc != null))) Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (lblBottom) { if (e.vip) VipBadge(desc = e.vipDesc); e.ownPrice?.let { PriceChip(it) }; e.doc?.let { DocChip(it) } }
+                        if (lblBottom) { if (e.vip) VipBadge(desc = e.vipDesc, color = e.vipColor); e.ownPrice?.let { PriceChip(it) }; e.doc?.let { DocChip(it) } }
                         if (e.office) OfficeBadge()
                     }
                     Text(listOfNotNull((e.date?.let { "zrealizowano " + ClientHistory.fmt(it) } ?: "bez daty"),

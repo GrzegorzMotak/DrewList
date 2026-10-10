@@ -218,12 +218,12 @@ fun LockCallContent(
                 val vipCard = NotesFields.isVip(o.notes)
                 val cardPrice = NotesFields.price(o.notes)
                 val cardDoc = NotesFields.doc(o.notes)
-                val cardOutline = if (vipCard) pl.motak.zamowienia.ui.VipOrange else if (cardPrice != null) pl.motak.zamowienia.ui.PriceRed else null
+                val cardOutline = if (vipCard) androidx.compose.ui.graphics.Color(NotesFields.vipColor(o.notes).argb) else if (cardPrice != null) pl.motak.zamowienia.ui.PriceRed else null
                 GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp), border = cardOutline, borderWidth = if (cardOutline != null) 1.5.dp else 1.dp) {
                     Column(Modifier.padding(14.dp)) {
                         val prev = Format.notesPreview(o.notes).replace('\n', ' ')
                         val lblBottom = pl.motak.zamowienia.ui.LocalLabelsBottom.current
-                        if (!lblBottom) pl.motak.zamowienia.ui.VipPriceRow(vipCard, cardPrice, Modifier.padding(bottom = 4.dp), cardDoc, vipDesc = NotesFields.vipDesc(o.notes))
+                        if (!lblBottom) pl.motak.zamowienia.ui.VipPriceRow(vipCard, cardPrice, Modifier.padding(bottom = 4.dp), cardDoc, vipDesc = NotesFields.vipDesc(o.notes), vipColor = NotesFields.vipColor(o.notes))
                         Row(verticalAlignment = Alignment.Top) {
                         Box(Modifier.weight(1f)) {
                         val tc = if (o.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
@@ -252,7 +252,7 @@ fun LockCallContent(
                         }
                         if (chips.isNotEmpty() || (lblBottom && (vipCard || cardPrice != null || cardDoc != null))) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             chips.take(1).forEach { (t, fg, bg) -> TonalChip(t, fg, bg) }
-                            if (lblBottom) { if (vipCard) pl.motak.zamowienia.ui.VipBadge(desc = NotesFields.vipDesc(o.notes)); cardPrice?.let { pl.motak.zamowienia.ui.PriceChip(it) }; cardDoc?.let { pl.motak.zamowienia.ui.DocChip(it) } }
+                            if (lblBottom) { if (vipCard) pl.motak.zamowienia.ui.VipBadge(desc = NotesFields.vipDesc(o.notes), color = NotesFields.vipColor(o.notes)); cardPrice?.let { pl.motak.zamowienia.ui.PriceChip(it) }; cardDoc?.let { pl.motak.zamowienia.ui.DocChip(it) } }
                             chips.drop(1).forEach { (t, fg, bg) -> TonalChip(t, fg, bg) }
                         }
                     }
