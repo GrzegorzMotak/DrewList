@@ -1,0 +1,11 @@
+{
+  "name": "drewlist-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DrewList Web – przeglądarkowy podgląd i zarządzanie zamówieniami (Google Tasks)",
+  "scripts": {
+    "test": "TZ=Europe/Warsaw node --test tests/",
+    "serve": "python3 -m http.server 8080"
+  }
+}
