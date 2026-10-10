@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -569,7 +570,7 @@ fun GlassTopBar(
 fun WarningLabel(reason: String, modifier: Modifier = Modifier) {
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val text = androidx.compose.ui.text.buildAnnotatedString {
-        androidx.compose.ui.text.withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, letterSpacing = 0.8.sp)) { append("⚠ OSTRZEŻENIE") }
+        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, letterSpacing = 0.8.sp)) { append("⚠ OSTRZEŻENIE") }
         if (reason.isNotBlank()) append(" • " + reason.replace('\n', ' '))
     }
     Text(text, color = Color.White, fontSize = 16.sp, maxLines = if (open) Int.MAX_VALUE else 1,
