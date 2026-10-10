@@ -43,7 +43,7 @@ object Notifications {
         if (!nmc.areNotificationsEnabled()) return
         val pretty = name ?: PhoneUtils.pretty(number)
         val bl = pl.motak.zamowienia.data.Blacklist.get(context, number)
-        val title = (if (bl != null) "⛔ " else "") + (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + pretty +
+        val title = (if (bl != null) "⚠ " else "") + (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + pretty +
             if (orders.isNotEmpty()) " • " + pl.motak.zamowienia.data.ClientHistory.plural(orders.size, "zamówienie", "zamówienia", "zamówień") else ""
         val text = (if (bl != null) pl.motak.zamowienia.data.Blacklist.label(bl) + "\n" else "") + (if (orders.isEmpty()) "Brak zamówień – dotknij, aby dodać nowe"
         else orders.joinToString("\n") { Format.summary(it) + if (it.notes.isNotBlank()) "\n   " + it.notes.replace("\n", " ").take(80) else "" })
@@ -82,7 +82,7 @@ object Notifications {
                     blacklist: pl.motak.zamowienia.data.BlacklistEntry? = null): LockContent {
         val who = name ?: PhoneUtils.pretty(number)
         val o = LockCall.mainOrder(orders)
-        val title = (if (blacklist != null) "⛔ " else "") + (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + who
+        val title = (if (blacklist != null) "⚠ " else "") + (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + who
         val address = o?.let { pl.motak.zamowienia.data.NotesFields.address(it.notes) }
         val line1 = (if (blacklist != null) pl.motak.zamowienia.data.Blacklist.label(blacklist) + " • " else "") + when {
             o != null -> {

@@ -9,6 +9,9 @@ v1.39 (versionCode 40) – 2026-10-10
   Widoczny tylko, gdy takie zamówienia istnieją.
 - Płynność przewijania: usunięto animację rozmiaru panelu nagłówka (przeliczała układ całej listy przy zwijaniu panelu podczas przewijania);
   wersja na telefon jest budowana bez flagi debuggable (szybszy Compose / ART), z profilem bazowym i R8 jak dotąd.
+- „Czarna lista” przemianowana na „Ostrzeżenie” w całym interfejsie: menu kafelka „Dodaj / Edytuj / Usuń ostrzeżenie”, baner „⚠ OSTRZEŻENIE” + powód
+  (okno połączenia, powiadomienie, ekran blokady), plakietka „Ostrzeżenie” (kafelki, historia klienta, dzisiejsze połączenia), ekran i pozycja
+  menu „Ostrzeżenia”. Kolor zmieniony na pomarańczowo-czerwony. Dane i klucz kopii JSON bez zmian – istniejące wpisy zostają.
 - Testy: NoDueShortcutTest (kolejność grup, indeks sekcji „Bez terminu”).
 
 v1.38 (versionCode 39) – 2026-10-10

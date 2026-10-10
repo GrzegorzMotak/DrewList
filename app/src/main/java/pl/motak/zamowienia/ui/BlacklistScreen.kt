@@ -42,12 +42,12 @@ import pl.motak.zamowienia.data.Blacklist
 import pl.motak.zamowienia.data.BlacklistEntry
 import pl.motak.zamowienia.data.PhoneUtils
 
-val BlacklistRed = Color(0xFFE53935)
+val BlacklistRed = Color(0xFFD84315)
 
-/** Mała czerwona plakietka „Czarna lista” (kafelki, historia, połączenia). */
+/** Mała czerwona plakietka „Ostrzeżenie” (kafelki, historia, połączenia). */
 @Composable
 fun BlacklistBadge(modifier: Modifier = Modifier) {
-    TonalChip("Czarna lista", BlacklistRed, BlacklistRed.copy(alpha = 0.16f), Icons.Default.Warning, modifier, compact = true)
+    TonalChip("Ostrzeżenie", BlacklistRed, BlacklistRed.copy(alpha = 0.16f), Icons.Default.Warning, modifier, compact = true)
 }
 
 /** Wpis czarnej listy dla numerów (kolumna `phones` lub lista numerów) – odświeża się po każdej zmianie listy. */
@@ -58,14 +58,14 @@ fun rememberBlacklistEntry(numbers: List<String>): BlacklistEntry? {
     return remember(numbers, v) { Blacklist.forNumbers(ctx, numbers) }
 }
 
-/** Wyraźny czerwony baner „CZARNA LISTA” z powodem (karta na ekranie blokady, podpowiedź klienta). */
+/** Wyraźny czerwony baner „OSTRZEŻENIE” z powodem (karta na ekranie blokady, podpowiedź klienta). */
 @Composable
 fun BlacklistBanner(e: BlacklistEntry, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().background(BlacklistRed, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Warning, null, tint = Color.White)
             Spacer(Modifier.width(8.dp))
-            Text("CZARNA LISTA", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 1.sp)
+            Text("⚠ OSTRZEŻENIE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 1.sp)
         }
         Text(e.reason.ifBlank { "Bez opisu powodu" }, color = Color.White, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 4.dp))
@@ -82,7 +82,7 @@ fun BlacklistReasonDialog(title: String, initial: String, onSave: (String) -> Un
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Opis pojawi się przy połączeniu od tego numeru – wpisz, dlaczego klient jest na liście (np. nie odbiera towaru, nie płaci).",
+                Text("Opis pojawi się przy połączeniu od tego numeru – wpisz, dlaczego klient ma ostrzeżenie (np. nie odbiera towaru, nie płaci).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(text, { text = it }, label = { Text("Powód (zalecany)") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
             }
@@ -92,7 +92,7 @@ fun BlacklistReasonDialog(title: String, initial: String, onSave: (String) -> Un
     )
 }
 
-/** Ekran „Czarna lista”: wpisy z powodem, edycja i usuwanie. */
+/** Ekran „Ostrzeżenie”: wpisy z powodem, edycja i usuwanie. */
 @Composable
 fun BlacklistScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -104,7 +104,7 @@ fun BlacklistScreen(vm: MainViewModel) {
     var newNumber by remember { mutableStateOf("") }
     edit?.let { e -> BlacklistReasonDialog("Powód: " + PhoneUtils.pretty(e.number), e.reason, { Blacklist.put(ctx, e.number, it); edit = null }, { edit = null }) }
     del?.let { e ->
-        AlertDialog(onDismissRequest = { del = null }, title = { Text("Usunąć z czarnej listy?") }, text = { Text(PhoneUtils.pretty(e.number)) },
+        AlertDialog(onDismissRequest = { del = null }, title = { Text("Usunąć ostrzeżenie?") }, text = { Text(PhoneUtils.pretty(e.number)) },
             confirmButton = { TextButton(onClick = { Blacklist.remove(ctx, e.number); del = null }) { Text("Usuń", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { del = null }) { Text("Anuluj") } })
     }
@@ -118,9 +118,9 @@ fun BlacklistScreen(vm: MainViewModel) {
         }) { Text("Dalej") } },
         dismissButton = { TextButton(onClick = { adding = false }) { Text("Anuluj") } },
     )
-    Scaffold(topBar = { GlassTopBar("Czarna lista", { vm.screen.value = Screen.List }, "Numery z ostrzeżeniem przy połączeniu",
+    Scaffold(topBar = { GlassTopBar("Ostrzeżenia", { vm.screen.value = Screen.List }, "Numery, przy których pokaże się ostrzeżenie podczas połączenia",
         actions = { TextButton(onClick = { adding = true }) { Text("Dodaj numer") } }) }) { pad ->
-        if (list.isEmpty()) Text("Czarna lista jest pusta. Numer dodasz z menu ⋮ przy zamówieniu albo przyciskiem „Dodaj numer”.",
+        if (list.isEmpty()) Text("Brak ostrzeżeń. Numer dodasz z menu ⋮ przy zamówieniu albo przyciskiem „Dodaj numer”.",
             Modifier.padding(pad).padding(20.dp), style = MaterialTheme.typography.bodyLarge)
         else LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, key = { it.number }) { e ->
@@ -134,7 +134,7 @@ fun BlacklistScreen(vm: MainViewModel) {
                                 .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { edit = e }) { Icon(Icons.Default.Edit, "Edytuj powód") }
-                        IconButton(onClick = { del = e }) { Icon(Icons.Default.Close, "Usuń z czarnej listy") }
+                        IconButton(onClick = { del = e }) { Icon(Icons.Default.Close, "Usuń ostrzeżenie") }
                     }
                 }
             }

@@ -294,7 +294,7 @@ fun OrderListContent(
                                     item("Kasa", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_coin), null) }, onSettlement)
                                     item("Statystyki", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), null) }, onStats)
                                     item("Samochody", { Icon(Icons.Default.Build, null) }, onVehicles)
-                                    item("Czarna lista", { Icon(Icons.Default.Warning, null, tint = BlacklistRed) }, { onBlacklist() })
+                                    item("Ostrzeżenia", { Icon(Icons.Default.Warning, null, tint = BlacklistRed) }, { onBlacklist() })
                                     item("Ustawienia", { Icon(Icons.Default.Settings, null) }, onSettings)
                                 }
                             }
@@ -842,7 +842,7 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
     val numbers = pl.motak.zamowienia.data.PhoneUtils.fromColumn(o.phones)
     val bl = rememberBlacklistEntry(numbers)
     var blDialog by remember { mutableStateOf(false) }
-    if (blDialog) BlacklistReasonDialog("Dodaj do czarnej listy", bl?.reason.orEmpty(),
+    if (blDialog) BlacklistReasonDialog("Dodaj ostrzeżenie", bl?.reason.orEmpty(),
         { r -> numbers.forEach { n -> Blacklist.put(bctx, n, r) }; blDialog = false }, { blDialog = false })
     Box {
         IconButton(onClick = { menu = true }) {
@@ -882,15 +882,15 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
                 onClick = { menu = false; onCancel(!o.isCancelled) })
             if (numbers.isNotEmpty()) {
                 if (bl == null) androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Dodaj do czarnej listy", color = BlacklistRed) },
+                    text = { Text("Dodaj ostrzeżenie", color = BlacklistRed) },
                     leadingIcon = { Icon(Icons.Default.Warning, null, tint = BlacklistRed) },
                     onClick = { menu = false; blDialog = true })
                 else {
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Edytuj powód (czarna lista)") }, leadingIcon = { Icon(Icons.Default.Warning, null, tint = BlacklistRed) },
+                        text = { Text("Edytuj ostrzeżenie") }, leadingIcon = { Icon(Icons.Default.Warning, null, tint = BlacklistRed) },
                         onClick = { menu = false; blDialog = true })
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Usuń z czarnej listy") }, leadingIcon = { Icon(Icons.Default.Close, null) },
+                        text = { Text("Usuń ostrzeżenie") }, leadingIcon = { Icon(Icons.Default.Close, null) },
                         onClick = { menu = false; numbers.forEach { n -> Blacklist.remove(bctx, n) } })
                 }
             }

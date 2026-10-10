@@ -1107,16 +1107,16 @@ object CallOverlay {
      * telefon / adres. Dotknięcie paska = pełny panel.
      */
     @SuppressLint("SetTextI18n")
-    /** Czerwony baner „CZARNA LISTA” z powodem (null, gdy numer nie jest na liście). */
+    /** Czerwony baner „OSTRZEŻENIE” z powodem (null, gdy numer nie jest na liście). */
     internal fun blacklistBanner(ctx: Context, number: String): View? {
         val e = pl.motak.zamowienia.data.Blacklist.get(ctx, number) ?: return null
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(ctx, 0xFFE53935.toInt(), 14)
+            background = rounded(ctx, 0xFFD84315.toInt(), 14)
             setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
-            contentDescription = "Czarna lista"
+            contentDescription = "Ostrzeżenie"
             addView(TextView(ctx).apply {
-                text = "⛔ CZARNA LISTA"; textSize = 17f; letterSpacing = 0.08f; setTextColor(0xFFFFFFFF.toInt())
+                text = "⚠ OSTRZEŻENIE"; textSize = 17f; letterSpacing = 0.08f; setTextColor(0xFFFFFFFF.toInt())
                 typeface = Typeface.create("sans-serif", Typeface.BOLD)
             })
             addView(TextView(ctx).apply {
@@ -1564,7 +1564,7 @@ object CallOverlay {
         val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4)) }
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = if (NotesFields.isVip(o.notes)) rounded(ctx, pal.glass, 20, 0xFFFF9800.toInt(), 1.5f) else if (NotesFields.price(o.notes) != null) rounded(ctx, pal.glass, 20, 0xFFE53935.toInt(), 1.5f) else rounded(ctx, pal.glass, 20, pal.glassBorder)
+            background = if (NotesFields.isVip(o.notes)) rounded(ctx, pal.glass, 20, 0xFFFF9800.toInt(), 1.5f) else if (NotesFields.price(o.notes) != null) rounded(ctx, pal.glass, 20, 0xFFD84315.toInt(), 1.5f) else rounded(ctx, pal.glass, 20, pal.glassBorder)
             addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }

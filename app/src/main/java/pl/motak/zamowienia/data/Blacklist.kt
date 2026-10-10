@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Wpis czarnej listy: numer (9 cyfr), powód, kiedy dodano. */
+/** Wpis ostrzeżenia (dawniej czarna lista; nazwy przechowywania bez zmian): numer (9 cyfr), powód, kiedy dodano. */
 data class BlacklistEntry(val number: String, val reason: String, val addedAt: Long)
 
 /**
@@ -81,6 +81,6 @@ object Blacklist {
         return keys.firstNotNullOfOrNull { k -> list.firstOrNull { it.number == k } }
     }
 
-    /** Tekst do powiadomień: „CZARNA LISTA: powód”. */
-    fun label(e: BlacklistEntry): String = "CZARNA LISTA" + if (e.reason.isNotBlank()) ": " + e.reason.replace('\n', ' ').trim() else " (bez opisu)"
+    /** Tekst do powiadomień: „OSTRZEŻENIE: powód”. */
+    fun label(e: BlacklistEntry): String = "OSTRZEŻENIE" + if (e.reason.isNotBlank()) ": " + e.reason.replace('\n', ' ').trim() else " (bez opisu)"
 }
