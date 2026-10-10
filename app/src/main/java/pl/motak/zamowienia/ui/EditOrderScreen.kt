@@ -600,11 +600,12 @@ fun EditOrderContent(
                 Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val vipCol = androidx.compose.ui.graphics.Color(form.vipColor.argb)
                 androidx.compose.material3.FilterChip(
                     selected = form.vip, onClick = { form.vip = !form.vip }, label = { Text("VIP") },
-                    leadingIcon = if (form.vip) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = VipOrange) } } else null,
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = VipOrange.copy(alpha = 0.22f), selectedLabelColor = VipOrange),
-                    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = form.vip, selectedBorderColor = VipOrange),
+                    leadingIcon = if (form.vip) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = vipCol) } } else null,
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = vipCol.copy(alpha = 0.22f), selectedLabelColor = vipCol),
+                    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = form.vip, selectedBorderColor = vipCol),
                 )
             }
             if (form.vip) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

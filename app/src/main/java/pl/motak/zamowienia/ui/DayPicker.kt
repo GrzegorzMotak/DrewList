@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,10 +54,23 @@ import java.time.YearMonth
 
 /** Kolory obciążenia dnia: zielony < 50%, pomarańczowy 50–99%, czerwony ≥ 100%, szary = dzień wolny. */
 object LoadColors {
-    val green = Color(0xFF4CAF50)
-    val orange = Color(0xFFFF9800)
-    val red = Color(0xFFF44336)
-    val gray = Color(0xFF8A8A8A)
+    val green = Color(0xFF2E9E3F)
+    val orange = Color(0xFFFFA000)
+    val red = Color(0xFFD32F2F)
+    val gray = Color(0xFF7A7A7A)
+    /** Pełne (nieprzezroczyste) tło komórki kalendarza – mocne, wyraźnie różne kolory w jasnym i ciemnym motywie. */
+    fun cellBg(c: Color, dark: Boolean): Color = when (c) {
+        green -> if (dark) Color(0xFF237A31) else Color(0xFF43B055)
+        orange -> if (dark) Color(0xFFE08A00) else Color(0xFFFFB300)
+        red -> if (dark) Color(0xFFC62828) else Color(0xFFE53935)
+        else -> if (dark) Color(0xFF2A2A2A) else Color(0xFFE2E2E2)
+    }
+    /** Kolor cyfry na danym tle: biały na zielonym/czerwonym, czarny na pomarańczowym, przygaszony na dniu wolnym. */
+    fun cellFg(c: Color, dark: Boolean): Color = when (c) {
+        green, red -> Color.White
+        orange -> Color(0xFF111111)
+        else -> if (dark) Color(0xFF9A9A9A) else Color(0xFF5A5A5A)
+    }
     fun of(load: Double, limit: Double, working: Boolean): Color = when {
         !working -> gray
         load >= limit - 1e-9 && load > 0 -> red
@@ -136,19 +150,25 @@ fun MonthGrid(
                 val col = LoadColors.of(load, limit, working)
                 val shape = RoundedCornerShape(10.dp)
                 val isSel = d == selected
+                val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val bg = LoadColors.cellBg(col, dark)
+                val fg = LoadColors.cellFg(col, dark)
+                val isHoliday = holiday(d) != null
                 Box(
                     Modifier.weight(1f).height(cellHeight).clip(shape)
-                        .background(col.copy(alpha = if (isSel) 0.5f else if (working) 0.28f else 0.14f))
-                        .then(if (isSel) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape)
-                              else if (d == today) Modifier.border(1.5.dp, MaterialTheme.colorScheme.onSurface, shape) else Modifier)
+                        .background(bg)
+                        .then(if (isSel) Modifier.border(4.dp, MaterialTheme.colorScheme.primary, shape)
+                              else if (d == today) Modifier.border(2.5.dp, if (dark) Color.White else Color.Black, shape) else Modifier)
                         .combinedClickable(onClick = { onTap(d) }, onLongClick = { onLong(d) }),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (holiday(d) != null) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(9.dp).clip(CircleShape).background(HolidayRed))
+                    if (isHoliday) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(12.dp).clip(CircleShape).background(HolidayRed).border(1.5.dp, Color.White, CircleShape))
+                    if (d == today) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).width(14.dp).height(3.dp).clip(CircleShape).background(fg))
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("$n", fontSize = 20.sp, fontWeight = if (isSel || d == today) FontWeight.ExtraBold else FontWeight.Medium,
-                            color = if (working) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (load > 0) Text(Stats.fmtNum(load), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), maxLines = 1)
+                        Text("$n", fontSize = 20.sp, fontWeight = if (isSel || d == today || working) FontWeight.ExtraBold else FontWeight.Normal,
+                            textDecoration = if (isHoliday) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+                            color = fg)
+                        if (load > 0) Text(Stats.fmtNum(load), fontSize = 12.sp, color = fg.copy(alpha = 0.95f), maxLines = 1)
                     }
                 }
             }
@@ -165,15 +185,16 @@ fun MonthGrid(
     }
 }
 
-val HolidayRed = Color(0xFFE53935)
+/** Święto: fioletowy znaczek z białą obwódką + podkreślona cyfra (czerwień zostaje dla „pełnego” dnia). */
+val HolidayRed = Color(0xFF8E24AA)
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun LoadLegend(modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(LoadColors.green to "lekko", LoadColors.orange to ">50%", LoadColors.red to "pełny", LoadColors.gray to "wolne", HolidayRed to "święto").forEach { (c, t) ->
+        listOf(LoadColors.green to "lekko (<50%)", LoadColors.orange to "≥50%", LoadColors.red to "pełny", LoadColors.gray to "wolne", HolidayRed to "święto (podkreślone)").forEach { (c, t) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LoadDot(c, 14.dp); Spacer(Modifier.width(6.dp))
+                LoadDot(c, 16.dp); Spacer(Modifier.width(6.dp))
                 Text(t, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, softWrap = false, maxLines = 1)
             }
         }

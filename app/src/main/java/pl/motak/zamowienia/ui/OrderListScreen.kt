@@ -778,7 +778,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 if (!labelsBottom) VipPriceRow(vipOrder, ownPrice, Modifier.padding(bottom = 4.dp, end = 4.dp), info.doc, info.delivery, blEntry, info.vipDesc, info.vipColor)
                 Text(
                     inline, style = titleStyle,
-                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    maxLines = if (expanded) Int.MAX_VALUE else 4, // tytuł (ilość + długość) zawsze w całości; ucinane są tylko uwagi na końcu
                     overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
                 )
             }
@@ -806,7 +806,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
                         if (o.isCancelled) StatusBadge(true, cancelled = true)
                         else doneAt?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.formatStamp(it), pc(pal.okFg), pc(pal.okBg), Icons.Default.Check) }
-                        if (labelsBottom) { blEntry?.let { WarningLabel(it.reason) }; if (vipOrder) VipBadge(desc = info.vipDesc, color = info.vipColor); ownPrice?.let { PriceChip(it) }; info.delivery?.let { d -> TonalChip(pl.motak.zamowienia.data.NotesFields.deliveryLabel(d), VipOrange, VipOrange.copy(alpha = 0.18f), null, Modifier, compact = true) }; info.doc?.let { DocChip(it) } }
+                        if (labelsBottom) { blEntry?.let { WarningLabel(it.reason) }; if (vipOrder) VipBadge(desc = info.vipDesc, color = info.vipColor); info.doc?.let { DocChip(it) }; ownPrice?.let { PriceChip(it) }; info.delivery?.let { d -> TonalChip(pl.motak.zamowienia.data.NotesFields.deliveryLabel(d), VipOrange, VipOrange.copy(alpha = 0.18f), null, Modifier, compact = true) } }
                         if (payLater) PayLaterBadge()
                         if (office) OfficeBadge()
                         if (o.dirty) TonalChip("niezsynchronizowane", MaterialTheme.colorScheme.onSurfaceVariant, pc(pal.glass), Icons.Default.Refresh)
@@ -839,6 +839,8 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
     var menu by remember { mutableStateOf(false) }
     val bctx = androidx.compose.ui.platform.LocalContext.current
     val numbers = pl.motak.zamowienia.data.PhoneUtils.fromColumn(o.phones)
+    // numer także z notatek/tytułu, gdy kolumna phones jest pusta (stare/niezsynchronizowane zamówienia)
+    val hasPhone = numbers.isNotEmpty() || pl.motak.zamowienia.data.PhoneUtils.phonesColumn(o.title, o.notes).isNotBlank()
     val bl = rememberBlacklistEntry(numbers)
     var blDialog by remember { mutableStateOf(false) }
     if (blDialog) BlacklistReasonDialog("Dodaj ostrzeżenie", bl?.reason.orEmpty(),
@@ -852,7 +854,7 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
                 text = { Text("Edytuj") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
                 onClick = { menu = false; onClick() })
             val onHistory = LocalOnHistory.current
-            if (onHistory != null && o.phones.isNotBlank()) androidx.compose.material3.DropdownMenuItem(
+            if (onHistory != null && hasPhone) androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Historia klienta") }, leadingIcon = { Icon(Icons.Default.AccountCircle, null) },
                 onClick = { menu = false; onHistory(o) })
             val onPay = LocalOnPayLater.current

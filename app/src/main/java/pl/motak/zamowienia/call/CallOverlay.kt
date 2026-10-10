@@ -1155,8 +1155,7 @@ object CallOverlay {
             addView(TextView(ctx).apply {
                 text = "⚠ " + e.reason.replace('\n', ' ').trim().ifBlank { "(bez opisu)" }; textSize = 16f; setTextColor(0xFFFFFFFF.toInt())
                 typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-                setOnClickListener { maxLines = if (maxLines == 1) Int.MAX_VALUE else 1 }
+                maxLines = Int.MAX_VALUE // ostrzeżenie zawsze w całości
             })
         }
     }
@@ -1498,7 +1497,7 @@ object CallOverlay {
             if (!vipNow && priceNow == null && docNow == null && delNow == null) return@run
             val orange = 0xFFFF9800.toInt()
             fun vipView() = TextView(ctx).apply {
-                text = NotesFields.vipLabel(NotesFields.vipDesc(o.notes)); textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
+                text = NotesFields.vipDesc(o.notes)?.let { d -> android.text.SpannableString("VIP " + d.trim().lowercase()).apply { setSpan(android.text.style.AbsoluteSizeSpan(12, true), 4, length, 0) } } ?: "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
                 val vc = NotesFields.vipColor(o.notes); setTextColor(vc.fgInt)
                 background = rounded(ctx, vc.argbInt, 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
             }
@@ -1514,15 +1513,16 @@ object CallOverlay {
             val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(ctx, 8) } }
             if (bottom) {
                 if (vipNow) addChip(vipView().also { it.layoutParams = lp() })
+                if (docNow != null) addChip(docView())
                 if (priceNow != null) addChip(priceView())
                 if (delNow != null) addChip(delView())
-                if (docNow != null) addChip(docView())
             } else {
-                val rowTop = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(ctx, 4)) }
-                if (vipNow) rowTop.addView(vipView(), lp())
-                if (priceNow != null) rowTop.addView(priceView(), lp())
-                if (delNow != null) rowTop.addView(delView(), lp())
-                if (docNow != null) rowTop.addView(docView(), lp())
+                // kolejno: VIP, dokument, cena + dostawa – każda grupa w osobnej linii, nic nie jest ucinane
+                val rowTop = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(ctx, 4)) }
+                fun line() = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(ctx, 4)) }
+                if (vipNow) rowTop.addView(line().also { it.addView(vipView(), lp()) })
+                if (docNow != null) rowTop.addView(line().also { it.addView(docView(), lp()) })
+                if (priceNow != null || delNow != null) rowTop.addView(line().also { l -> if (priceNow != null) l.addView(priceView(), lp()); if (delNow != null) l.addView(delView(), lp()) })
                 box.addView(rowTop, 0)
             }
         }
