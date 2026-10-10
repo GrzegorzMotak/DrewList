@@ -1,6 +1,12 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.41 (versionCode 42) – 2026-10-10
+- Ostrzeżenie na kafelku: duża, czytelna etykieta „⚠ OSTRZEŻENIE • powód” (pełna pigułka, biały tekst na ciemnej czerwieni-pomarańczu,
+  inna niż VIP i czerwona ramka ceny). Jedna linia z wielokropkiem, dotknięcie rozwija cały powód. Miejsce jak VIP / cena / dokument:
+  na górze lub na dole kafelka zależnie od ustawienia. Zastępuje małą plakietkę. Dane z istniejącego, pamiętanego wpisu (bez dodatkowych zapytań).
+- Okno połączenia, powiadomienie, ekran blokady, podpowiedź klienta, historia klienta i formularz miały już duży czerwony baner – bez zmian.
+
 v1.40 (versionCode 41) – 2026-10-10
 - Powiadomienia na ekranie blokady: przyczyny znalezione w kodzie i poprawione:
   * kanały powiadomień są niezmienne po utworzeniu – stary kanał „calls_lock” (ze starszych wersji, ustawienia mogły zostać

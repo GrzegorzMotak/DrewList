@@ -746,6 +746,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
     val vipOrder = info.vip
     val labelsBottom = LocalLabelsBottom.current
     val ownPrice = info.price
+    val blEntry = rememberBlacklistEntry(info.numbers)
     // ramka: VIP = pomarańczowa (ma pierwszeństwo), cena własna = czerwona
     val outline = if (vipOrder) VipOrange else if (ownPrice != null) PriceRed else null
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
@@ -774,7 +775,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         append(" • "); append(if (expanded) preview else preview.replace('\n', ' '))
                     }
                 }
-                if (!labelsBottom) VipPriceRow(vipOrder, ownPrice, Modifier.padding(bottom = 4.dp, end = 4.dp), info.doc, info.delivery)
+                if (!labelsBottom) VipPriceRow(vipOrder, ownPrice, Modifier.padding(bottom = 4.dp, end = 4.dp), info.doc, info.delivery, blEntry)
                 Text(
                     inline, style = titleStyle,
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
@@ -800,14 +801,12 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 val doneAt = info.completed
                 val vip = info.vip
                 val office = info.office && !o.isCancelled
-                val blEntry = rememberBlacklistEntry(numbers)
-                if (blEntry != null || payLater || (labelsBottom && (vipOrder || ownPrice != null || info.doc != null || info.delivery != null)) || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
+                if (payLater || (labelsBottom && (blEntry != null || vipOrder || ownPrice != null || info.doc != null || info.delivery != null)) || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (blEntry != null) BlacklistBadge()
                         if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
                         if (o.isCancelled) StatusBadge(true, cancelled = true)
                         else doneAt?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.formatStamp(it), pc(pal.okFg), pc(pal.okBg), Icons.Default.Check) }
-                        if (labelsBottom) { if (vipOrder) VipBadge(); ownPrice?.let { PriceChip(it) }; info.delivery?.let { d -> TonalChip(pl.motak.zamowienia.data.NotesFields.deliveryLabel(d), VipOrange, VipOrange.copy(alpha = 0.18f), null, Modifier, compact = true) }; info.doc?.let { DocChip(it) } }
+                        if (labelsBottom) { blEntry?.let { WarningLabel(it.reason) }; if (vipOrder) VipBadge(); ownPrice?.let { PriceChip(it) }; info.delivery?.let { d -> TonalChip(pl.motak.zamowienia.data.NotesFields.deliveryLabel(d), VipOrange, VipOrange.copy(alpha = 0.18f), null, Modifier, compact = true) }; info.doc?.let { DocChip(it) } }
                         if (payLater) PayLaterBadge()
                         if (office) OfficeBadge()
                         if (o.dirty) TonalChip("niezsynchronizowane", MaterialTheme.colorScheme.onSurfaceVariant, pc(pal.glass), Icons.Default.Refresh)

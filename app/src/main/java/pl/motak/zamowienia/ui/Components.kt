@@ -119,10 +119,11 @@ fun PriceChip(price: Double, modifier: Modifier = Modifier) {
 
 /** Etykiety VIP i ceny obok siebie w jednym rzędzie (nie nakładają się). */
 @Composable
-fun VipPriceRow(vip: Boolean, price: Double?, modifier: Modifier = Modifier, doc: pl.motak.zamowienia.data.DocInfo? = null, delivery: Double? = null) {
-    if (!vip && price == null && doc == null && delivery == null) return
+fun VipPriceRow(vip: Boolean, price: Double?, modifier: Modifier = Modifier, doc: pl.motak.zamowienia.data.DocInfo? = null, delivery: Double? = null, warning: pl.motak.zamowienia.data.BlacklistEntry? = null) {
+    if (!vip && price == null && doc == null && delivery == null && warning == null) return
     // VIP i cena obok siebie; dokument (długa etykieta z NIP) w osobnej linii, gdy są też VIP / cena – nic się nie ucina
     androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (warning != null) WarningLabel(warning.reason)
         if (vip || price != null || delivery != null || doc?.nip == null) androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (vip) VipBadge()
             price?.let { PriceChip(it) }
@@ -560,4 +561,19 @@ fun GlassTopBar(
             }
         }
     }
+}
+
+
+/** Duża etykieta „⚠ OSTRZEŻENIE” + powód (jedna linia z wielokropkiem; dotknięcie rozwija cały tekst). Kolor odrębny od VIP i ramki ceny. */
+@Composable
+fun WarningLabel(reason: String, modifier: Modifier = Modifier) {
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, letterSpacing = 0.8.sp)) { append("⚠ OSTRZEŻENIE") }
+        if (reason.isNotBlank()) append(" • " + reason.replace('\n', ' '))
+    }
+    Text(text, color = Color.White, fontSize = 16.sp, maxLines = if (open) Int.MAX_VALUE else 1,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = modifier.clip(RoundedCornerShape(50)).background(BlacklistRed)
+            .clickable { open = !open }.padding(horizontal = 12.dp, vertical = 4.dp))
 }
