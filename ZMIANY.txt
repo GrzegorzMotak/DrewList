@@ -2,6 +2,7 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
 v1.47 (versionCode 48) – w przygotowaniu (kod, bez kompilacji)
+- Kalendarz: przeważająca długość jako zwykły mały tekst pod liczbą mp (bez tła i ucinania, np. „25/33”); kratki dni wyższe (56 → 66 dp).
 - „Dostawa częściowa” łatwiejsza do znalezienia: w menu ⋮ kafelka zaraz pod „Edytuj” (wcześniej w połowie długiego menu, poniżej „Oznacz jako zrealizowane”), także w widoku klasycznym i w Kalendarzu. Dla zamówień bez ilości w tytule pozycja jest widoczna, ale nieaktywna („brak ilości w tytule”). Na rozwiniętym kafelku przycisk „Dostawa częściowa”.
 
 v1.46 (versionCode 47) – w przygotowaniu (kod, bez kompilacji)

@@ -121,7 +121,7 @@ fun Modifier.swipeMonths(month: YearMonth, onMonth: (YearMonth) -> Unit): Modifi
 fun MonthGrid(
     month: YearMonth, selected: LocalDate?, orders: List<Order>, excludeId: Long?, limit: Double,
     isWorking: (LocalDate) -> Boolean, onTap: (LocalDate) -> Unit, onLong: (LocalDate) -> Unit,
-    cellHeight: androidx.compose.ui.unit.Dp = 56.dp,
+    cellHeight: androidx.compose.ui.unit.Dp = 66.dp,
     /** Gotowe obciążenie dni (np. kalendarz z mp zrealizowanymi); null = liczone z [orders]. */
     loadOverride: Map<LocalDate, Double>? = null,
     /** Nazwa święta dla dnia (null = brak) – czerwona kropka w komórce i lista świąt pod siatką. */
@@ -171,11 +171,10 @@ fun MonthGrid(
                         Text("$n", fontSize = 20.sp, fontWeight = if (isSel || d == today || working) FontWeight.ExtraBold else FontWeight.Normal,
                             textDecoration = if (isHoliday) androidx.compose.ui.text.style.TextDecoration.Underline else null,
                             color = fg)
-                        if (load > 0) Text(Stats.fmtNum(load), fontSize = 12.sp, color = fg.copy(alpha = 0.95f), maxLines = 1)
+                        if (load > 0) Text(Stats.fmtNum(load), fontSize = 12.sp, lineHeight = 13.sp, color = fg.copy(alpha = 0.95f), softWrap = false)
                         // przeważająca długość drewna (np. „33cm”, remis „25/33”)
                         Capacity.dominantLength(lengths[d])?.let { L ->
-                            Text(L, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, softWrap = false,
-                                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(fg.copy(alpha = 0.16f)).padding(horizontal = 3.dp))
+                            Text(L, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, color = fg, softWrap = false)
                         }
                     }
                 }
