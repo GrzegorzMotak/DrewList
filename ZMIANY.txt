@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.49 (versionCode 50) – w przygotowaniu (kod, bez kompilacji)
+- Kasa / Rozliczenie: obok kwot praca – kursy (zrealizowane zamówienia), dostarczone mp (drewno + ścinki, z dostawami częściowymi), palety osobno oraz dostawy (suma „Dostawa:” zł i liczba). „Dziś: …” pod kwotą dnia, lista dni od ostatniego rozliczenia i „Razem: …”. Liczone po dniu realizacji, niezależnie od formy płatności (gotówka / później / biuro). SMS bez zmian. Test jednostkowy.
+
 v1.48 (versionCode 49)
 - Okno połączenia – formularz nowego zamówienia: kalendarz terminu jak w aplikacji (kolory obciążenia dni: zielony / pomarańczowy / czerwony / szary, mp w kratce, przeważająca długość, święta podkreślone, dziś i wybrany dzień w ramce, przewijanie miesięcy ‹ ›) zamiast systemowego kalendarza bez danych.
 - Drugie połączenie (oczekujące) w trakcie rozmowy nie przełącza już okna ani formularza na nowy numer: okno zostaje przy pierwszym (aktywnym) połączeniu, a o drugim informuje krótki komunikat „Drugie połączenie: …”. Nowe okno może się pojawić dopiero po zakończeniu wszystkich rozmów.

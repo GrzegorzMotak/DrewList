@@ -39,6 +39,36 @@ object Settlement {
             .map { (d, l) -> Line(d, l.sum(), l.size) }
             .sortedBy { it.date }
 
+    /** Praca dnia: kursy (zrealizowane zamówienia), mp drewna + ścinek, palety, dostawy (zł i liczba). */
+    data class Work(val date: LocalDate, val count: Int, val mp: Double, val pal: Double, val deliveryZl: Double, val deliveryCount: Int)
+
+    /** Chwila realizacji: „Zrealizowano:” → znacznik ukończenia z Google. */
+    fun doneInstant(o: Order, zone: ZoneId = ZoneId.systemDefault()): Instant? =
+        NotesFields.completed(o.notes, zone) ?: o.completedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+    /** Zrealizowane (bez rezygnacji) po dniach realizacji od [sinceMs], niezależnie od formy płatności; części dostaw liczą się osobno. */
+    fun workLines(orders: List<Order>, sinceMs: Long, zone: ZoneId = ZoneId.systemDefault()): List<Work> =
+        orders.filter { it.isCompleted && !it.deleted && !it.isCancelled }
+            .distinctBy { it.remoteId ?: "local:${it.localId}" }
+            .mapNotNull { o -> doneInstant(o, zone)?.takeIf { it.toEpochMilli() > sinceMs }?.let { it.atZone(zone).toLocalDate() to o } }
+            .groupBy({ it.first }, { it.second })
+            .map { (d, l) ->
+                val dl = l.mapNotNull { NotesFields.delivery(it.notes) }
+                Work(d, l.size, l.sumOf { Assortment.drewnoMp(it.title) + Assortment.scinkiMp(it.title) }, l.sumOf { Assortment.pallets(it.title) }, dl.sum(), dl.size)
+            }
+            .sortedBy { it.date }
+
+    fun sumWork(w: List<Work>): Work? = if (w.isEmpty()) null else
+        Work(w.last().date, w.sumOf { it.count }, w.sumOf { it.mp }, w.sumOf { it.pal }, w.sumOf { it.deliveryZl }, w.sumOf { it.deliveryCount })
+
+    /** „3 kursy • 15 mp • 2 pal • dostawy 100 zł (2)”. */
+    fun workText(w: Work): String = listOfNotNull(
+        w.count.let { it.toString() + " " + (if (it == 1) "kurs" else if (it % 10 in 2..4 && it % 100 !in 12..14) "kursy" else "kursów") },
+        Stats.fmtNum(w.mp) + " mp",
+        w.pal.takeIf { it > 0 }?.let { Stats.fmtNum(it) + " pal" },
+        w.deliveryCount.takeIf { it > 0 }?.let { "dostawy " + fmtZl(w.deliveryZl) + " ($it)" },
+    ).joinToString(" • ")
+
     /** Zaległości: zrealizowane „Zapłaci później” (kto i ile). */
     fun arrears(orders: List<Order>, prices: Prices, nameOf: (Order) -> String): List<Debtor> =
         orders.filter { it.isCompleted && !it.deleted && !it.isCancelled && it.isPayLater }
@@ -53,6 +83,8 @@ object Settlement {
         return "$s zł"
     }
 
+    /** „Pon 12.10”. */
+    fun dayLabel(d: LocalDate): String = d.dayOfWeek.getDisplayName(TextStyle.SHORT, pl).replaceFirstChar { it.uppercase() }.trimEnd('.') + " " + d.format(DateTimeFormatter.ofPattern("dd.MM"))
     private fun dayLong(d: LocalDate) = d.dayOfWeek.getDisplayName(TextStyle.FULL, pl).replaceFirstChar { it.uppercase() } + " " + d.format(DateTimeFormatter.ofPattern("dd.MM.yy"))
 
     /** Skrót nazwy do SMS-a (max [max] znaków). */

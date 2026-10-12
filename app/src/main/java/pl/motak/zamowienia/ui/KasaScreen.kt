@@ -26,7 +26,9 @@ fun ColumnScope.KasaEarnings(vm: MainViewModel, all: List<Order>, prices: Prices
     val st by vm.stats.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.loadStats() }
     val s = st ?: return
-    KasaEarningsContent(s, sinceTotal, sinceMs)
+    val effSince = if (sinceMs == 0L) System.currentTimeMillis() - 7 * 86_400_000L else sinceMs
+    val work = androidx.compose.runtime.remember(all, effSince) { Settlement.workLines(all, effSince) }
+    KasaEarningsContent(s, sinceTotal, sinceMs, work)
 }
 
 fun sinceLabel(sinceMs: Long): String =
@@ -34,18 +36,30 @@ fun sinceLabel(sinceMs: Long): String =
     else "od rozliczenia " + java.time.Instant.ofEpochMilli(sinceMs).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yy HH:mm"))
 
 @Composable
-fun ColumnScope.KasaEarningsContent(s: StatsResult, sinceTotal: Double, sinceMs: Long) {
+fun ColumnScope.KasaEarningsContent(s: StatsResult, sinceTotal: Double, sinceMs: Long, work: List<Settlement.Work> = emptyList()) {
     val pal = LocalAppPalette.current
     GlassPanel(Modifier.fillMaxWidth(), border = pc(pal.accentBorder).copy(alpha = 0.5f)) {
         Column(Modifier.padding(20.dp)) {
             Text("DZISIAJ", style = MaterialTheme.typography.labelLarge, color = pc(pal.accentText))
             Text(Stats.fmtMoney(s.today.money), style = MaterialTheme.typography.displayMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = pc(pal.accentText))
             Text("gotówka • ${dostawy(s.today.count)} zrealizowanych", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
+            work.firstOrNull { it.date == java.time.LocalDate.now() }?.let { w ->
+                Text("Dziś: " + Settlement.workText(w), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
             if (s.today.office > 0) Text("Biuro: ${Stats.fmtMoney(s.today.office)} (poza gotówką)", style = MaterialTheme.typography.bodyMedium, color = pc(pal.infoFg))
             androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 10.dp))
             Text("Razem między rozliczeniami", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(Settlement.fmtZl(sinceTotal), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
             Text(sinceLabel(sinceMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (work.isNotEmpty()) {
+                androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 6.dp))
+                work.forEach { w ->
+                    Text(Settlement.dayLabel(w.date) + ": " + Settlement.workText(w), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
+                Settlement.sumWork(work)?.let { t ->
+                    Text("Razem: " + Settlement.workText(t), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
         }
     }
     if (s.unpaid.count > 0) FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {

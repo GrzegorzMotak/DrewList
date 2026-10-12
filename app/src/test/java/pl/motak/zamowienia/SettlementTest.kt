@@ -70,4 +70,23 @@ class SettlementTest {
         assertTrue(t.contains("Oddano: 1 650 zł (-50 zł)"))
         assertFalse(Settlement.settledText(lines, 1700.0, null).contains("Oddano"))
     }
+
+    @Test fun workLinesSumMpPalletsDelivery() {
+        val z = ZoneId.of("Europe/Warsaw")
+        fun d(id: Long, t: String, extra: String = "", at: String = "2026-10-12T10:00:00Z") =
+            Order(localId = id, remoteId = "w$id", title = t, notes = extra, status = Order.STATUS_DONE, completedAt = at)
+        val w = Settlement.workLines(listOf(
+            d(1, "10mp 25cm", "Dostawa: 50\nPłatność: później"),
+            d(2, "5mp 33cm"),
+            d(3, "3pal 25cm suche", "Dostawa: 30"),
+            d(4, "2mp 25cm", at = "2026-10-13T10:00:00Z"),
+        ), 0L, z)
+        assertEquals(2, w.size)
+        val a = w[0]
+        assertEquals(3, a.count); assertEquals(15.0, a.mp, 1e-9); assertEquals(3.0, a.pal, 1e-9)
+        assertEquals(80.0, a.deliveryZl, 1e-9); assertEquals(2, a.deliveryCount)
+        val t = Settlement.sumWork(w)!!
+        assertEquals(4, t.count); assertEquals(17.0, t.mp, 1e-9)
+        assertTrue(Settlement.workText(a).startsWith("3 kursy • 15 mp • 3 pal • dostawy"))
+    }
 }
