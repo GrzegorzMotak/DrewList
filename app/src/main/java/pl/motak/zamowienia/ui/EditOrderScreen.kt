@@ -629,7 +629,7 @@ fun EditOrderContent(
                 )
                 OutlinedTextField(
                     form.vipDesc, { form.vipDesc = it.replace('\n', ' '); if (it.isNotBlank()) form.vip = true }, Modifier.weight(1f),
-                    placeholder = { Text("Opis VIP, np. teść") },
+                    placeholder = { Text("Opis") },
                     textStyle = MaterialTheme.typography.bodyMedium,
                     singleLine = true, shape = MaterialTheme.shapes.small,
                 )

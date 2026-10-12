@@ -659,7 +659,7 @@ object CallOverlay {
         vipPill.setOnClickListener { vip = !vip; refreshVip(); vipDescView?.visibility = if (vip) View.VISIBLE else View.GONE; vipColorRowRef?.visibility = if (vip) View.VISIBLE else View.GONE }
         refreshVip()
         // opis VIP (np. „teść”) – tylko gdy VIP włączony
-        val vipDescField = input("Opis VIP (opcjonalnie), np. teść", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        val vipDescField = input("Opis", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         vipDescField.setText(history?.entries?.firstOrNull { it.vip }?.vipDesc.orEmpty())
         // wybór koloru etykiety VIP (per klient)
         val vipColorRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 6)) }
@@ -1029,7 +1029,7 @@ object CallOverlay {
         // przycisk VIP po lewej, obok niego pole „Opis VIP” (wypełnia resztę wiersza; widoczne gdy VIP włączony)
         val vipRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(ctx, 8)) }
         vipRow.addView(vipPill, LinearLayout.LayoutParams(dp(ctx, 96), dp(ctx, 44)))
-        vipDescField.hint = "Opis VIP (opcjonalnie)"
+        vipDescField.hint = "Opis"
         vipRow.addView(vipDescField, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
         quick.addView(vipRow)
         quick.addView(vipColorRow)
