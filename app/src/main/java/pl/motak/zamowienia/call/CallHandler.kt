@@ -83,6 +83,19 @@ object CallHandler {
         // Ten sam numer z dwóch źródeł (screening + PHONE_STATE) albo kolejne zmiany stanu (dzwoni → odebrane):
         // sesję rejestrujemy SYNCHRONICZNIE, zanim ruszy ładowanie danych – wcześniej sprawdzano dopiero
         // CallOverlay.isShowing, które jest prawdą dopiero po zapytaniach do bazy, więc oba źródła tworzyły okno.
+        // v1.48: drugie połączenie (oczekujące) w trakcie rozmowy – okno i formularz zostają przy pierwszym numerze;
+        // nowy numer tylko jako krótka podpowiedź. Sesja kończy się dopiero po IDLE (onCallEnded).
+        val other = synchronized(lock) { sessionNumber?.takeIf { it != n && now - sessionAt < 3 * 60 * 60_000L && lastEndedAt < sessionAt } }
+        if (other != null) {
+            Log.d(TAG, "second call ignored during active call ($source)")
+            scope.launch {
+                runCatching {
+                    val name = CallOverlay.contactNameCached(rawNumber)
+                    android.widget.Toast.makeText(ctx, "Drugie połączenie: " + (name ?: PhoneUtils.short(rawNumber)), android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            return
+        }
         synchronized(lock) {
             if (sessionNumber == n && now - sessionAt < 10 * 60_000L) { Log.d(TAG, "duplicate from $source ignored"); return }
             sessionNumber = n; sessionAt = now; shownInSession = false

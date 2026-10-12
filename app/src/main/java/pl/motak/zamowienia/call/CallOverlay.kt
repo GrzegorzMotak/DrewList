@@ -857,7 +857,68 @@ object CallOverlay {
         quick.addView(label("Termin"))
         var due: java.time.LocalDate? = null
         var warnedOffDay: java.time.LocalDate? = null
-        val calendar = android.widget.DatePicker(ctx).apply { visibility = View.GONE; minDate = System.currentTimeMillis() - 86_400_000L }
+        // v1.48: kalendarz z obciążeniem dni (kolory jak w aplikacji + mp + przeważająca długość) zamiast systemowego DatePicker
+        val calendar = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val calOrders = arrayOf<List<Order>>(emptyList())
+        var calMonth = java.time.YearMonth.now()
+        val onCalPick = arrayOf<(java.time.LocalDate) -> Unit>({ })
+        fun toArgb(c: androidx.compose.ui.graphics.Color): Int = android.graphics.Color.argb((c.alpha * 255).toInt(), (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
+        fun renderCal() {
+            calendar.removeAllViews()
+            val cp = pl.motak.zamowienia.data.Prefs(ctx)
+            val limit = pl.motak.zamowienia.data.Capacity.parseLimit(cp.dailyLimit)
+            val wd = pl.motak.zamowienia.data.Capacity.parseWorkDays(cp.workDays)
+            val ov = pl.motak.zamowienia.data.Capacity.parseOverrides(cp.dayOverrides)
+            val loads = pl.motak.zamowienia.data.Capacity.loadByDay(calOrders[0])
+            val lens = pl.motak.zamowienia.data.Capacity.lengthsByDay(calOrders[0])
+            val dark = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val today = java.time.LocalDate.now()
+            val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            fun nav(t: String, d: Long) = TextView(ctx).apply {
+                text = t; textSize = 22f; gravity = Gravity.CENTER; setTextColor(pal.accentText)
+                setOnClickListener { calMonth = calMonth.plusMonths(d); renderCal() }
+            }
+            head.addView(nav("‹", -1), LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 44)))
+            head.addView(TextView(ctx).apply {
+                text = pl.motak.zamowienia.ui.monthTitle(calMonth); textSize = 17f; gravity = Gravity.CENTER; setTextColor(pal.text)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            }, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f))
+            head.addView(nav("›", 1), LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 44)))
+            calendar.addView(head)
+            val names = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            listOf("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd").forEach { names.addView(TextView(ctx).apply { text = it; textSize = 13f; gravity = Gravity.CENTER; setTextColor(pal.sub) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
+            calendar.addView(names)
+            val lead = calMonth.atDay(1).dayOfWeek.value - 1
+            val len = calMonth.lengthOfMonth()
+            val rows = (lead + len + 6) / 7
+            for (r in 0 until rows) {
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                for (c in 0 until 7) {
+                    val n = r * 7 + c - lead + 1
+                    val lp = LinearLayout.LayoutParams(0, dp(ctx, 62), 1f).apply { setMargins(dp(ctx, 2), dp(ctx, 2), dp(ctx, 2), dp(ctx, 2)) }
+                    if (n < 1 || n > len) { row.addView(View(ctx), lp); continue }
+                    val d = calMonth.atDay(n)
+                    val working = pl.motak.zamowienia.data.Capacity.isWorking(d, wd, ov, cp.holidays)
+                    val load = loads[d] ?: 0.0
+                    val col = pl.motak.zamowienia.ui.LoadColors.of(load, limit, working)
+                    val bg = toArgb(pl.motak.zamowienia.ui.LoadColors.cellBg(col, dark))
+                    val fg = toArgb(pl.motak.zamowienia.ui.LoadColors.cellFg(col, dark))
+                    val past = d.isBefore(today)
+                    val cell = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                        background = rounded(ctx, bg, 10, if (d == due) pal.primary else if (d == today) fg else null, if (d == due) 4f else 2f)
+                        alpha = if (past) 0.4f else 1f
+                        addView(TextView(ctx).apply { text = "$n"; textSize = 17f; gravity = Gravity.CENTER; setTextColor(fg); typeface = Typeface.create("sans-serif", if (working) Typeface.BOLD else Typeface.NORMAL)
+                            if (cp.holidays && pl.motak.zamowienia.data.Holidays.name(d) != null) paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG })
+                        if (load > 0) addView(TextView(ctx).apply { text = Stats.fmtNum(load); textSize = 11f; gravity = Gravity.CENTER; setTextColor(fg); isSingleLine = true })
+                        pl.motak.zamowienia.data.Capacity.dominantLength(lens[d])?.let { L -> addView(TextView(ctx).apply { text = L; textSize = 9.5f; gravity = Gravity.CENTER; setTextColor(fg); isSingleLine = true }) }
+                        if (!past) setOnClickListener { onCalPick[0](d) }
+                    }
+                    row.addView(cell, lp)
+                }
+                calendar.addView(row)
+            }
+        }
         // duży kafel „Wybierz datę” z wybraną datą
         val dueTile = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -887,11 +948,12 @@ object CallOverlay {
             if (calendar.visibility != View.VISIBLE) {
                 // kalendarz otwiera się na bieżącym wyborze
                 val sel = due ?: java.time.LocalDate.now()
-                calendar.updateDate(sel.year, sel.monthValue - 1, sel.dayOfMonth)
+                calMonth = java.time.YearMonth.from(sel)
+                renderCal()
                 calendar.visibility = View.VISIBLE
             } else calendar.visibility = View.GONE
         }
-        calendar.setOnDateChangedListener { _, y, m, d -> due = java.time.LocalDate.of(y, m + 1, d); refreshDue() }
+        onCalPick[0] = { d -> due = d; renderCal(); refreshDue() }
         quick.addView(dueTile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 62)).apply { bottomMargin = dp(ctx, 8) })
         val dueRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
         quickPills.forEachIndexed { i, (_, qd, v) ->
@@ -899,7 +961,7 @@ object CallOverlay {
             dueRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 5) })
         }
         quick.addView(dueRow)
-        quick.addView(calendar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        quick.addView(calendar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
         refreshDue()
 
         // najbliższa wolna data (limit mp na dzień, dni pracy z Ustawień)
@@ -937,6 +999,8 @@ object CallOverlay {
         quick.addView(freePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 8) })
         scope.launch {
             allOpenOrders = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all().filter { !it.isCompleted } }
+            calOrders[0] = allOpenOrders
+            if (calendar.visibility == View.VISIBLE) renderCal()
             refreshFree()
         }
         // ilość zmienia się w różnych polach – odświeżaj podpowiedź, dopóki formularz jest w oknie

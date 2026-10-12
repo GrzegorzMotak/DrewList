@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.48 (versionCode 49)
+- Okno połączenia – formularz nowego zamówienia: kalendarz terminu jak w aplikacji (kolory obciążenia dni: zielony / pomarańczowy / czerwony / szary, mp w kratce, przeważająca długość, święta podkreślone, dziś i wybrany dzień w ramce, przewijanie miesięcy ‹ ›) zamiast systemowego kalendarza bez danych.
+- Drugie połączenie (oczekujące) w trakcie rozmowy nie przełącza już okna ani formularza na nowy numer: okno zostaje przy pierwszym (aktywnym) połączeniu, a o drugim informuje krótki komunikat „Drugie połączenie: …”. Nowe okno może się pojawić dopiero po zakończeniu wszystkich rozmów.
+
 v1.47 (versionCode 48)
 - Szybka notatka z kafelka: w menu ⋮ (widok zwykły i klasyczny, zaraz pod „Edytuj”) „Dodaj notatkę” / „Edytuj notatkę” – okno z polem tekstowym i Zapisz / Usuń / Anuluj; zapis od razu w linii „Notatka:” zadania (synchronizacja z Google). Dotknięcie żółtej etykiety notatki na kafelku otwiera to samo okno. Tylko otwarte zamówienia.
 - Kalendarz: przeważająca długość jako zwykły mały tekst pod liczbą mp (bez tła i ucinania, np. „25/33”); kratki dni wyższe (56 → 66 dp).
