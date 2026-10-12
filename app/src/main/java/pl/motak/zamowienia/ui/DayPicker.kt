@@ -126,12 +126,15 @@ fun MonthGrid(
     loadOverride: Map<LocalDate, Double>? = null,
     /** Nazwa święta dla dnia (null = brak) – czerwona kropka w komórce i lista świąt pod siatką. */
     holiday: (LocalDate) -> String? = { null },
+    /** Długości drewna na dzień (null = liczone z [orders]). */
+    lengthsOverride: Map<LocalDate, Map<String, Double>>? = null,
 ) {
     val today = LocalDate.now()
     val first = month.atDay(1)
     val lead = first.dayOfWeek.value - 1
     // obciążenie wszystkich dni liczone raz na miesiąc / zmianę listy (nie osobno dla każdej komórki przy każdej rekompozycji)
     val loads = loadOverride ?: remember(orders, excludeId) { Capacity.loadByDay(if (excludeId == null) orders else orders.filter { it.localId != excludeId }) }
+    val lengths = lengthsOverride ?: remember(orders, excludeId) { Capacity.lengthsByDay(if (excludeId == null) orders else orders.filter { it.localId != excludeId }) }
     Row(Modifier.fillMaxWidth()) {
         listOf("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd").forEach {
             Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -169,6 +172,11 @@ fun MonthGrid(
                             textDecoration = if (isHoliday) androidx.compose.ui.text.style.TextDecoration.Underline else null,
                             color = fg)
                         if (load > 0) Text(Stats.fmtNum(load), fontSize = 12.sp, color = fg.copy(alpha = 0.95f), maxLines = 1)
+                        // przeważająca długość drewna (np. „33cm”, remis „25/33”)
+                        Capacity.dominantLength(lengths[d])?.let { L ->
+                            Text(L, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, softWrap = false,
+                                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(fg.copy(alpha = 0.16f)).padding(horizontal = 3.dp))
+                        }
                     }
                 }
             }

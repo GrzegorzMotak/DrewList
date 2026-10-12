@@ -48,7 +48,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /** Dane kalendarza: obciążenie dni (planowane + zrealizowane mp) i zamówienia na dany dzień. */
-class CalData(val dayLoad: Map<LocalDate, Double>, val openByDay: Map<LocalDate, List<Order>>, val doneByDay: Map<LocalDate, List<Order>>) {
+class CalData(val dayLoad: Map<LocalDate, Double>, val openByDay: Map<LocalDate, List<Order>>, val doneByDay: Map<LocalDate, List<Order>>, val dayLengths: Map<LocalDate, Map<String, Double>> = emptyMap()) {
     companion object {
         fun build(open: List<Order>, done: List<Order>): CalData {
             val openBy = open.filter { !it.isCompleted && !it.deleted }
@@ -57,7 +57,7 @@ class CalData(val dayLoad: Map<LocalDate, Double>, val openByDay: Map<LocalDate,
                 .mapNotNull { o -> OrderGroups.completedAt(o)?.let { it to o } }.groupBy({ it.first }, { it.second })
             val load = HashMap<LocalDate, Double>(Capacity.loadByDay(open))
             doneBy.forEach { (d, l) -> load[d] = (load[d] ?: 0.0) + l.sumOf { Capacity.mpOf(it.title) } }
-            return CalData(load, openBy, doneBy)
+            return CalData(load, openBy, doneBy, Capacity.lengthsByDay(open))
         }
     }
 }
@@ -135,7 +135,7 @@ fun CalendarContent(
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).swipeMonths(month) { month = it }) {
                     Spacer(Modifier.height(6.dp))
                     MonthGrid(month, day, emptyList(), null, prefs.limit, { prefs.isWorking(it) },
-                        onTap = { day = it }, onLong = onToggleWorking, loadOverride = data.dayLoad, holiday = { prefs.holidayName(it) })
+                        onTap = { day = it }, onLong = onToggleWorking, loadOverride = data.dayLoad, holiday = { prefs.holidayName(it) }, lengthsOverride = data.dayLengths)
                     Spacer(Modifier.height(12.dp))
                     LoadLegend()
                     Text("Liczba w kratce = mp zaplanowane + zrealizowane tego dnia (limit ${Stats.fmtNum(prefs.limit)}) • przytrzymaj dzień = praca / wolne",
@@ -153,6 +153,7 @@ fun CalendarContent(
                     if (d != null) {
                         Text(OrderGroups.dayLabel(d) + " • " + qtyText(Stats.qtySum(dayOrders)) + " (${dayOrders.size})",
                             Modifier.padding(top = 16.dp, bottom = 6.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Capacity.lengthBreakdown(data.dayLengths[d])?.let { Text("Długości: $it", Modifier.padding(bottom = 6.dp), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (dayOrders.isEmpty()) Text("Brak zamówień tego dnia.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         dayOrders.forEachIndexed { i, o ->
                             androidx.compose.runtime.key(o.localId) {

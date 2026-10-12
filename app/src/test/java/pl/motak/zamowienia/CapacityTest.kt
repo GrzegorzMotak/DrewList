@@ -64,4 +64,14 @@ class CapacityTest {
         assertNull(Capacity.firstFree(emptyList(), 1.0, 25.0, mon, working = { false }, horizonDays = 10))
         assertTrue(Capacity.mpOf("5mp ścinki") > 0)
     }
+
+    @Test fun dominantLengthWeightedByMp() {
+        val d = LocalDate.of(2026, 10, 14)
+        val m = Capacity.lengthsByDay(listOf(o(101, "10mp 25cm", d), o(102, "5mp 33cm", d), o(103, "3pal 25cm", d)))
+        assertEquals("25cm", Capacity.dominantLength(m[d]))
+        assertEquals("25cm: 10 mp, 33cm: 5 mp", Capacity.lengthBreakdown(m[d]))
+        val t = Capacity.lengthsByDay(listOf(o(104, "5mp 33cm", d), o(105, "5mp 25cm", d)))
+        assertEquals("25/33", Capacity.dominantLength(t[d]))
+        assertNull(Capacity.dominantLength(null))
+    }
 }

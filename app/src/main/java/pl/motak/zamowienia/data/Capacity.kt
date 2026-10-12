@@ -33,6 +33,36 @@ object Capacity {
         return m
     }
 
+    /** Długości drewna na dzień (otwarte zamówienia drewna z długością; waga = mp, bez mp = 1). Palety i ścinki pomijane. */
+    fun lengthsByDay(orders: List<Order>): Map<LocalDate, Map<String, Double>> {
+        val m = HashMap<LocalDate, HashMap<String, Double>>()
+        for (o in orders) {
+            if (o.isCompleted || o.deleted) continue
+            if (Assortment.ofTitle(o.title) != Assortment.DREWNO) continue
+            val d = due(o) ?: continue
+            val len = OrderTitle.parse(o.title, Assortment.DREWNO).length.lowercase().replace(" ", "")
+            if (len.isBlank()) continue
+            val mp = Assortment.drewnoMp(o.title).takeIf { it > 0 } ?: 1.0
+            val day = m.getOrPut(d) { HashMap() }
+            day[len] = (day[len] ?: 0.0) + mp
+        }
+        return m
+    }
+
+    /** Przeważająca długość dnia: „33cm”; remis: „25/33”; brak = null. */
+    fun dominantLength(lengths: Map<String, Double>?): String? {
+        if (lengths.isNullOrEmpty()) return null
+        val max = lengths.values.maxOrNull() ?: return null
+        val top = lengths.filterValues { kotlin.math.abs(it - max) < 1e-6 }.keys
+            .sortedBy { it.filter(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE }
+        return if (top.size == 1) top.first() else top.joinToString("/") { it.removeSuffix("cm") }
+    }
+
+    /** Rozbicie długości: „25cm: 10 mp, 33cm: 5 mp” (od największej ilości). */
+    fun lengthBreakdown(lengths: Map<String, Double>?): String? =
+        lengths?.takeIf { it.isNotEmpty() }?.entries?.sortedByDescending { it.value }
+            ?.joinToString(", ") { "${it.key}: ${Stats.fmtNum(it.value)} mp" }
+
     /** Dzień pracy: wyjątek (długie przytrzymanie w kalendarzu) ma pierwszeństwo, niedziela – nigdy. */
     fun isWorking(date: LocalDate, workDays: Set<Int>, overrides: Map<LocalDate, Boolean>, holidays: Boolean = false): Boolean {
         if (date.dayOfWeek == DayOfWeek.SUNDAY) return false
