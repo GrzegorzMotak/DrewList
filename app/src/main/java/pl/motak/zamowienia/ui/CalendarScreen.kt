@@ -135,7 +135,7 @@ fun CalendarContent(
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).swipeMonths(month) { month = it }) {
                     Spacer(Modifier.height(6.dp))
                     MonthGrid(month, day, emptyList(), null, prefs.limit, { prefs.isWorking(it) },
-                        onTap = { day = it }, onLong = onToggleWorking, loadOverride = data.dayLoad, holiday = { prefs.holidayName(it) }, lengthsOverride = data.dayLengths)
+                        onTap = { day = it }, onLong = onToggleWorking, loadOverride = data.dayLoad, holiday = { prefs.holidayName(it) }, lengthsOverride = data.dayLengths, doneDays = remember(data) { data.doneByDay.keys - data.openByDay.keys })
                     Spacer(Modifier.height(12.dp))
                     LoadLegend()
                     Text("Liczba w kratce = mp zaplanowane + zrealizowane tego dnia (limit ${Stats.fmtNum(prefs.limit)}) • przytrzymaj dzień = praca / wolne",

@@ -860,6 +860,7 @@ object CallOverlay {
         // v1.48: kalendarz z obciążeniem dni (kolory jak w aplikacji + mp + przeważająca długość) zamiast systemowego DatePicker
         val calendar = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val calOrders = arrayOf<List<Order>>(emptyList())
+        val calDoneDays = arrayOf<Set<java.time.LocalDate>>(emptySet())
         var calMonth = java.time.YearMonth.now()
         val onCalPick = arrayOf<(java.time.LocalDate) -> Unit>({ })
         fun toArgb(c: androidx.compose.ui.graphics.Color): Int = android.graphics.Color.argb((c.alpha * 255).toInt(), (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
@@ -901,8 +902,9 @@ object CallOverlay {
                     val working = pl.motak.zamowienia.data.Capacity.isWorking(d, wd, ov, cp.holidays)
                     val load = loads[d] ?: 0.0
                     val col = pl.motak.zamowienia.ui.LoadColors.of(load, limit, working)
-                    val bg = toArgb(pl.motak.zamowienia.ui.LoadColors.cellBg(col, dark))
-                    val fg = toArgb(pl.motak.zamowienia.ui.LoadColors.cellFg(col, dark))
+                    val allDone = d in calDoneDays[0]
+                    val bg = if (allDone) toArgb(col.copy(alpha = 0.28f)) else toArgb(pl.motak.zamowienia.ui.LoadColors.cellBg(col, dark))
+                    val fg = if (allDone) pal.sub else toArgb(pl.motak.zamowienia.ui.LoadColors.cellFg(col, dark))
                     val past = d.isBefore(today)
                     val cell = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
@@ -1000,6 +1002,12 @@ object CallOverlay {
         scope.launch {
             allOpenOrders = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all().filter { !it.isCompleted } }
             calOrders[0] = allOpenOrders
+            calDoneDays[0] = withContext(Dispatchers.IO) {
+                val openDays = allOpenOrders.mapNotNull { Format.dueDate(it.due) }.toSet()
+                pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all()
+                    .filter { it.isCompleted && !it.deleted && !it.isCancelled }
+                    .mapNotNull { pl.motak.zamowienia.data.OrderGroups.completedAt(it) }.toSet() - openDays
+            }
             if (calendar.visibility == View.VISIBLE) renderCal()
             refreshFree()
         }

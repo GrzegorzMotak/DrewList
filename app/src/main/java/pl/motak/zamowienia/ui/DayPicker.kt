@@ -128,6 +128,8 @@ fun MonthGrid(
     holiday: (LocalDate) -> String? = { null },
     /** Długości drewna na dzień (null = liczone z [orders]). */
     lengthsOverride: Map<LocalDate, Map<String, Double>>? = null,
+    /** Dni, w których wszystkie zamówienia są zrealizowane (były, żadne nie jest otwarte) – przygaszone jak przed 1.43. */
+    doneDays: Set<LocalDate> = emptySet(),
 ) {
     val today = LocalDate.now()
     val first = month.atDay(1)
@@ -154,8 +156,10 @@ fun MonthGrid(
                 val shape = RoundedCornerShape(10.dp)
                 val isSel = d == selected
                 val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                val bg = LoadColors.cellBg(col, dark)
-                val fg = LoadColors.cellFg(col, dark)
+                val allDone = d in doneDays
+                // dzień tylko ze zrealizowanymi: dawny styl – półprzezroczysty kolor i przygaszona cyfra
+                val bg = if (allDone) col.copy(alpha = 0.28f) else LoadColors.cellBg(col, dark)
+                val fg = if (allDone) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f) else LoadColors.cellFg(col, dark)
                 val isHoliday = holiday(d) != null
                 Box(
                     Modifier.weight(1f).height(cellHeight).clip(shape)
