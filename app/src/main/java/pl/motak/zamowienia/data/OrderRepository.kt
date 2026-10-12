@@ -120,6 +120,10 @@ class OrderRepository(private val context: Context) {
         save(order.copy(notes = NotesFields.applyPayMode(order.notes, order.notes, mode)))
     }
 
+    suspend fun setNote(order: Order, note: String?) {
+        save(order.copy(notes = NotesFields.withNote(order.notes, note)))
+    }
+
     suspend fun setStarred(order: Order, starred: Boolean) {
         save(order.copy(starred = starred))
     }

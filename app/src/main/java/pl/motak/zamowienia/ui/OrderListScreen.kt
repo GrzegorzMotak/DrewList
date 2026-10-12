@@ -121,7 +121,7 @@ fun OrderListScreen(vm: MainViewModel) {
     var historyFor by remember { mutableStateOf<Order?>(null) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }, LocalOnPartial provides { o, q, m -> vm.partialDelivery(o, q, m) }) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnNote provides { o, n -> vm.setNote(o, n) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }, LocalOnPartial provides { o, q, m -> vm.partialDelivery(o, q, m) }) {
     OrderListContent(
         orders = orders, query = query, showDone = showDone, syncing = syncing, prefs = p, snack = snack,
         onQuery = { vm.query.value = it },
@@ -719,6 +719,27 @@ private fun ClassicOrderRow(o: Order, onClick: () -> Unit, onToggle: () -> Unit,
     }
 }
 
+/** Notatka do zamówienia: Zapisz / Usuń / Anuluj (null = usuń). */
+@Composable
+internal fun NoteDialog(initial: String, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
+    var t by remember { mutableStateOf(initial) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial.isBlank()) "Dodaj notatkę" else "Edytuj notatkę") },
+        text = {
+            androidx.compose.material3.OutlinedTextField(t, { t = it.replace('\n', ' ') }, Modifier.fillMaxWidth(),
+                placeholder = { Text("np. dzwonić przed przyjazdem") }, singleLine = false, maxLines = 4)
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(t.trim().ifEmpty { null }) }) { Text("Zapisz") } },
+        dismissButton = {
+            Row {
+                if (initial.isNotBlank()) androidx.compose.material3.TextButton(onClick = { onSave(null) }) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
+                androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Anuluj") }
+            }
+        },
+    )
+}
+
 /** Próg przesunięcia karty (część szerokości). */
 const val SWIPE_THRESHOLD = 0.6f
 
@@ -806,7 +827,12 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         append(" • "); append(if (expanded) preview else preview.replace('\n', ' '))
                     }
                 }
-                if (!o.isCompleted) pl.motak.zamowienia.data.NotesFields.note(o.notes)?.let { NoteLabel(it, Modifier.padding(bottom = 4.dp, end = 4.dp)) }
+                if (!o.isCompleted) pl.motak.zamowienia.data.NotesFields.note(o.notes)?.let { nt ->
+                    val onNoteT = LocalOnNote.current
+                    var nd by remember { mutableStateOf(false) }
+                    if (nd && onNoteT != null) NoteDialog(nt, { n -> nd = false; onNoteT(o, n) }, { nd = false })
+                    NoteLabel(nt, Modifier.padding(bottom = 4.dp, end = 4.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled = onNoteT != null) { nd = true })
+                }
                 if (!labelsBottom) VipPriceRow(vipOrder, ownPrice, Modifier.padding(bottom = 4.dp, end = 4.dp), info.doc, info.delivery, blEntry, info.vipDesc, info.vipColor)
                 Text(
                     inline, style = titleStyle,
@@ -887,6 +913,10 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
     var blDialog by remember { mutableStateOf(false) }
     var partialDialog by remember { mutableStateOf(false) }
     val onPartial = LocalOnPartial.current
+    val onNote = LocalOnNote.current
+    var noteDialog by remember { mutableStateOf(false) }
+    val curNote = pl.motak.zamowienia.data.NotesFields.note(o.notes)
+    if (noteDialog && onNote != null) NoteDialog(curNote.orEmpty(), { n -> noteDialog = false; onNote(o, n) }, { noteDialog = false })
     if (partialDialog && onPartial != null) PartialDeliveryDialog(o, { q, m -> partialDialog = false; onPartial(o, q, m) }, { partialDialog = false })
     if (blDialog) BlacklistReasonDialog("Dodaj ostrzeżenie", bl?.reason.orEmpty(),
         { r -> numbers.forEach { n -> Blacklist.put(bctx, n, r) }; blDialog = false }, { blDialog = false })
@@ -898,6 +928,9 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Edytuj") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
                 onClick = { menu = false; onClick() })
+            if (onNote != null && !o.isCompleted) androidx.compose.material3.DropdownMenuItem(
+                text = { Text(if (curNote == null) "Dodaj notatkę" else "Edytuj notatkę") }, leadingIcon = { Text("📝") },
+                onClick = { menu = false; noteDialog = true })
             // v1.46: „Dostawa częściowa” zaraz pod „Edytuj” (wcześniej daleko w dół długiego menu); dla każdego otwartego zamówienia
             // drewna / palet / ścinek – bez ilości w tytule pozycja jest widoczna, ale nieaktywna z podpowiedzią
             if (onPartial != null && !o.isCompleted && pl.motak.zamowienia.data.Assortment.of(o.title, o.notes) != pl.motak.zamowienia.data.Assortment.INNE) {

@@ -49,4 +49,12 @@ class NotesFieldsTest {
         assertEquals("Tel: 600 123 456\nAdres: Ropa 1\npies", NotesFields.withStar(n, false))
         assertEquals("Ropa 2", NotesFields.address("Gwiazdka: tak\nRopa 2"))
     }
+
+    @Test fun withNoteSetsAndRemoves() {
+        val n = NotesFields.withNote("VIP: tak\nBrama", "dzwonić\nprzed")
+        assertEquals("Notatka: dzwonić / przed\nVIP: tak\nBrama", n)
+        assertEquals("dzwonić / przed", NotesFields.note(n))
+        assertEquals("VIP: tak\nBrama", NotesFields.withNote(n, null))
+        assertEquals("VIP: tak\nBrama", NotesFields.withNote(n, "  "))
+    }
 }

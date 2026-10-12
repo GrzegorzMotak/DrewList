@@ -42,6 +42,8 @@ val LocalOnPartial = staticCompositionLocalOf<((Order, Double, pl.motak.zamowien
 val LocalOnOffice = staticCompositionLocalOf<((Order) -> Unit)?> { null }
 
 val LocalOnPayLater = staticCompositionLocalOf<((Order) -> Unit)?> { null }
+/** Szybka notatka z kafelka: (zamówienie, tekst albo null = usuń). */
+val LocalOnNote = staticCompositionLocalOf<((Order, String?) -> Unit)?> { null }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

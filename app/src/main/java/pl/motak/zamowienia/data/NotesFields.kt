@@ -95,6 +95,12 @@ object NotesFields {
     private val noteLine = Regex("""^\s*notatka\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
     /** Notatka do zamówienia (ukryta linia „Notatka: …”), tylko dla tego zamówienia – nie trafia do historii klienta. */
     fun note(notes: String?): String? = lineValue(notes, noteLine)?.takeIf { it.isNotBlank() }
+    /** Ustawia (niepusta) albo usuwa linię „Notatka:”; reszta notatek bez zmian. */
+    fun withNote(notes: String, note: String?): String {
+        val rest = notes.lineSequence().filterNot { noteLine.matches(it) || Regex("""^\s*notatka\s*:\s*$""", RegexOption.IGNORE_CASE).matches(it) }.joinToString("\n").trim()
+        val n = note?.replace(Regex("\\s*[\\r\\n]+\\s*"), " / ")?.trim()?.takeIf { it.isNotEmpty() } ?: return rest
+        return if (rest.isEmpty()) "Notatka: $n" else "Notatka: $n\n$rest"
+    }
     private val vipColorLine = Regex("""^\s*vip\s+kolor\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE)
     /** Kolor etykiety VIP z ukrytej linii „VIP kolor: niebieski” (brak / nieznany = pomarańczowy). */
     fun vipColor(notes: String?): VipColor = VipColor.orDefault(lineValue(notes, vipColorLine))

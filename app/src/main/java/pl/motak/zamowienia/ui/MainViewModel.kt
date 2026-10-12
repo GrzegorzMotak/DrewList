@@ -354,6 +354,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setNote(order: Order, note: String?) {
+        viewModelScope.launch { repo.setNote(order, note); message(if (note.isNullOrBlank()) "Usunięto notatkę" else "Zapisano notatkę") }
+    }
+
     fun togglePayLater(order: Order) {
         val later = !pl.motak.zamowienia.data.NotesFields.isPayLater(order.notes)
         viewModelScope.launch { repo.setPayLater(order, later); message(if (later) "Oznaczono: zapłaci później" else "Zapłacono") }
