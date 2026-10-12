@@ -97,7 +97,7 @@ function tagsHtml(o) {
   const t = [];
   const w = N.warning(o.notes);
   if (w != null && w !== '' && !C.isDone(o)) { const exp = S.expandedWarn.has(o.id); t.push(`<span class="tag warn ${exp ? '' : 'short'}" data-act="togglewarn" data-id="${o.id}">⚠ ${esc(w)}</span>`); }
-  if (N.isVip(o.notes)) { const c = N.vipColor(o.notes); const d = N.vipDesc(o.notes); t.push(`<span class="tag vip" style="background:${c.bg};color:${c.fg}">${esc(d ? 'VIP ' + d.toLowerCase() : 'VIP')}</span>`); }
+  if (N.isVip(o.notes)) { const c = N.vipColor(o.notes); const d = N.vipDesc(o.notes); t.push(`<span class="tag vip" style="background:${c.bg};color:${c.fg}">${esc(d ? 'VIP ' + d : 'VIP')}</span>`); }
   const doc = N.doc(o.notes); if (doc) t.push(`<span class="tag doc">${esc(N.docLabel(doc))}</span>`);
   const own = N.price(o.notes); if (own != null) t.push(`<span class="tag price">${esc(N.priceLabel(own))}</span>`);
   const del = N.delivery(o.notes); if (del != null) t.push(`<span class="tag del">${esc(N.deliveryLabel(del))}${N.vehicle(o.notes) ? ' • ' + (N.vehicle(o.notes) === 'duze' ? 'duże' : 'małe') + ' auto' : ''}</span>`);

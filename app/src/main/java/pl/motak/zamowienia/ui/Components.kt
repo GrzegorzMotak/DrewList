@@ -154,7 +154,7 @@ fun DocChip(doc: pl.motak.zamowienia.data.DocInfo, modifier: Modifier = Modifier
 @Composable
 fun VipBadge(modifier: Modifier = Modifier, desc: String? = null, color: pl.motak.zamowienia.data.VipColor = pl.motak.zamowienia.data.VipColor.ORANGE) {
     Box(modifier.clip(RoundedCornerShape(50)).background(Color(color.argb)).padding(horizontal = 12.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
-        val d = desc?.trim()?.lowercase().orEmpty()
+        val d = desc?.trim().orEmpty()
         val txt = androidx.compose.ui.text.buildAnnotatedString {
             append("VIP")
             if (d.isNotEmpty()) withStyle(androidx.compose.ui.text.SpanStyle(fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(" "); append(d) }

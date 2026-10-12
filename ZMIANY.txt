@@ -3,6 +3,7 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 
 v1.49 (versionCode 50) – w przygotowaniu (kod, bez kompilacji)
 - Kalendarz (ekran Kalendarz i kalendarz w oknie połączenia): dni, w których wszystkie zamówienia są już zrealizowane (żadne nie jest otwarte), przygaszone jak przed 1.43 – półprzezroczysty kolor obciążenia i szara cyfra. Wybór terminu w formularzu w aplikacji widzi tylko otwarte zamówienia, więc tam bez zmian.
+- Opis VIP wyświetlany dokładnie tak, jak wpisany (bez zamiany na małe litery z 1.43) – kafelek, okno połączenia, ekran blokady, historia, wersja przeglądarkowa; nadal mniejsza czcionka. Zapis i uzupełnianie zachowują wielkość liter.
 - Pole opisu VIP obok przycisku VIP (formularz w aplikacji i w oknie połączenia): podpowiedź tylko „Opis” (bez przykładu „np. teść”).
 - Kasa / Rozliczenie: obok kwot praca – kursy (zrealizowane zamówienia), dostarczone mp (drewno + ścinki, z dostawami częściowymi), palety osobno oraz dostawy (suma „Dostawa:” zł i liczba). „Dziś: …” pod kwotą dnia, lista dni od ostatniego rozliczenia i „Razem: …”. Liczone po dniu realizacji, niezależnie od formy płatności (gotówka / później / biuro). SMS bez zmian. Test jednostkowy.
 

@@ -1657,7 +1657,7 @@ object CallOverlay {
             if (!vipNow && priceNow == null && docNow == null && delNow == null) return@run
             val orange = 0xFFFF9800.toInt()
             fun vipView() = TextView(ctx).apply {
-                text = NotesFields.vipDesc(o.notes)?.let { d -> android.text.SpannableString("VIP " + d.trim().lowercase()).apply { setSpan(android.text.style.AbsoluteSizeSpan(12, true), 4, length, 0) } } ?: "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
+                text = NotesFields.vipDesc(o.notes)?.let { d -> android.text.SpannableString("VIP " + d.trim()).apply { setSpan(android.text.style.AbsoluteSizeSpan(12, true), 4, length, 0) } } ?: "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
                 val vc = NotesFields.vipColor(o.notes); setTextColor(vc.fgInt)
                 background = rounded(ctx, vc.argbInt, 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
             }
