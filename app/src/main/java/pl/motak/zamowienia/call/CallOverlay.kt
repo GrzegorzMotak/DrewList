@@ -734,14 +734,14 @@ object CallOverlay {
         // telefon (numer dzwoniącego), adres (stały klient), uwagi
         val phoneField = input("Telefon (kilka numerów po przecinku)", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply { setText(PhoneUtils.pretty(number)) }
         // „+” obok pola: kolejne pola (klawiatura jak w głównym), max 4; pierwsze pole = podstawowe
-        fun multiRows(primary: EditText, hintBase: String, type: Int, max: Int): Pair<LinearLayout, () -> List<String>> {
+        fun multiRows(primary: EditText, hintBase: String, type: Int, max: Int): Triple<LinearLayout, () -> List<String>, (String) -> Unit> {
             val extras = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             val fields = mutableListOf<EditText>()
             val plus = pill(ctx, "+", pal.surface, pal.primary).apply {
                 background = rounded(ctx, pal.surface, 8, pal.primary); gravity = Gravity.CENTER; textSize = 20f; setPadding(0, 0, 0, 0)
             }
             fun refreshPlus() { plus.alpha = if (fields.size + 1 < max) 1f else 0.4f }
-            fun addRow(text: String = "") {
+            fun addRow(text: String = "", focus: Boolean = true) {
                 if (fields.size + 1 >= max) return
                 val et = input("$hintBase ${fields.size + 2}", type).apply { setText(text) }
                 val rm = pill(ctx, "×", pal.surface, pal.sub).apply { gravity = Gravity.CENTER; textSize = 20f; setPadding(0, 0, 0, 0) }
@@ -751,7 +751,7 @@ object CallOverlay {
                 rm.setOnClickListener { fields.remove(et); extras.removeView(row); refreshPlus() }
                 fields.add(et); extras.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 6) })
                 refreshPlus()
-                et.requestFocus()
+                if (focus) et.requestFocus()
             }
             plus.setOnClickListener { addRow() }
             val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -761,9 +761,9 @@ object CallOverlay {
             val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             box.addView(top); box.addView(extras)
             refreshPlus()
-            return box to { fields.map { it.text.toString().trim() }.filter { it.isNotEmpty() } }
+            return Triple(box, { fields.map { it.text.toString().trim() }.filter { it.isNotEmpty() } }, { t: String -> addRow(t, focus = false) })
         }
-        val (phoneBox, extraPhones) = multiRows(phoneField, "Telefon", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 4)
+        val (phoneBox, extraPhones, addPhoneRow) = multiRows(phoneField, "Telefon", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 4)
         quick.addView(label("Telefon")); quick.addView(phoneBox, fieldLp())
         val addressField = input("Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)
         val addressHint = TextView(ctx).apply { textSize = 12f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 4), 0, 0, dp(ctx, 6)) }
@@ -776,15 +776,17 @@ object CallOverlay {
             }
         }
         suggestAddress(history)
+        val autoFillRef = arrayOfNulls<(ClientHistory?) -> Unit>(1)
         phoneField.setOnFocusChangeListener { _, has ->
             if (!has) scope.launch {
                 val h = withContext(Dispatchers.IO) { ClientHistoryRepo(ctx.applicationContext).forPhone(phoneField.text.toString()) }
                 suggestAddress(h)
+                autoFillRef[0]?.invoke(h)
             }
         }
         addressFieldRef[0] = addressField
         phoneFieldRef[0] = phoneField
-        val (addressBox, extraAddresses) = multiRows(addressField, "Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS, 4)
+        val (addressBox, extraAddresses, addAddressRow) = multiRows(addressField, "Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS, 4)
         quick.addView(label("Adres")); quick.addView(addressBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         quick.addView(addressHint)
         // ---- dojazd: odległość od bazy i dopłata (wyszukiwanie z opóźnieniem, w tle; błędy po cichu)
@@ -1048,6 +1050,27 @@ object CallOverlay {
         quick.addView(docRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
         quick.addView(nipField, fieldLp()); quick.addView(firmaField, fieldLp())
         refreshDoc()
+        // v1.46: auto-uzupełnianie z ostatniego zamówienia klienta (raz na numer, tylko gdy formularz jest pusty)
+        var autoFilledFor: String? = null
+        autoFillRef[0] = fill@{ h ->
+            val e = h?.last ?: return@fill
+            val key = pl.motak.zamowienia.data.PhoneUtils.normalize(h.phone) ?: h.phone
+            if (autoFilledFor == key) return@fill
+            if (titleNow[0]().isNotBlank()) return@fill // formularz już wypełniony ręcznie – nie nadpisuj
+            autoFilledFor = key
+            val addrs = e.addresses.ifEmpty { listOfNotNull(e.address ?: h.lastAddress) }
+            val vipE = h.entries.firstOrNull { it.vip }
+            fillForm(e.title, e.assortment, addrs.firstOrNull(), e.notes, e.vip, null, vipE?.vipDesc, vipE?.vipColor)
+            if (warningField.text.isNullOrBlank()) (pl.motak.zamowienia.data.Blacklist.get(ctx, h.phone)?.reason ?: h.entries.firstNotNullOfOrNull { it.warning })?.let { warningField.setText(it) }
+            if (extraAddresses().isEmpty()) addrs.drop(1).take(3).forEach { addAddressRow(it) }
+            val have = (listOf(phoneField.text.toString()) + extraPhones()).mapNotNull { pl.motak.zamowienia.data.PhoneUtils.normalize(it) }.toSet()
+            e.phones.filter { (pl.motak.zamowienia.data.PhoneUtils.normalize(it) ?: it) !in have }.take(3).forEach { addPhoneRow(PhoneUtils.pretty(it)) }
+            h.entries.firstOrNull { it.doc != null }?.doc?.let { d ->
+                if (docKind == null) { docKind = d.kind; nipField.setText(d.nip?.let { pl.motak.zamowienia.data.Nip.format(it) }.orEmpty()); firmaField.setText(d.firma.orEmpty()); refreshDoc() }
+            }
+            if (deliveryField.text.isNullOrBlank()) e.delivery?.let { deliveryField.setText(Stats.fmtNum(it).replace(Regex("[\\s\\u00a0\\u202f]"), "")) }
+        }
+        if (orders.none { !it.isCompleted && !it.isCancelled }) autoFillRef[0]?.invoke(history)
         // forma płatności (na dole): rozwijana lista – gotówka przy odbiorze / zapłaci później / zapłacone w biurze
         quick.addView(label("Forma płatności"))
         val payHead = TextView(ctx).apply {
@@ -1173,7 +1196,7 @@ object CallOverlay {
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setOnClickListener {
                 hide(ctx)
-                ctx.startActivity(MainActivity.intent(ctx, number, newOrder = orders.isEmpty()))
+                ctx.startActivity(MainActivity.intent(ctx, number, newOrder = orders.none { !it.isCompleted && !it.isCancelled }))
             }
         }, btnLp(1.4f))
         body.addView(buttons)

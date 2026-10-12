@@ -106,7 +106,7 @@ class LockCallActivity : ComponentActivity() {
                 LockCallContent(
                     number = number, name = name, orders = orders, history = history,
                     onClose = { finish() },
-                    onOpen = { unlockThen { startActivity(MainActivity.intent(this, number, newOrder = orders.isEmpty())); finish() } },
+                    onOpen = { unlockThen { startActivity(MainActivity.intent(this, number, newOrder = orders.none { !it.isCompleted && !it.isCancelled })); finish() } },
                     onDial = { p -> unlockThen { Actions.dial(this, p) } },
                     onNavigate = { a -> unlockThen { Actions.navigate(this, a); finish() } },
                     onStar = { o ->

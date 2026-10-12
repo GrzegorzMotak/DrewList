@@ -71,7 +71,7 @@ object Notifications {
 
         val open = PendingIntent.getActivity(
             context, 1,
-            MainActivity.intent(context, number, newOrder = orders.isEmpty()),
+            MainActivity.intent(context, number, newOrder = orders.none { !it.isCompleted && !it.isCancelled }),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val add = PendingIntent.getActivity(
@@ -132,7 +132,7 @@ object Notifications {
         var c = lockContent(number, orders, history, name, afterCall, pl.motak.zamowienia.data.Blacklist.get(context, number))
         if (test) c = c.copy(line1 = "TEST: 5mp 25cm drobno rąbane • 2 dni temu", line2 = "ul. Testowa 1, Bielsko-Biała")
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val open = PendingIntent.getActivity(context, 11, MainActivity.intent(context, number, newOrder = orders.isEmpty()), flags)
+        val open = PendingIntent.getActivity(context, 11, MainActivity.intent(context, number, newOrder = orders.none { !it.isCompleted && !it.isCancelled }), flags)
         val card = PendingIntent.getActivity(context, 14, LockCallActivity.intent(context, number), flags)
         val dial = PendingIntent.getActivity(context, 12,
             Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + android.net.Uri.encode(PhoneUtils.toE164(c.phone) ?: c.phone))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)

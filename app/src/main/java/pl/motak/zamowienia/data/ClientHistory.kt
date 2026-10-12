@@ -34,6 +34,10 @@ data class HistoryEntry(
     /** Opis VIP (np. „teść”). */
     val vipDesc: String? = null,
     val vipColor: VipColor = VipColor.ORANGE,
+    /** Wszystkie adresy zamówienia (pierwszy = podstawowy). */
+    val addresses: List<String> = emptyList(),
+    /** Dostawa (zł) z notatek. */
+    val delivery: Double? = null,
 ) {
     enum class Kind { OPEN, DONE, CANCELLED }
 }
@@ -98,7 +102,8 @@ data class ClientHistory(val phone: String, val entries: List<HistoryEntry>, val
                 HistoryEntry(o.title, date, kind, Stats.mp(o.title), NotesFields.address(o.notes), o.localId, NotesFields.isPayLater(o.notes),
                     NotesFields.paidAt(o.notes, zone)?.atZone(zone)?.toLocalDate(),
                     NotesFields.preview(o.notes).ifBlank { null },
-                    NotesFields.isVip(o.notes), NotesFields.price(o.notes), NotesFields.isOffice(o.notes), Assortment.of(o.title, o.notes), PhoneUtils.fromColumn(o.phones), NotesFields.doc(o.notes), NotesFields.warning(o.notes), NotesFields.vipDesc(o.notes), NotesFields.vipColor(o.notes))
+                    NotesFields.isVip(o.notes), NotesFields.price(o.notes), NotesFields.isOffice(o.notes), Assortment.of(o.title, o.notes), PhoneUtils.fromColumn(o.phones), NotesFields.doc(o.notes), NotesFields.warning(o.notes), NotesFields.vipDesc(o.notes), NotesFields.vipColor(o.notes),
+                    NotesFields.addresses(o.notes), NotesFields.delivery(o.notes))
             }
             val known = orders.map { it.localId }.toSet()
             val knownRemote = orders.mapNotNull { it.remoteId }.toSet()

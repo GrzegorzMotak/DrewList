@@ -264,10 +264,19 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
             autoFilledFor = n
             val untouched = form.amountChoice.isBlank() && form.lengthChoice.isBlank() && form.palQty.isBlank() && form.innerDesc.isBlank() && form.innerQty.isBlank()
             if (untouched) {
-                val (a, len) = pl.motak.zamowienia.data.CallsToday.prefillFrom(e.title, e.assortment)
-                form.assortment = a
-                if (a != Assortment.INNE) form.setLength(len)
+                // v1.46: pełny tytuł (ilość, długość, drobno rąbane, suche/mokre, inne) z ostatniego zamówienia
+                form.setTitle(e.title, e.assortment)
+                if (form.notes.isBlank()) e.notes?.let { form.notes = it }
             }
+            // dodatkowe numery i adresy z ostatniego zamówienia (pierwszy = numer dzwoniącego / wpisany)
+            val typed = PhoneUtils.splitNumbers(form.phone)
+            val allPh = (typed + e.phones).distinctBy { PhoneUtils.normalize(it) ?: it }
+            if (allPh.size > typed.size) form.phone = allPh.take(4).joinToString(", ") { PhoneUtils.pretty(it) }
+            if (e.addresses.size > 1 && (form.address.isBlank() || form.address == autoAddress)) {
+                val joined = NotesFields.joinAddresses(e.addresses.take(4))
+                form.address = joined; autoAddress = joined
+            }
+            if (form.delivery.isBlank()) e.delivery?.let { form.delivery = Stats.fmtNum(it).replace(Regex("[\\s\\u00a0\\u202f]"), "") }
         }
         // dane klienta z notatek najnowszego zamówienia: VIP, dokument (paragon / faktura + NIP + firma) – tylko do pustych pól, bez zapisu
         if (h != null && autoClientFor != n) {
