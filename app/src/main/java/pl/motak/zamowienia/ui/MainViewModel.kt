@@ -1,5 +1,6 @@
 package pl.motak.zamowienia.ui
 
+import pl.motak.zamowienia.data.isCancelled
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
