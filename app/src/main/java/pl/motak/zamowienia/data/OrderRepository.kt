@@ -86,19 +86,22 @@ class OrderRepository(private val context: Context) {
     }
 
     /** v1.46: dostawa częściowa – nowe zrealizowane zadanie z dostarczoną ilością, pierwotne zostaje z resztą. */
-    suspend fun partialDelivery(order: Order, delivered: Double, mode: PayMode) {
+    /** Zwraca zrealizowaną (dostarczoną) część albo null, gdy ilość niepoprawna. */
+    suspend fun partialDelivery(order: Order, delivered: Double, mode: PayMode): Order? {
         val ordered = Stats.units(order.title)
         when (PartialDelivery.check(ordered, delivered)) {
-            PartialDelivery.Check.INVALID -> return
-            PartialDelivery.Check.FULL -> { save(order.copy(status = Order.STATUS_DONE, notes = NotesFields.applyPayMode(order.notes, order.notes, mode))); return }
+            PartialDelivery.Check.INVALID -> return null
+            PartialDelivery.Check.FULL -> { val done = order.copy(status = Order.STATUS_DONE, notes = NotesFields.applyPayMode(order.notes, order.notes, mode)); save(done); return done }
             PartialDelivery.Check.OK -> {}
         }
         val src = order.remoteId ?: "local:${order.localId}"
         val sp = PartialDelivery.split(order.title, order.notes, ordered, delivered, src, java.time.LocalDate.now())
         val phone = PhoneUtils.fromColumn(order.phones).joinToString(", ").ifBlank { null }
-        save(Order(listId = order.listId, title = sp.partTitle, notes = NotesFields.applyPayMode(sp.partNotes, sp.partNotes, mode),
-            due = order.due, status = Order.STATUS_DONE, starred = false), phone, syncNow = false)
+        val part = Order(listId = order.listId, title = sp.partTitle, notes = NotesFields.applyPayMode(sp.partNotes, sp.partNotes, mode),
+            due = order.due, status = Order.STATUS_DONE, starred = false)
+        save(part, phone, syncNow = false)
         save(order.copy(title = sp.restTitle, notes = sp.restNotes))
+        return part
     }
 
     /** Klient zrezygnował: odhaczone w Google Tasks + "Status: Rezygnacja" w notatkach. Cofnięcie = Do realizacji. */

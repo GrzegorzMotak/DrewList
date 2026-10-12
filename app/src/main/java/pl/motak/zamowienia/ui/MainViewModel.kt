@@ -331,8 +331,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun save(order: Order, phone: String?, warning: String? = OrderRepository.KEEP_WARNING) {
         viewModelScope.launch {
+            val wasDone = order.localId != 0L && (repo.get(order.localId)?.isCompleted == true)
             repo.save(order, phone, warning = warning)
             screen.value = editReturn
+            if (order.isCompleted && !wasDone) askInvoice(order)
             message(pl.motak.zamowienia.call.Format.savedText(order.title, pl.motak.zamowienia.data.NotesFields.address(order.notes), order.due))
         }
     }
@@ -342,8 +344,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.save(original) }
     }
 
+    /** Zrealizowane zamówienie z fakturą: pytanie „Wysłać wiadomość o fakturze?” (AppRoot). */
+    val invoicePrompt = MutableStateFlow<Order?>(null)
+    private fun askInvoice(o: Order) { if (pl.motak.zamowienia.data.InvoiceMessage.isInvoice(o) && !o.isCancelled) invoicePrompt.value = o }
+
     fun toggleDone(order: Order) {
-        viewModelScope.launch { repo.setCompleted(order, !order.isCompleted) }
+        viewModelScope.launch {
+            repo.setCompleted(order, !order.isCompleted)
+            if (!order.isCompleted) askInvoice(order.copy(status = Order.STATUS_DONE))
+        }
     }
 
     fun setCancelled(order: Order, cancelled: Boolean, close: Boolean = false) {
@@ -373,7 +382,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun partialDelivery(order: Order, qty: Double, mode: pl.motak.zamowienia.data.PayMode) {
         viewModelScope.launch {
-            repo.partialDelivery(order, qty, mode)
+            repo.partialDelivery(order, qty, mode)?.let { askInvoice(it) }
             message("Dostawa częściowa: " + pl.motak.zamowienia.data.PartialDelivery.fmt(qty) + pl.motak.zamowienia.data.PartialDelivery.unit(order.title))
         }
     }

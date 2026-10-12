@@ -28,6 +28,16 @@ fun AppRoot(vm: MainViewModel) {
             return@ZamowieniaTheme
         }
         val screen by vm.screen.collectAsStateWithLifecycle()
+        val inv by vm.invoicePrompt.collectAsStateWithLifecycle()
+        inv?.let { o ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { vm.invoicePrompt.value = null },
+                title = { androidx.compose.material3.Text("Wysłać wiadomość o fakturze?") },
+                text = { androidx.compose.material3.Text(o.title) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.invoicePrompt.value = null; pl.motak.zamowienia.call.WhatsApp.sendInvoice(ctx, o) }) { androidx.compose.material3.Text("Tak") } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.invoicePrompt.value = null }) { androidx.compose.material3.Text("Nie") } },
+            )
+        }
         BackHandler(enabled = screen != Screen.List) {
             vm.screen.value = if (screen is Screen.Edit) vm.editReturn else Screen.List
         }
