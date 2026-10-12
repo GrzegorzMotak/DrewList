@@ -208,13 +208,17 @@ fun LockCallContent(
             }
         }
         // zamówienia (otwarte najpierw)
-        val sorted = orders.sortedBy { it.isCompleted || it.isCancelled }
+        val openList = orders.filter { !it.isCompleted && !it.isCancelled }
+        val pastList = orders.filter { it.isCompleted || it.isCancelled }
+        var showPast by androidx.compose.runtime.remember { mutableStateOf(false) }
+        val sorted = openList + if (showPast) pastList else emptyList()
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(top = 9.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            if (sorted.isEmpty()) GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                Text("Brak zamówień dla tego numeru", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (openList.isEmpty()) GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                Text("Brak otwartych zamówień dla tego numeru", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            sorted.forEach { o ->
+            sorted.forEachIndexed { idx, o ->
+                if (idx == openList.size) HistToggle(pastList.size, true) { showPast = false }
                 val vipCard = NotesFields.isVip(o.notes)
                 val cardPrice = NotesFields.price(o.notes)
                 val cardDoc = NotesFields.doc(o.notes)
@@ -240,9 +244,8 @@ fun LockCallContent(
                             pl.motak.zamowienia.ui.KmLabel(o, 0.dp)
                         }
                         }
-                        val phone = o.phones.trim(',').split(',').firstOrNull { it.isNotBlank() } ?: number
                         val address = NotesFields.address(o.notes)
-                        ContactRow(phone, address, Modifier.padding(top = 10.dp), onDial = onDial, onNavigate = onNavigate)
+                        ContactRow(null, address, Modifier.padding(top = 10.dp), onDial = onDial, onNavigate = onNavigate)
                         val chips = buildList {
                             Format.due(o.due)?.let { add(Triple(it, pc(p.sub), pc(p.glass))) }
                             if (o.isCancelled) add(Triple("Rezygnacja", pc(p.error), pc(p.errorBg)))
@@ -258,6 +261,7 @@ fun LockCallContent(
                     }
                 }
             }
+            if (pastList.isNotEmpty() && !showPast) HistToggle(pastList.size, false) { showPast = true }
         }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Lock, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -274,4 +278,12 @@ fun LockCallContent(
         }
     }
     }
+}
+
+
+@Composable
+private fun HistToggle(n: Int, open: Boolean, onClick: () -> Unit) {
+    Text("Historia ($n) " + if (open) "▴" else "▾",
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 10.dp),
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

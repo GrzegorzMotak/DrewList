@@ -6,6 +6,8 @@ v1.46 (versionCode 47) – w przygotowaniu (kod, bez kompilacji)
 - Tworzy nowe zrealizowane zadanie (dziś) z kopią danych zamówienia, tytułem z dostarczoną ilością i ukrytą linią „Częściowa: 5/15 z zamówienia <id>”. Cena własna dzielona proporcjonalnie, dostawa (transport) tylko w pierwszej części.
 - Pierwotne zamówienie zostaje z resztą ilości (np. 10mp) i linią „Dostarczono częściowo 5mp dd.mm”. Kasa, statystyki i rozliczenie liczą tylko dostarczoną część.
 - Plakietka „częściowa” na obu kafelkach. Testy jednostkowe podziału.
+- Okno połączenia (panel z dołu, środek, pasek u góry) i karta na ekranie blokady: rozwinięte są tylko bieżące (otwarte) zamówienia klienta; zrealizowane i anulowane oraz historia klienta są w zwiniętej sekcji „Historia (N) ▾” (domyślnie zwinięta). Ostrzeżenie i VIP zostają widoczne.
+- Okno połączenia: zamiast przycisku „Zadzwoń” (klient i tak dzwoni) – w pasku u góry przycisk ★ przełączający gwiazdkę pierwszego otwartego zamówienia; na wierszach zamówień zostaje gwiazdka, przycisk dzwonienia usunięty (adres na całą szerokość). Na ekranie blokady też bez przycisku dzwonienia.
 
 v1.45 (versionCode 46) – w przygotowaniu (kod, bez kompilacji)
 - Filtr kart SIM naprawiony: zapisana karta dopasowywana po subId, gnieździe i identyfikatorze karty (ICCID/konto Telecom) – wcześniej po zmianie subId (wyjęcie/wyłączenie karty, eSIM) firmowa karta przestawała pasować i połączenia były pomijane. Stare ustawienie działa dalej.

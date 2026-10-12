@@ -420,15 +420,13 @@ object CallOverlay {
         card.addView(body)
 
         // ---- historia klienta (zawsze, także bez otwartych zamówień)
-        val historyBlock = history?.let { historyView(ctx, it, pal) }
-        historyBlock?.let { body.addView(it) }
+        val openOrders = orders.filter { !it.isCompleted && !it.isCancelled }
+        val pastOrders = orders.filter { it.isCompleted || it.isCancelled }
+        var historyBlock: View? = null
         var ordersBlock: View? = null
 
         // ---- zamówienia
-        if (orders.isNotEmpty()) {
-            val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-            orders.forEach { o ->
-                list.addView(orderView(ctx, o, pal) { action ->
+        fun rowFor(o: Order): View = orderView(ctx, o, pal) { action ->
                     scope.launch {
                         val app = ctx.applicationContext
                         val repo = OrderRepository(app)
@@ -450,12 +448,14 @@ object CallOverlay {
                         val h = withContext(Dispatchers.IO) { ClientHistoryRepo(app).forPhone(number) }
                         show(app, number, updated, afterCall, h, force = true)
                     }
-                })
-            }
+                }
+        if (openOrders.isNotEmpty()) {
+            val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            openOrders.forEach { o -> list.addView(rowFor(o)) }
             val scroll = ScrollView(ctx).apply { addView(list) }
             val maxH = (ctx.resources.displayMetrics.heightPixels * 0.40).toInt()
             body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                if (orders.size > 2) maxH else ViewGroup.LayoutParams.WRAP_CONTENT))
+                if (openOrders.size > 2) maxH else ViewGroup.LayoutParams.WRAP_CONTENT))
             ordersBlock = scroll
         } else {
             body.addView(TextView(ctx).apply {
@@ -464,6 +464,11 @@ object CallOverlay {
                 setTextColor(pal.sub)
                 setPadding(pad, dp(ctx, 12), pad, dp(ctx, 8))
             })
+        }
+        // ---- historia klienta + zrealizowane/anulowane: zwinięte „Historia (N) ▾”
+        if (history != null || pastOrders.isNotEmpty()) {
+            historyBlock = historyView(ctx, history, pal, pastOrders.map { rowFor(it) })
+            body.addView(historyBlock)
         }
 
         // ---- pełny formularz dodawania (jak w aplikacji), przewijany
@@ -1219,7 +1224,8 @@ object CallOverlay {
         else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, pal.onPrimary, 18),
             android.widget.FrameLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18), Gravity.CENTER))
         bar.addView(avatar, LinearLayout.LayoutParams(dp(ctx, 38), dp(ctx, 38)))
-        val first = orders.firstOrNull { !it.isCompleted } ?: orders.firstOrNull()
+        val openOrders = orders.filter { !it.isCompleted && !it.isCancelled }
+        val first = openOrders.firstOrNull()
         val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 10), 0, dp(ctx, 6), 0) }
         texts.addView(TextView(ctx).apply {
             text = (name ?: PhoneUtils.short(number)) + if (afterCall) "  • po rozmowie" else ""
@@ -1228,7 +1234,7 @@ object CallOverlay {
         })
         texts.addView(TextView(ctx).apply {
             text = when {
-                first != null -> first.title.ifBlank { "(bez tytułu)" } + if (orders.size > 1) "  (+${orders.size - 1})" else ""
+                first != null -> first.title.ifBlank { "(bez tytułu)" } + if (openOrders.size > 1) "  (+${openOrders.size - 1})" else ""
                 history != null && !history.isEmpty -> history.lastLabel() ?: "Brak otwartych zamówień"
                 else -> "Brak zamówień – dotknij, aby dodać"
             }
@@ -1242,9 +1248,18 @@ object CallOverlay {
             setOnClickListener { onClick() }
         }
         val miniLp = { LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)).apply { leftMargin = dp(ctx, 6) } }
-        val phone = first?.phones?.trim(',')?.split(',')?.firstOrNull { it.isNotBlank() }
         val address = first?.let { NotesFields.address(it.notes) }
-        if (phone != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_phone, "Zadzwoń", pal.phoneFill, pal.phoneLine, pal.phoneLine) { Actions.dial(ctx, phone) }, miniLp())
+        // gwiazdka zamiast „Zadzwoń” (klient i tak dzwoni): przełącza gwiazdkę pierwszego otwartego zamówienia
+        if (first != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_star, if (first.starred) "Usuń gwiazdkę" else "Dodaj gwiazdkę",
+            pal.tonal, if (first.starred) pal.primary else pal.sub, if (first.starred) pal.primary else pal.glassBorder) {
+            scope.launch {
+                val app = ctx.applicationContext
+                val repo = OrderRepository(app)
+                withContext(Dispatchers.IO) { repo.setStarred(first, !first.starred) }
+                val updated = withContext(Dispatchers.IO) { repo.findByPhone(number) }
+                show(app, number, updated, afterCall, history, force = true)
+            }
+        }, miniLp())
         if (address != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_pin, "Nawiguj", pal.addrFill, pal.addrLine, pal.addrLine) { hide(ctx); Actions.navigate(ctx, address) }, miniLp())
         bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_close, "Zamknij", pal.tonal, pal.sub, pal.glassBorder) { close(ctx) }, miniLp())
         bar.setOnClickListener {
@@ -1256,7 +1271,7 @@ object CallOverlay {
     }
 
     /** Podsumowanie klienta + rozwijana lista ostatnich ~5 zamówień (płaska sekcja z linią u góry). */
-    private fun historyView(ctx: Context, h: ClientHistory, pal: Pal): View {
+    private fun historyView(ctx: Context, h: ClientHistory?, pal: Pal, pastRows: List<View> = emptyList()): View {
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
@@ -1267,17 +1282,19 @@ object CallOverlay {
         val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_hist, pal.accentText, 16))
         val headText = TextView(ctx).apply {
-            text = if (h.isEmpty) "Nowy klient – brak historii" else "Historia: " + h.summary()
+            val n = maxOf(h?.entries?.count { it.kind != HistoryEntry.Kind.OPEN } ?: 0, pastRows.size)
+            text = if ((h == null || h.isEmpty) && pastRows.isEmpty()) "Nowy klient – brak historii"
+                else "Historia ($n)" + (h?.takeIf { !it.isEmpty }?.let { " • " + it.summary() } ?: "")
             textSize = 14f
             setTextColor(pal.sub2)
             setPadding(dp(ctx, 8), 0, 0, 0)
         }
         head.addView(headText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(head)
-        if (!h.isEmpty) {
+        if ((h != null && !h.isEmpty) || pastRows.isNotEmpty()) {
             // domyślnie zwinięte: widać tylko podsumowanie; dotknięcie nagłówka rozwija szczegóły
             val details = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-            h.unpaidLabel()?.let { u ->
+            h?.unpaidLabel()?.let { u ->
                 details.addView(TextView(ctx).apply {
                     text = u
                     textSize = 14f
@@ -1285,7 +1302,7 @@ object CallOverlay {
                     setPadding(dp(ctx, 24), dp(ctx, 4), 0, 0)
                 })
             }
-            h.lastLabel()?.let { l ->
+            h?.lastLabel()?.let { l ->
                 details.addView(TextView(ctx).apply {
                     text = l
                     textSize = 14f
@@ -1297,7 +1314,7 @@ object CallOverlay {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(ctx, 24), dp(ctx, 4), 0, 0)
             }
-            h.entries.take(5).forEach { e ->
+            h?.entries?.filter { it.kind != HistoryEntry.Kind.OPEN }?.take(5)?.forEach { e ->
                 list.addView(TextView(ctx).apply {
                     val mark = when (e.kind) { HistoryEntry.Kind.DONE -> "✓"; HistoryEntry.Kind.CANCELLED -> "✕"; HistoryEntry.Kind.OPEN -> "○" }
                     text = "$mark  " + (e.date?.let { ClientHistory.fmt(it) + "   " } ?: "") + e.title.ifBlank { "(bez tytułu)" } +
@@ -1311,6 +1328,7 @@ object CallOverlay {
                 })
             }
             details.addView(list)
+            pastRows.forEach { details.addView(it) }
             val arrow = TextView(ctx).apply { text = "▾"; textSize = 16f; setTextColor(pal.accentText); setPadding(dp(ctx, 8), 0, 0, 0) }
             head.addView(arrow)
             box.addView(details)
@@ -1479,10 +1497,10 @@ object CallOverlay {
             setOnClickListener { onClick() }
         }
         val numbers = PhoneUtils.fromColumn(o.phones)
-        if (phone != null || address != null) {
+        if (address != null) {
             val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(ctx, 4), 0, 0) }
             val othersBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, dp(ctx, 4), 0, 0) }
-            if (phone != null) {
+            if (false && phone != null) { // v1.46: bez „Zadzwoń” w oknie połączenia
                 val pb = bigButton(pl.motak.zamowienia.R.drawable.ic_ov_phone, PhoneUtils.short(phone), pal.phoneFill, pal.text, pal.phoneLine, pal.phoneLine, true) { Actions.dial(ctx, phone) }
                 if (numbers.size > 1) {
                     val more = TextView(ctx).apply {
@@ -1508,7 +1526,7 @@ object CallOverlay {
                 line.addView(pb, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
             }
             if (address != null) line.addView(bigButton(pl.motak.zamowienia.R.drawable.ic_ov_pin, address, pal.addrFill, pal.text, pal.addrLine, pal.addrLine, false) { hide(ctx); Actions.navigate(ctx, address) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (phone != null) leftMargin = dp(ctx, 8) })
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
             below.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             below.addView(othersBox)
         }
