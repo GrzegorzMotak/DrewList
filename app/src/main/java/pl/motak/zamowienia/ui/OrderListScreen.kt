@@ -775,6 +775,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         append(" • "); append(if (expanded) preview else preview.replace('\n', ' '))
                     }
                 }
+                if (!o.isCompleted) pl.motak.zamowienia.data.NotesFields.note(o.notes)?.let { NoteLabel(it, Modifier.padding(bottom = 4.dp, end = 4.dp)) }
                 if (!labelsBottom) VipPriceRow(vipOrder, ownPrice, Modifier.padding(bottom = 4.dp, end = 4.dp), info.doc, info.delivery, blEntry, info.vipDesc, info.vipColor)
                 Text(
                     inline, style = titleStyle,

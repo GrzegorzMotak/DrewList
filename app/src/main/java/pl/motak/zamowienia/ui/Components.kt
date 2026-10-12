@@ -590,3 +590,13 @@ fun WarningLabel(reason: String, modifier: Modifier = Modifier) {
         modifier = modifier.clip(RoundedCornerShape(16.dp)).background(BlacklistRed)
             .clickable { open = !open }.padding(horizontal = 12.dp, vertical = 4.dp))
 }
+
+
+/** Żółta notatka do zamówienia (na samej górze kafelka, nad ostrzeżeniem); dotyczy tylko otwartego zamówienia. */
+val NoteYellow = Color(0xFFFFD54F)
+
+@Composable
+fun NoteLabel(note: String, modifier: Modifier = Modifier) {
+    Text("📝 " + note.replace('\n', ' ').trim(), color = Color(0xFF3E2723), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        modifier = modifier.clip(RoundedCornerShape(16.dp)).background(NoteYellow).padding(horizontal = 12.dp, vertical = 4.dp))
+}

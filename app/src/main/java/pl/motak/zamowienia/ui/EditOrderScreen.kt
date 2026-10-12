@@ -110,6 +110,8 @@ class EditFormState(
     var vipColor by mutableStateOf(pl.motak.zamowienia.data.VipColor.ORANGE)
     /** Ostrzeżenie o kliencie (tekst); puste = brak. */
     var warning by mutableStateOf("")
+    /** Notatka tylko do tego zamówienia (ukryta linia „Notatka:”); nie przechodzi do historii ani nowych zamówień. */
+    var note by mutableStateOf("")
     /** Odległość od bazy (km) do zapisu w ukrytej linii „Km:”. */
     var km by mutableStateOf<Int?>(null)
     /** Cena własna = całkowita kwota zamówienia (zł); puste = cena domyślna z Ustawień. */
@@ -178,10 +180,10 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     var loaded by remember { mutableStateOf<Order?>(null) }
     var ready by remember { mutableStateOf(id == null) }
     val form = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver(
-        save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address, it.assortment.name, it.vip.toString(), it.price, it.payMode.name, it.docKind?.key ?: "", it.nip, it.firma, it.delivery, it.vehicle?.key ?: "", it.warning, it.vipDesc, it.vipColor.key) }, // title -> setTitle
+        save = { listOf(it.title, it.phone, it.notes, it.due ?: "", it.done.toString(), it.listId, it.address, it.assortment.name, it.vip.toString(), it.price, it.payMode.name, it.docKind?.key ?: "", it.nip, it.firma, it.delivery, it.vehicle?.key ?: "", it.warning, it.vipDesc, it.vipColor.key, it.note) }, // title -> setTitle
         restore = {
             EditFormState(it[0], it[1], it[2], it[3].ifBlank { null }, it[4].toBoolean(), it[5], it[6], Assortment.valueOf(it[7])).also { f ->
-                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10]); f.docKind = pl.motak.zamowienia.data.DocKind.of(it[11]); f.nip = it[12]; f.firma = it[13]; f.delivery = it[14]; f.vehicle = pl.motak.zamowienia.data.DeliveryCar.of(it[15]); f.warning = it[16]; f.vipDesc = it[17]; f.vipColor = pl.motak.zamowienia.data.VipColor.orDefault(it[18])
+                f.vip = it[8].toBoolean(); f.price = it[9]; f.payMode = PayMode.valueOf(it[10]); f.docKind = pl.motak.zamowienia.data.DocKind.of(it[11]); f.nip = it[12]; f.firma = it[13]; f.delivery = it[14]; f.vehicle = pl.motak.zamowienia.data.DeliveryCar.of(it[15]); f.warning = it[16]; f.vipDesc = it[17]; f.vipColor = pl.motak.zamowienia.data.VipColor.orDefault(it[18]); f.note = it.getOrNull(19).orEmpty()
             }
         }
     )) {
@@ -195,6 +197,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 form.setTitle(o.title, Assortment.of(o.title, o.notes))
                 form.vip = NotesFields.isVip(o.notes)
                 form.vipDesc = NotesFields.vipDesc(o.notes).orEmpty(); form.vipColor = NotesFields.vipColor(o.notes)
+                form.note = if (o.isCompleted) "" else NotesFields.note(o.notes).orEmpty()
                 form.warning = Blacklist.forNumbers(vm.getApplication<android.app.Application>(), PhoneUtils.fromColumn(o.phones).ifEmpty { PhoneUtils.extractAll(o.notes) })?.reason
                     ?: NotesFields.warning(o.notes).orEmpty()
                 form.km = NotesFields.km(o.notes)
@@ -358,7 +361,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
             vm.setCancelled(
                 base.copy(
                     title = form.title.trim(),
-                    notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km, form.docInfo(), form.delivery.takeIf { it.isNotBlank() }, form.vehicle ?: defVehicle.takeIf { form.delivery.isNotBlank() }, vipDesc = form.vipDesc, vipColor = form.vipColor), form.address)), form.payMode),
+                    notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes, NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km, form.docInfo(), form.delivery.takeIf { it.isNotBlank() }, form.vehicle ?: defVehicle.takeIf { form.delivery.isNotBlank() }, vipDesc = form.vipDesc, vipColor = form.vipColor, note = form.note.takeIf { !form.done }), form.address)), form.payMode),
                     due = form.due,
                     starred = form.starred,
                     listId = if (base.remoteId == null) form.listId else base.listId,
@@ -372,7 +375,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 base.copy(
                     title = form.title.trim(),
                     notes = NotesFields.applyPayMode(base.notes, NotesFields.copyMeta(base.notes,
-                        NotesFields.withCancelled(NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km, form.docInfo(), form.delivery.takeIf { it.isNotBlank() }, form.vehicle ?: defVehicle.takeIf { form.delivery.isNotBlank() }, vipDesc = form.vipDesc, vipColor = form.vipColor), form.address), form.cancelled && form.done)), form.payMode),
+                        NotesFields.withCancelled(NotesFields.withAddress(NotesFields.withExtra(form.notes.trim(), form.vip, form.price, form.assortment == Assortment.INNE, form.km, form.docInfo(), form.delivery.takeIf { it.isNotBlank() }, form.vehicle ?: defVehicle.takeIf { form.delivery.isNotBlank() }, vipDesc = form.vipDesc, vipColor = form.vipColor, note = form.note.takeIf { !form.done }), form.address), form.cancelled && form.done)), form.payMode),
                     due = form.due,
                     status = if (form.done) Order.STATUS_DONE else Order.STATUS_OPEN,
                     starred = form.starred,
@@ -632,6 +635,13 @@ fun EditOrderContent(
                     )
                 }
             }
+            // notatka tylko do tego zamówienia: żółta etykieta na górze kafelka i przy połączeniu; znika po realizacji
+            OutlinedTextField(
+                form.note, { form.note = it.replace('\n', ' ') }, Modifier.fillMaxWidth(),
+                label = { Text("Notatka do zamówienia (opcjonalnie)") }, placeholder = { Text("np. dzwonić przed przyjazdem") },
+                leadingIcon = { Text("📝") },
+                singleLine = true, shape = MaterialTheme.shapes.small,
+            )
             // ostrzeżenie o kliencie: wpisany tekst pokazuje się na kafelku i przy połączeniu; puste = brak ostrzeżenia
             OutlinedTextField(
                 form.warning, { form.warning = it.replace('\n', ' ') }, Modifier.fillMaxWidth(),

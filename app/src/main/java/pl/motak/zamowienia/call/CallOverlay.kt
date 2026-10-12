@@ -841,6 +841,8 @@ object CallOverlay {
         // ostrzeżenie o kliencie (podpowiedź z historii: lokalny wpis albo najnowsze notatki), edytowalne; puste = brak
         val warningField = input("Ostrzeżenie (opcjonalnie), np. nie płaci", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         warningField.setText(pl.motak.zamowienia.data.Blacklist.get(ctx, number)?.reason ?: history?.entries?.firstNotNullOfOrNull { it.warning }.orEmpty())
+        val orderNoteField = input("Notatka do zamówienia (opcjonalnie)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        quick.addView(label("📝 Notatka do zamówienia")); quick.addView(orderNoteField, fieldLp())
         quick.addView(label("⚠ Ostrzeżenie")); quick.addView(warningField, fieldLp())
 
         // termin: Dziś / Jutro / kalendarz (wbudowany – okno dialogowe nie działa pewnie nad połączeniem)
@@ -1089,7 +1091,7 @@ object CallOverlay {
         refreshPay()
         quick.addView(payHead, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)))
         quick.addView(payList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 10) })
-        fields += listOf(phoneField, addressField, notesField, warningField, vipDescField)
+        fields += listOf(phoneField, addressField, notesField, warningField, vipDescField, orderNoteField)
 
         val save = pill(ctx, "Zapisz zamówienie", pal.primary, pal.onPrimary)
         quick.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 52)))
@@ -1147,7 +1149,7 @@ object CallOverlay {
                         NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm,
                             docKind?.let { k -> pl.motak.zamowienia.data.DocInfo(k, pl.motak.zamowienia.data.Nip.digits(nipField.text.toString()).takeIf { it.isNotEmpty() }, firmaField.text.toString().trim().ifEmpty { null }) },
                             delivery = deliveryField.text.toString().takeIf { it.isNotBlank() },
-                            vehicle = vehicleSel ?: (pl.motak.zamowienia.data.DeliveryCar.of(pl.motak.zamowienia.data.Prefs(ctx).defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL).takeIf { deliveryField.text.toString().isNotBlank() }, vipDesc = vipDescField.text.toString(), vipColor = vipColorSel), addrText), payMode),
+                            vehicle = vehicleSel ?: (pl.motak.zamowienia.data.DeliveryCar.of(pl.motak.zamowienia.data.Prefs(ctx).defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL).takeIf { deliveryField.text.toString().isNotBlank() }, vipDesc = vipDescField.text.toString(), vipColor = vipColorSel, note = orderNoteField.text.toString()), addrText), payMode),
                     due = Format.dueToRfc(due),
                     starred = starred,
                     listId = listId,
@@ -1678,6 +1680,14 @@ object CallOverlay {
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = if (NotesFields.isVip(o.notes)) rounded(ctx, pal.glass, 20, NotesFields.vipColor(o.notes).argbInt, 1.5f) else if (NotesFields.price(o.notes) != null) rounded(ctx, pal.glass, 20, 0xFFD84315.toInt(), 1.5f) else rounded(ctx, pal.glass, 20, pal.glassBorder)
+            if (!o.isCompleted) NotesFields.note(o.notes)?.let { n ->
+                addView(TextView(ctx).apply {
+                    text = "📝 $n"; textSize = 16f; setTextColor(0xFF3E2723.toInt())
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    background = rounded(ctx, 0xFFFFD54F.toInt(), 16)
+                    setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4))
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(ctx, 12); rightMargin = dp(ctx, 12); topMargin = dp(ctx, 10) })
+            }
             addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
