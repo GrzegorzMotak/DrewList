@@ -192,6 +192,10 @@ class Prefs(context: Context) {
         get() = sp.getLong("settlementSince", 0L)
         set(v) = sp.edit().putLong("settlementSince", v).apply()
     /** Numer telefonu szefa do SMS z rozliczeniem. */
+    /** Numer sekretarki (WhatsApp) do „Wyślij fakturę”. */
+    var secretaryNumber: String
+        get() = sp.getString("secretaryNumber", "") ?: ""
+        set(v) = sp.edit().putString("secretaryNumber", v).apply()
     var settlementNumber: String
         get() = sp.getString("settlementNumber", "") ?: ""
         set(v) = sp.edit().putString("settlementNumber", v).apply()

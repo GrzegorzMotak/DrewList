@@ -418,6 +418,11 @@ fun SettingsScreen(vm: MainViewModel) {
                 androidx.compose.material3.OutlinedTextField(num, { num = it; vm.prefs.settlementNumber = it.trim() },
                     label = { Text("Numer do rozliczeń (SMS)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
+                var sec by remember { mutableStateOf(vm.prefs.secretaryNumber) }
+                androidx.compose.material3.OutlinedTextField(sec, { v -> sec = v.filter { it.isDigit() || it == '+' || it == ' ' }; vm.prefs.secretaryNumber = sec.trim() },
+                    label = { Text("Numer sekretarki (WhatsApp)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    supportingText = { Text("Do „Wyślij fakturę” – bez kierunkowego przyjmowany jest +48") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
                 val ctxS = LocalContext.current
                 val sims = remember { pl.motak.zamowienia.call.SmsSender.sims(ctxS) }
                 if (sims.size > 1) {

@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.gestures.draggable
@@ -854,6 +855,14 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 if (phone != null || address != null) {
                     ContactRow(phone, address, Modifier.padding(top = if (ts == TileSize.COMPACT) 2.dp else 4.dp), others = numbers.drop(1), allAddresses = info.addresses)
                 }
+                // faktura: widoczny przycisk „Wyślij fakturę” (WhatsApp do sekretarki)
+                if (info.doc?.kind == pl.motak.zamowienia.data.DocKind.INVOICE && !o.isCancelled) {
+                    val wctx = LocalContext.current
+                    androidx.compose.material3.OutlinedButton(onClick = { pl.motak.zamowienia.call.WhatsApp.sendInvoice(wctx, o) },
+                        Modifier.padding(top = 6.dp).height(40.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Wyślij fakturę")
+                    }
+                }
                 // plakietki: bez "Do realizacji" (oczywiste)
                 val payLater = o.isPayLater && !o.isCancelled
                 val doneAt = info.completed
@@ -928,6 +937,9 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Edytuj") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
                 onClick = { menu = false; onClick() })
+            if (pl.motak.zamowienia.data.InvoiceMessage.isInvoice(o) && !o.isCancelled) androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Wyślij fakturę") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Send, null) },
+                onClick = { menu = false; pl.motak.zamowienia.call.WhatsApp.sendInvoice(bctx, o) })
             if (onNote != null && !o.isCompleted) androidx.compose.material3.DropdownMenuItem(
                 text = { Text(if (curNote == null) "Dodaj notatkę" else "Edytuj notatkę") }, leadingIcon = { Text("📝") },
                 onClick = { menu = false; noteDialog = true })

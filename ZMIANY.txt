@@ -2,6 +2,7 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
 v1.50 (versionCode 51) – w przygotowaniu (kod, bez kompilacji)
+- „Wyślij fakturę” dla zamówień z dokumentem Faktura: widoczny przycisk na kafelku (pod telefonem/adresem) i pozycja w menu ⋮ (widok zwykły i klasyczny). Otwiera WhatsApp (zwykły lub Business) z gotową wiadomością do sekretarki: „Faktura:”, tytuł (ilość, długość…), Kwota (+dostawa), Firma, NIP, Adres, Data – wysyła użytkownik. Bez WhatsApp: zwykłe udostępnianie. Numer w Ustawieniach > Rozliczenie: „Numer sekretarki (WhatsApp)” (9 cyfr = +48); bez numeru komunikat z podpowiedzią. Test treści wiadomości.
 - Faktura: etykieta dokumentu z nazwą firmy, np. „FV: Firma XYZ • NIP 123-456-78-90” (kafelek, okno połączenia, ekran blokady, historia); bez nazwy firmy jak dotąd „FAKTURA • NIP …”. Widok klasyczny: ta sama informacja małym szarym tekstem w drugiej linii.
 - Przycisk „Pobierz dane” obok pola NIP (formularz w aplikacji i w oknie połączenia): sprawdza NIP (10 cyfr, suma kontrolna), pobiera z Białej listy podatników VAT (wl-api.mf.gov.pl, bez klucza) nazwę firmy i – gdy pole adresu jest puste – adres (siedziba / zamieszkanie). Komunikat przy braku w wykazie lub błędzie sieci. Nazwa firmy zapisywana w linii „Firma:” i uzupełniana z historii klienta jak NIP. Testy (suma kontrolna, odpowiedź JSON, etykieta).
 
