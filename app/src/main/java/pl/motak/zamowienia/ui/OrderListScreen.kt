@@ -219,7 +219,7 @@ fun OrderListContent(
     cancelTarget?.let { t ->
         CancelDialog(t.title, onConfirm = { cancelTarget = null; onCancel(t, true) }, onDismiss = { cancelTarget = null })
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView) {
     val buzzUndo = rememberBuzz(undo = true)
     // obliczenia list zapamiętane – nie powtarzane przy każdej rekompozycji
     val pageSplit = remember(orders, pages) { List(pageCount) { ordersOf(it) } }
@@ -625,7 +625,8 @@ internal fun SwipeableOrderCard(
     val threshold = width * SWIPE_THRESHOLD
     val c = LocalStatusColors.current
     val shape = rowShape(first, last)
-    Box(modifier.padding(horizontal = 12.dp, vertical = 3.dp).clip(shape).onSizeChanged { width = it.width.coerceAtLeast(1) }) {
+    val classic = LocalClassicView.current
+    Box((if (classic) modifier else modifier.padding(horizontal = 12.dp, vertical = 3.dp).clip(shape)).onSizeChanged { width = it.width.coerceAtLeast(1) }) {
         val v = offset.value
         if (v != 0f) {
             val progress = (kotlin.math.abs(v) / threshold).coerceIn(0f, 1f)
@@ -689,6 +690,35 @@ internal fun SwipeableOrderCard(
     }
 }
 
+/** Widok klasyczny: minimalny wiersz jak w Google Tasks (kółko, tytuł, szara linia, gwiazdka, ⋮), bez kolorów i etykiet. */
+@Composable
+private fun ClassicOrderRow(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCancel: (Boolean) -> Unit, onDelete: () -> Unit, onStar: () -> Unit) {
+    val info = remember(o.notes, o.phones, o.completedAt, o.status) { TileInfo.of(o) }
+    val bl = rememberBlacklistEntry(info.numbers)
+    val note = if (o.isCompleted) null else pl.motak.zamowienia.data.NotesFields.note(o.notes)
+    val sub = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            CheckCircle(o, onToggle)
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                val prefix = listOfNotNull(bl?.let { "⚠ " + it.reason.ifBlank { "ostrzeżenie" } }, note?.let { "📝 $it" }).joinToString(" • ")
+                if (prefix.isNotEmpty()) Text(prefix, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOf(o.title.ifBlank { "(bez tytułu)" }, info.preview.replace('\n', ' ')).filter { it.isNotBlank() }.joinToString(" • "),
+                    style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    color = if (o.isCompleted) sub else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                )
+                val second = listOfNotNull(Format.due(o.due), info.address, info.numbers.firstOrNull()?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }).joinToString(" • ")
+                if (second.isNotEmpty()) Text(second, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            StarButton(o.starred, onStar)
+            OrderMenu(o, onClick, onToggle, onCancel, onDelete, onStar)
+        }
+        androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
 /** Próg przesunięcia karty (część szerokości). */
 const val SWIPE_THRESHOLD = 0.6f
 
@@ -734,6 +764,7 @@ internal fun CheckCircle(o: Order, onToggle: () -> Unit) {
 @Composable
 fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit, onCancel: (Boolean) -> Unit = {}, onDelete: () -> Unit = {}, onStar: () -> Unit = {}, startExpanded: Boolean = false, last: Boolean = true) {
     // dotknięcie wiersza = rozwiń / zwiń (edycja: przesunięcie w lewo albo menu ⋮); kółko = zrealizowane
+    if (LocalClassicView.current) { ClassicOrderRow(o, onClick, onToggle, onCancel, onDelete, onStar); return }
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(o.localId) { mutableStateOf(startExpanded) }
     val toggleExpand = { expanded = !expanded }
     val due = Format.dueDate(o.due)

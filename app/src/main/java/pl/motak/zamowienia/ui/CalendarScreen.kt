@@ -123,7 +123,7 @@ fun CalendarContent(
     val delivered = remember(data, month) { data.doneByDay.filterKeys { YearMonth.from(it) == month }.values.flatten() }
     val dayOrders = day?.let { (data.openByDay[it] ?: emptyList()) + (data.doneByDay[it] ?: emptyList()) } ?: emptyList()
 
-    CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics) {
+    CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {

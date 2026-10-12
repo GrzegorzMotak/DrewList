@@ -111,7 +111,7 @@ fun DoneContent(
     var cancelTarget by remember { mutableStateOf<Order?>(null) }
     cancelTarget?.let { t -> CancelDialog(t.title, onConfirm = { cancelTarget = null; onCancel(t, true) }, onDismiss = { cancelTarget = null }) }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView) {
     val buzzUndo = rememberBuzz(undo = true)
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     val undoScope = androidx.compose.runtime.rememberCoroutineScope()

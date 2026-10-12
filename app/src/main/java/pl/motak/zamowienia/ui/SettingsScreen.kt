@@ -267,6 +267,13 @@ fun SettingsScreen(vm: MainViewModel) {
                 AppearanceOptions(p.theme, p.colorStyle, p.tileSize,
                     onTheme = { vm.prefs.theme = it }, onAccent = { vm.prefs.colorStyle = it }, onTile = { vm.prefs.tileSize = it })
                 LabelsPlacement(p.labelsBottom) { vm.prefs.labelsBottom = it }
+                Row(Modifier.fillMaxWidth().clickable { vm.prefs.classicView = !p.classicView }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Widok klasyczny", style = MaterialTheme.typography.bodyLarge)
+                        Text("Prosta lista jak w Google Tasks: bez kolorów, ramek i etykiet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.Switch(checked = p.classicView, onCheckedChange = { vm.prefs.classicView = it })
+                }
             }
 
             // ---- lista: sposób oznaczania, wibracje

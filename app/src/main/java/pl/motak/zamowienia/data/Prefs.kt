@@ -172,6 +172,11 @@ class Prefs(context: Context) {
         get() = sp.getString("googleKey", "") ?: ""
         set(v) = sp.edit().putString("googleKey", v).apply()
     /** Położenie etykiet VIP i ceny: false = u góry (nad ilością drewna, domyślnie), true = na dole kafelka (obok daty). */
+    /** Widok klasyczny listy (minimalne wiersze jak w Google Tasks, bez kolorów i etykiet). */
+    var classicView: Boolean
+        get() = sp.getBoolean("classic_view", false)
+        set(v) = sp.edit().putBoolean("classic_view", v).apply()
+
     var labelsBottom: Boolean
         get() = sp.getString("labels_pos", "top") == "bottom"
         set(v) = sp.edit().putString("labels_pos", if (v) "bottom" else "top").apply()

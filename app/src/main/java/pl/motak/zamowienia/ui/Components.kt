@@ -111,6 +111,8 @@ val PriceRed = Color(0xFFE53935)
 
 /** Położenie etykiet VIP / cena: true = na dole kafelka (obok daty). */
 val LocalLabelsBottom = androidx.compose.runtime.staticCompositionLocalOf { false }
+/** Widok klasyczny listy (Ustawienia > Wygląd). */
+val LocalClassicView = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** Chip ceny własnej: tylko kwota („1 200 zł”), w pomarańczowym stylu (ramka kafla zostaje czerwona). */
 @Composable
