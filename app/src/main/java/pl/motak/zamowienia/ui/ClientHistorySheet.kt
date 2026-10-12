@@ -38,6 +38,7 @@ import pl.motak.zamowienia.data.PhoneUtils
 val LocalOnHistory = staticCompositionLocalOf<((Order) -> Unit)?> { null }
 
 /** Akcja "Zapłaci później" / "Zapłacono" z menu ⋮ karty. */
+val LocalOnPartial = staticCompositionLocalOf<((Order, Double, pl.motak.zamowienia.data.PayMode) -> Unit)?> { null }
 val LocalOnOffice = staticCompositionLocalOf<((Order) -> Unit)?> { null }
 
 val LocalOnPayLater = staticCompositionLocalOf<((Order) -> Unit)?> { null }

@@ -1,6 +1,12 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.46 (versionCode 47) – w przygotowaniu (kod, bez kompilacji)
+- „Dostawa częściowa” w menu ⋮ kafelka (drewno, palety, ścinki): szybkie wybory 3/5/10 mp (palety 1/2/3 pal, tylko mniejsze od zamówionej ilości) albo ręczna ilość, płatność za tę część (gotówka / później / biuro). Ilość równa zamówionej = zwykła realizacja.
+- Tworzy nowe zrealizowane zadanie (dziś) z kopią danych zamówienia, tytułem z dostarczoną ilością i ukrytą linią „Częściowa: 5/15 z zamówienia <id>”. Cena własna dzielona proporcjonalnie, dostawa (transport) tylko w pierwszej części.
+- Pierwotne zamówienie zostaje z resztą ilości (np. 10mp) i linią „Dostarczono częściowo 5mp dd.mm”. Kasa, statystyki i rozliczenie liczą tylko dostarczoną część.
+- Plakietka „częściowa” na obu kafelkach. Testy jednostkowe podziału.
+
 v1.45 (versionCode 46) – w przygotowaniu (kod, bez kompilacji)
 - Filtr kart SIM naprawiony: zapisana karta dopasowywana po subId, gnieździe i identyfikatorze karty (ICCID/konto Telecom) – wcześniej po zmianie subId (wyjęcie/wyłączenie karty, eSIM) firmowa karta przestawała pasować i połączenia były pomijane. Stare ustawienie działa dalej.
 - Odczyt karty z rozgłoszenia PHONE_STATE: wszystkie znane dodatki (także Samsung: subscription, slot, simId, phone…) i typy Int/Long/String; z CallScreening: getSubscriptionId(PhoneAccountHandle) + identyfikator konta jako zapas.

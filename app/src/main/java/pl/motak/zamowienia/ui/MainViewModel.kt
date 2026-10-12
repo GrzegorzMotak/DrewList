@@ -366,6 +366,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun partialDelivery(order: Order, qty: Double, mode: pl.motak.zamowienia.data.PayMode) {
+        viewModelScope.launch {
+            repo.partialDelivery(order, qty, mode)
+            message("Dostawa częściowa: " + pl.motak.zamowienia.data.PartialDelivery.fmt(qty) + pl.motak.zamowienia.data.PartialDelivery.unit(order.title))
+        }
+    }
+
     fun toggleStar(order: Order) {
         viewModelScope.launch { repo.setStarred(order, !order.starred) }
     }

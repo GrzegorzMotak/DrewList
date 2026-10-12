@@ -121,7 +121,7 @@ fun OrderListScreen(vm: MainViewModel) {
     var historyFor by remember { mutableStateOf<Order?>(null) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }, LocalOnPartial provides { o, q, m -> vm.partialDelivery(o, q, m) }) {
     OrderListContent(
         orders = orders, query = query, showDone = showDone, syncing = syncing, prefs = p, snack = snack,
         onQuery = { vm.query.value = it },
@@ -801,12 +801,14 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 val doneAt = info.completed
                 val vip = info.vip
                 val office = info.office && !o.isCancelled
-                if (payLater || (labelsBottom && (blEntry != null || vipOrder || ownPrice != null || info.doc != null || info.delivery != null)) || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
+                val partial = pl.motak.zamowienia.data.PartialDelivery.isMarked(o.notes)
+                if (partial || payLater || (labelsBottom && (blEntry != null || vipOrder || ownPrice != null || info.doc != null || info.delivery != null)) || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
                         if (o.isCancelled) StatusBadge(true, cancelled = true)
                         else doneAt?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.formatStamp(it), pc(pal.okFg), pc(pal.okBg), Icons.Default.Check) }
                         if (labelsBottom) { blEntry?.let { WarningLabel(it.reason) }; if (vipOrder) VipBadge(desc = info.vipDesc, color = info.vipColor); info.doc?.let { DocChip(it) }; ownPrice?.let { PriceChip(it) }; info.delivery?.let { d -> TonalChip(pl.motak.zamowienia.data.NotesFields.deliveryLabel(d), VipOrange, VipOrange.copy(alpha = 0.18f), null, Modifier, compact = true) } }
+                        if (partial) TonalChip("częściowa", pc(pal.infoFg), pc(pal.infoBg), null, Modifier, compact = true)
                         if (payLater) PayLaterBadge()
                         if (office) OfficeBadge()
                         if (o.dirty) TonalChip("niezsynchronizowane", MaterialTheme.colorScheme.onSurfaceVariant, pc(pal.glass), Icons.Default.Refresh)
@@ -843,6 +845,9 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
     val hasPhone = numbers.isNotEmpty() || pl.motak.zamowienia.data.PhoneUtils.phonesColumn(o.title, o.notes).isNotBlank()
     val bl = rememberBlacklistEntry(numbers)
     var blDialog by remember { mutableStateOf(false) }
+    var partialDialog by remember { mutableStateOf(false) }
+    val onPartial = LocalOnPartial.current
+    if (partialDialog && onPartial != null) PartialDeliveryDialog(o, { q, m -> partialDialog = false; onPartial(o, q, m) }, { partialDialog = false })
     if (blDialog) BlacklistReasonDialog("Dodaj ostrzeżenie", bl?.reason.orEmpty(),
         { r -> numbers.forEach { n -> Blacklist.put(bctx, n, r) }; blDialog = false }, { blDialog = false })
     Box {
@@ -875,6 +880,9 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
                 text = { Text(if (o.isCompleted) "Przywróć do realizacji" else "Oznacz jako zrealizowane") },
                 leadingIcon = { Icon(if (o.isCompleted) Icons.Default.Refresh else Icons.Default.Check, null) },
                 onClick = { menu = false; onToggle() })
+            if (onPartial != null && !o.isCompleted && pl.motak.zamowienia.data.PartialDelivery.supported(o)) androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Dostawa częściowa") }, leadingIcon = { Icon(Icons.Default.Check, null) },
+                onClick = { menu = false; partialDialog = true })
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(if (o.isCancelled) "Cofnij rezygnację" else "Zrezygnował",
                     color = if (o.isCancelled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error) },
@@ -902,6 +910,54 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
                 onClick = { menu = false; onDelete() })
         }
     }
+}
+
+/** v1.46: dostawa częściowa – ilość zawieziona + płatność za tę część. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PartialDeliveryDialog(o: Order, onConfirm: (Double, pl.motak.zamowienia.data.PayMode) -> Unit, onDismiss: () -> Unit) {
+    val pd = pl.motak.zamowienia.data.PartialDelivery
+    val ordered = pl.motak.zamowienia.data.Stats.units(o.title)
+    val unit = pd.unit(o.title)
+    var text by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf(pl.motak.zamowienia.data.NotesFields.payMode(o.notes)) }
+    val q = pd.parseQty(text)
+    val check = pd.check(ordered, q)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Dostawa częściowa") },
+        text = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Zamówiono: ${pd.fmt(ordered)}$unit")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pd.chips(o.title, ordered).forEach { c ->
+                        FilterChip(selected = q == c, onClick = { text = pd.fmt(c) }, label = { Text(pd.fmt(c) + unit) })
+                    }
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = text, onValueChange = { v -> text = v.filter { it.isDigit() || it == ',' || it == '.' } },
+                    label = { Text("Zawieziono ($unit)") }, singleLine = true,
+                    isError = text.isNotEmpty() && check == pl.motak.zamowienia.data.PartialDelivery.Check.INVALID,
+                    supportingText = { Text(when {
+                        text.isEmpty() -> "Więcej niż 0 i mniej niż ${pd.fmt(ordered)}$unit"
+                        check == pl.motak.zamowienia.data.PartialDelivery.Check.INVALID -> "Ilość musi być > 0 i ≤ ${pd.fmt(ordered)}$unit"
+                        check == pl.motak.zamowienia.data.PartialDelivery.Check.FULL -> "Cała ilość – zamówienie zostanie zrealizowane"
+                        else -> "Zostanie: ${pd.fmt(ordered - q!!)}$unit"
+                    }) },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                )
+                Text("Płatność za tę część", style = MaterialTheme.typography.labelLarge)
+                pl.motak.zamowienia.data.PayMode.values().forEach { m ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { mode = m }) {
+                        androidx.compose.material3.RadioButton(selected = mode == m, onClick = { mode = m })
+                        Text(m.label)
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(enabled = check != pl.motak.zamowienia.data.PartialDelivery.Check.INVALID, onClick = { onConfirm(q!!, mode) }) { Text("OK") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
 }
 
 /** Potwierdzenie rezygnacji klienta (lista, edycja). */

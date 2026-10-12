@@ -85,6 +85,22 @@ class OrderRepository(private val context: Context) {
         save(order.copy(status = if (done) Order.STATUS_DONE else Order.STATUS_OPEN))
     }
 
+    /** v1.46: dostawa częściowa – nowe zrealizowane zadanie z dostarczoną ilością, pierwotne zostaje z resztą. */
+    suspend fun partialDelivery(order: Order, delivered: Double, mode: PayMode) {
+        val ordered = Stats.units(order.title)
+        when (PartialDelivery.check(ordered, delivered)) {
+            PartialDelivery.Check.INVALID -> return
+            PartialDelivery.Check.FULL -> { save(order.copy(status = Order.STATUS_DONE, notes = NotesFields.applyPayMode(order.notes, order.notes, mode))); return }
+            PartialDelivery.Check.OK -> {}
+        }
+        val src = order.remoteId ?: "local:${order.localId}"
+        val sp = PartialDelivery.split(order.title, order.notes, ordered, delivered, src, java.time.LocalDate.now())
+        val phone = PhoneUtils.fromColumn(order.phones).joinToString(", ").ifBlank { null }
+        save(Order(listId = order.listId, title = sp.partTitle, notes = NotesFields.applyPayMode(sp.partNotes, sp.partNotes, mode),
+            due = order.due, status = Order.STATUS_DONE, starred = false), phone, syncNow = false)
+        save(order.copy(title = sp.restTitle, notes = sp.restNotes))
+    }
+
     /** Klient zrezygnował: odhaczone w Google Tasks + "Status: Rezygnacja" w notatkach. Cofnięcie = Do realizacji. */
     suspend fun setCancelled(order: Order, cancelled: Boolean) {
         save(

@@ -177,7 +177,7 @@ object NotesFields {
 
     /** Przenosi linie dat ze starej wersji notatek do nowej (edycja formularza). */
     fun copyMeta(from: String, to: String): String {
-        val keep = from.lineSequence().filter { createdLine.matches(it) || doneLine.matches(it) }.toList()
+        val keep = from.lineSequence().filter { createdLine.matches(it) || doneLine.matches(it) || PartialDelivery.isHidden(it) }.toList()
         val rest = withoutMeta(to)
         return (listOf(rest).filter { it.isNotEmpty() } + keep).joinToString("\n")
     }
@@ -242,7 +242,7 @@ object NotesFields {
     fun fullText(notes: String): String =
         notes.lineSequence().filterNot { l ->
             phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) ||
-                createdLine.matches(l) || doneLine.matches(l) || (starLine.matches(l) || extraLine.matches(l)) || payLine.matches(l) || paidLine.matches(l)
+                createdLine.matches(l) || doneLine.matches(l) || (starLine.matches(l) || extraLine.matches(l)) || payLine.matches(l) || paidLine.matches(l) || PartialDelivery.isHidden(l)
         }.joinToString("\n").trim()
 
     /** Podgląd notatek bez linii z telefonem i adresem (pokazywane jako przyciski). */
@@ -261,7 +261,7 @@ object NotesFields {
         return notes.lineSequence().filterNot { l ->
             when {
                 phoneLine.matches(l) || addressLine.matches(l) || statusLine.matches(l) ||
-                    createdLine.matches(l) || doneLine.matches(l) || (starLine.matches(l) || extraLine.matches(l)) || payLine.matches(l) || paidLine.matches(l) -> true
+                    createdLine.matches(l) || doneLine.matches(l) || (starLine.matches(l) || extraLine.matches(l)) || payLine.matches(l) || paidLine.matches(l) || PartialDelivery.isHidden(l) -> true
                 derived != null && !derivedSkipped && l == derived -> { derivedSkipped = true; true }
                 else -> false
             }
