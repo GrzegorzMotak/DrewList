@@ -709,7 +709,7 @@ private fun ClassicOrderRow(o: Order, onClick: () -> Unit, onToggle: () -> Unit,
                     color = if (o.isCompleted) sub else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                 )
-                val second = listOfNotNull(Format.due(o.due), info.address, info.numbers.firstOrNull()?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }).joinToString(" • ")
+                val second = listOfNotNull(Format.due(o.due), info.address, info.numbers.firstOrNull()?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }, info.doc?.takeIf { it.kind == pl.motak.zamowienia.data.DocKind.INVOICE }?.label).joinToString(" • ")
                 if (second.isNotEmpty()) Text(second, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             StarButton(o.starred, onStar)

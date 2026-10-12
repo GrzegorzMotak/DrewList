@@ -65,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
@@ -670,13 +671,41 @@ fun EditOrderContent(
                 }
             }
             if (form.docKind == pl.motak.zamowienia.data.DocKind.INVOICE) {
+                val nipCtx = androidx.compose.ui.platform.LocalContext.current
+                val nipScope = androidx.compose.runtime.rememberCoroutineScope()
+                var nipBusy by remember { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    form.nip, { form.nip = it.filter { c -> c.isDigit() || c == ' ' || c == '-' } }, Modifier.fillMaxWidth(),
+                    form.nip, { form.nip = it.filter { c -> c.isDigit() || c == ' ' || c == '-' } }, Modifier.weight(1f),
                     label = { Text("NIP") }, placeholder = { Text("123-456-78-90") },
                     singleLine = true, shape = MaterialTheme.shapes.small, isError = !form.nipOk,
                     supportingText = { if (!form.nipOk) Text("Niepoprawny NIP (10 cyfr, suma kontrolna)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 )
+                androidx.compose.material3.OutlinedButton(
+                    enabled = !nipBusy, modifier = Modifier.padding(top = 8.dp).height(52.dp),
+                    onClick = {
+                        if (!pl.motak.zamowienia.data.Nip.isValid(form.nip)) {
+                            android.widget.Toast.makeText(nipCtx, "Niepoprawny NIP (10 cyfr, suma kontrolna)", android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            nipBusy = true
+                            nipScope.launch {
+                                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { pl.motak.zamowienia.data.NipLookup.fetch(form.nip) }
+                                nipBusy = false
+                                when (r) {
+                                    is pl.motak.zamowienia.data.NipLookup.Result.Found -> {
+                                        form.firma = r.company.name
+                                        if (form.address.isBlank()) r.company.address?.let { form.address = it }
+                                        android.widget.Toast.makeText(nipCtx, "Pobrano: " + r.company.name, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                    is pl.motak.zamowienia.data.NipLookup.Result.NotFound -> android.widget.Toast.makeText(nipCtx, "Nie znaleziono NIP w wykazie MF", android.widget.Toast.LENGTH_LONG).show()
+                                    is pl.motak.zamowienia.data.NipLookup.Result.Error -> android.widget.Toast.makeText(nipCtx, r.message, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    },
+                ) { Text(if (nipBusy) "…" else "Pobierz dane") }
+                }
                 OutlinedTextField(
                     form.firma, { form.firma = it }, Modifier.fillMaxWidth(),
                     label = { Text("Nazwa firmy (opcjonalnie)") }, singleLine = true, shape = MaterialTheme.shapes.small,

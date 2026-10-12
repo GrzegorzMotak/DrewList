@@ -11,7 +11,7 @@ data class DocInfo(val kind: DocKind, val nip: String? = null, val firma: String
     /** Tekst etykiety na kafelku: „PARAGON” albo „FAKTURA • NIP 123-456-78-90”. */
     val label: String get() = when (kind) {
         DocKind.RECEIPT -> "PARAGON"
-        DocKind.INVOICE -> "FAKTURA" + (nip?.let { " • NIP " + Nip.format(it) } ?: "")
+        DocKind.INVOICE -> (firma?.trim()?.takeIf { it.isNotEmpty() }?.let { "FV: $it" } ?: "FAKTURA") + (nip?.let { " • NIP " + Nip.format(it) } ?: "")
     }
 }
 

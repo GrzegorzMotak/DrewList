@@ -36,7 +36,7 @@ class DocumentTest {
         assertEquals(DocKind.INVOICE, back.kind)
         assertEquals("1234563218", back.nip)
         assertEquals("Tartak Nowak Sp. z o.o.", back.firma)
-        assertEquals("FAKTURA • NIP 123-456-32-18", back.label)
+        assertEquals("FV: Tartak Nowak Sp. z o.o. • NIP 123-456-32-18", back.label)
         // pozostałe ukryte linie nietknięte, a notatki użytkownika bez linii dokumentu
         assertTrue(NotesFields.isVip(n)); assertEquals(1200.0, NotesFields.price(n)!!, 1e-9); assertEquals(12, NotesFields.km(n))
         assertEquals("Brama od podwórka", NotesFields.withoutExtra(n))

@@ -1122,6 +1122,7 @@ object CallOverlay {
             }
             val inv = docKind == pl.motak.zamowienia.data.DocKind.INVOICE
             nipField.visibility = if (inv) View.VISIBLE else View.GONE
+            (nipField.parent as? View)?.visibility = nipField.visibility
             firmaField.visibility = if (inv) View.VISIBLE else View.GONE
         }
         val docRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1130,7 +1131,30 @@ object CallOverlay {
             docRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 8) })
         }
         quick.addView(docRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
-        quick.addView(nipField, fieldLp()); quick.addView(firmaField, fieldLp())
+        // NIP + „Pobierz dane” (Biała lista MF): nazwa firmy i adres (gdy pusty)
+        val nipRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val nipBtn = pill(ctx, "Pobierz dane", pal.surface, pal.primary).apply { background = rounded(ctx, pal.surface, 8, pal.primary); gravity = Gravity.CENTER; setPadding(dp(ctx, 10), 0, dp(ctx, 10), 0) }
+        nipBtn.setOnClickListener {
+            val raw = nipField.text.toString()
+            if (!pl.motak.zamowienia.data.Nip.isValid(raw)) { nipField.error = "Niepoprawny NIP (suma kontrolna)"; return@setOnClickListener }
+            nipBtn.isEnabled = false; nipBtn.text = "…"
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.NipLookup.fetch(raw) }
+                nipBtn.isEnabled = true; nipBtn.text = "Pobierz dane"
+                when (r) {
+                    is pl.motak.zamowienia.data.NipLookup.Result.Found -> {
+                        firmaField.setText(r.company.name)
+                        if (addressField.text.isNullOrBlank()) r.company.address?.let { addressField.setText(it) }
+                        android.widget.Toast.makeText(ctx, "Pobrano: " + r.company.name, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    is pl.motak.zamowienia.data.NipLookup.Result.NotFound -> android.widget.Toast.makeText(ctx, "Nie znaleziono NIP w wykazie MF", android.widget.Toast.LENGTH_LONG).show()
+                    is pl.motak.zamowienia.data.NipLookup.Result.Error -> android.widget.Toast.makeText(ctx, r.message, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        nipRow.addView(nipField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        nipRow.addView(nipBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 48)).apply { leftMargin = dp(ctx, 6) })
+        quick.addView(nipRow, fieldLp()); quick.addView(firmaField, fieldLp())
         refreshDoc()
         // v1.46: auto-uzupełnianie z ostatniego zamówienia klienta (raz na numer, tylko gdy formularz jest pusty)
         var autoFilledFor: String? = null

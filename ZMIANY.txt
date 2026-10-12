@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.50 (versionCode 51) – w przygotowaniu (kod, bez kompilacji)
+- Faktura: etykieta dokumentu z nazwą firmy, np. „FV: Firma XYZ • NIP 123-456-78-90” (kafelek, okno połączenia, ekran blokady, historia); bez nazwy firmy jak dotąd „FAKTURA • NIP …”. Widok klasyczny: ta sama informacja małym szarym tekstem w drugiej linii.
+- Przycisk „Pobierz dane” obok pola NIP (formularz w aplikacji i w oknie połączenia): sprawdza NIP (10 cyfr, suma kontrolna), pobiera z Białej listy podatników VAT (wl-api.mf.gov.pl, bez klucza) nazwę firmy i – gdy pole adresu jest puste – adres (siedziba / zamieszkanie). Komunikat przy braku w wykazie lub błędzie sieci. Nazwa firmy zapisywana w linii „Firma:” i uzupełniana z historii klienta jak NIP. Testy (suma kontrolna, odpowiedź JSON, etykieta).
+
 v1.49 (versionCode 50)
 - Kalendarz (ekran Kalendarz i kalendarz w oknie połączenia): dni, w których wszystkie zamówienia są już zrealizowane (żadne nie jest otwarte), przygaszone jak przed 1.43 – półprzezroczysty kolor obciążenia i szara cyfra. Wybór terminu w formularzu w aplikacji widzi tylko otwarte zamówienia, więc tam bez zmian.
 - Opis VIP wyświetlany dokładnie tak, jak wpisany (bez zamiany na małe litery z 1.43) – kafelek, okno połączenia, ekran blokady, historia, wersja przeglądarkowa; nadal mniejsza czcionka. Zapis i uzupełnianie zachowują wielkość liter.
