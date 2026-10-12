@@ -10,6 +10,7 @@ import androidx.core.app.NotificationManagerCompat
 import pl.motak.zamowienia.MainActivity
 import pl.motak.zamowienia.R
 import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.isCancelled
 import pl.motak.zamowienia.data.PhoneUtils
 
 object Notifications {

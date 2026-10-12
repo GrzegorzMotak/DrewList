@@ -1533,7 +1533,8 @@ object CallOverlay {
         if (address != null) {
             val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(ctx, 4), 0, 0) }
             val othersBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, dp(ctx, 4), 0, 0) }
-            if (false && phone != null) { // v1.46: bez „Zadzwoń” w oknie połączenia
+            val dialInOverlay = false
+            if (phone != null && dialInOverlay) { // v1.46: bez „Zadzwoń” w oknie połączenia
                 val pb = bigButton(pl.motak.zamowienia.R.drawable.ic_ov_phone, PhoneUtils.short(phone), pal.phoneFill, pal.text, pal.phoneLine, pal.phoneLine, true) { Actions.dial(ctx, phone) }
                 if (numbers.size > 1) {
                     val more = TextView(ctx).apply {
