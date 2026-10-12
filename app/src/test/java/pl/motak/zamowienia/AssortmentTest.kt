@@ -116,4 +116,12 @@ class FineDryTest {
         }
         assertEquals("", OrderTitle.parse("3pal 25cm", Assortment.PALETY).dry)
     }
+
+    @Test fun coarseSplit() {
+        val p = pl.motak.zamowienia.data.OrderTitle.parse("5mp 33cm grubo rąbane", pl.motak.zamowienia.data.Assortment.DREWNO)
+        assertTrue(p.coarse); assertFalse(p.fine); assertEquals("5mp", p.amount); assertEquals("33cm", p.length)
+        assertEquals("5mp 33cm grubo rąbane", p.title)
+        assertEquals("5mp 33cm grubo rąbane", pl.motak.zamowienia.data.OrderTitle(pl.motak.zamowienia.data.Assortment.DREWNO, "5mp", "33cm", coarse = true).title)
+        assertEquals("33cm", TitleParts.parse("5mp 33cm Grubo Rabane").length)
+    }
 }

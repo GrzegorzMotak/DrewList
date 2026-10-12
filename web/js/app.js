@@ -304,7 +304,7 @@ function formHtml(m) {
   let asortFields = '';
   if (a === 'drewno') asortFields = `${prefix('Ilość', `${seg([...AMOUNTS.map((x) => [x, x])], f.amount, 'amount')}<input type="text" data-f="amount" value="${esc(f.amount)}" placeholder="np. 7mp" ${''}>`)}
     ${prefix('Długość', `${seg(LENGTHS.map((x) => [x, x]), f.length, 'length')}<input type="text" data-f="length" value="${esc(f.length)}" placeholder="np. 40cm">`)}
-    <div class="field"><button type="button" class="btn ${f.fine ? 'primary' : ''}" data-act="toggle" data-f="fine">${f.fine ? '✓ ' : ''}Drobno rąbane</button></div>`;
+    <div class="field"><button type="button" class="btn ${f.fine ? 'primary' : ''}" data-act="toggle" data-f="fine">${f.fine ? '✓ ' : ''}Drobno rąbane</button> <button type="button" class="btn ${f.coarse ? 'primary' : ''}" data-act="toggle" data-f="coarse">${f.coarse ? '✓ ' : ''}Grubo rąbane</button></div>`;
   else if (a === 'palety') asortFields = `${prefix('Liczba palet', `<input type="text" inputmode="decimal" data-f="palQty" value="${esc(f.palQty)}" placeholder="np. 3">`)}
     ${prefix('Długość', `${seg(LENGTHS.map((x) => [x, x]), f.length, 'length')}<input type="text" data-f="length" value="${esc(f.length)}">`)}
     ${prefix('Rodzaj', seg([['suche', 'Suche'], ['mokre', 'Mokre']], f.dry, 'dry'))}`;
@@ -410,7 +410,7 @@ document.addEventListener('click', async (e) => {
       else if (fld === 'vehicle' && f.vehicle === v) f.vehicle = '';
       else f[fld] = v;
       render(); break; }
-    case 'toggle': m.f[t.dataset.f] = !m.f[t.dataset.f]; render(); break;
+    case 'toggle': m.f[t.dataset.f] = !m.f[t.dataset.f]; if (m.f[t.dataset.f] && t.dataset.f === 'fine') m.f.coarse = false; if (m.f[t.dataset.f] && t.dataset.f === 'coarse') m.f.fine = false; render(); break;
     case 'addphone': m.f.phones.push(''); render(); break;
     case 'delphone': m.f.phones.splice(+t.dataset.i, 1); render(); break;
     case 'addaddr': m.f.addrs.push(''); render(); break;

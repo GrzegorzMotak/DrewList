@@ -99,6 +99,8 @@ class EditFormState(
     var palQty by mutableStateOf("")
     /** Drewno: „drobno rąbane”. */
     var fine by mutableStateOf(false)
+    /** Drewno: „grubo rąbane” (wyklucza „drobno rąbane”). */
+    var coarse by mutableStateOf(false)
     /** Palety: "suche" / "mokre". */
     var dry by mutableStateOf("suche")
     var innerDesc by mutableStateOf("")
@@ -148,7 +150,7 @@ class EditFormState(
     fun setTitle(t: String, a: Assortment = assortment) {
         assortment = a
         val ot = OrderTitle.parse(t, a)
-        palQty = ot.palQty; fine = ot.fine; dry = ot.dry.ifBlank { "suche" }; innerDesc = ot.desc; innerQty = ot.qty; innerUnit = ot.unit
+        palQty = ot.palQty; fine = ot.fine; coarse = ot.coarse; dry = ot.dry.ifBlank { "suche" }; innerDesc = ot.desc; innerQty = ot.qty; innerUnit = ot.unit
         val p = TitleParts(ot.amount, ot.length)
         when {
             p.amount in TitleParts.AMOUNTS -> { amountChoice = p.amount; amountCustom = "" }
@@ -171,7 +173,7 @@ class EditFormState(
 
     val amount: String get() = if (amountChoice == TitleParts.OTHER) TitleParts.normalizeAmount(amountCustom) else amountChoice
     val length: String get() = if (lengthChoice == TitleParts.OTHER) TitleParts.normalizeLength(lengthCustom) else lengthChoice
-    val title: String get() = OrderTitle(assortment, amount, length, palQty, innerDesc, innerQty, innerUnit, fine, dry).title
+    val title: String get() = OrderTitle(assortment, amount, length, palQty, innerDesc, innerQty, innerUnit, fine, dry, coarse = coarse).title
 }
 
 @Composable
@@ -519,11 +521,18 @@ fun EditOrderContent(
                 onCustom = { v -> form.lengthCustom = v; form.lengthChoice = if (v.isBlank()) "" else TitleParts.OTHER },
                 height = 48.dp,
             )
-            if (form.assortment == Assortment.DREWNO) androidx.compose.material3.FilterChip(
-                selected = form.fine, onClick = { form.fine = !form.fine },
-                label = { Text("Drobno rąbane") }, modifier = Modifier.fillMaxWidth().height(48.dp),
-                leadingIcon = if (form.fine) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
-            )
+            if (form.assortment == Assortment.DREWNO) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilterChip(
+                    selected = form.fine, onClick = { form.fine = !form.fine; if (form.fine) form.coarse = false },
+                    label = { Text("Drobno rąbane") }, modifier = Modifier.weight(1f).height(48.dp),
+                    leadingIcon = if (form.fine) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = form.coarse, onClick = { form.coarse = !form.coarse; if (form.coarse) form.fine = false },
+                    label = { Text("Grubo rąbane") }, modifier = Modifier.weight(1f).height(48.dp),
+                    leadingIcon = if (form.coarse) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
+                )
+            }
             if (form.assortment == Assortment.PALETY) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("suche" to "Suche", "mokre" to "Mokre").forEach { (k, l) ->
                     androidx.compose.material3.FilterChip(

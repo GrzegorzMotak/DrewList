@@ -325,15 +325,18 @@ export const NotesFields = {
 const lengthToken = /(\d+(?:[.,]\d+)?)\s*cm\b/iu;
 const amountOnly = /^(\d+(?:[.,]\d+)?)\s*mp$/iu;
 const fineRe = /drobno\s+r[ąa]bane/giu;
+const coarseRe = /grubo\s+r[ąa]bane/giu;
 const dryRe = /(?<![\p{L}])(suche|mokre)(?![\p{L}])/giu;
 const mpToken = /(\d+(?:[.,]\d+)?)\s*mp(?![a-ząćęłńóśźż])/iu;
 const palToken = /(\d+(?:[.,]\d+)?)\s*pal\.?(?![a-ząćęłńóśźż])/iu;
 const scinkiWord = /ścink|scink/iu;
 export const FINE = 'drobno rąbane';
+export const COARSE = 'grubo rąbane';
 export const TitleParts = {
   isFine: (t) => new RegExp(fineRe.source, 'iu').test(t ?? ''),
+  isCoarse: (t) => new RegExp(coarseRe.source, 'iu').test(t ?? ''),
   dryness: (t) => { const m = new RegExp(dryRe.source, 'iu').exec(t ?? ''); return m ? m[1].toLowerCase() : ''; },
-  stripFlags: (t) => String(t ?? '').replace(fineRe, ' ').replace(dryRe, ' ').replace(/\s{2,}/g, ' ').trim(),
+  stripFlags: (t) => String(t ?? '').replace(fineRe, ' ').replace(coarseRe, ' ').replace(dryRe, ' ').replace(/\s{2,}/g, ' ').trim(),
   parse(title) {
     const t = TitleParts.stripFlags(title);
     const m = lengthToken.exec(t);
@@ -359,7 +362,7 @@ export const Assortment = {
 /** Pola formularza → tytuł (OrderTitle.title) */
 export function buildTitle(f) {
   const a = f.assortment;
-  if (a === 'drewno') { const t = TitleParts.join(f.amount, f.length); return f.fine ? [t, FINE].filter((x) => x.trim()).join(' ') : t; }
+  if (a === 'drewno') { const t = TitleParts.join(f.amount, f.length); const flag = f.fine ? FINE : f.coarse ? COARSE : ''; return flag ? [t, flag].filter((x) => x.trim()).join(' ') : t; }
   if (a === 'palety') {
     const parts = [];
     const q = (f.palQty ?? '').trim();
@@ -375,8 +378,8 @@ export function buildTitle(f) {
 /** Tytuł → pola formularza (OrderTitle.parse) */
 export function parseTitleFields(title, assortment) {
   const t = String(title ?? '').trim();
-  const base = { assortment, amount: '', length: '', palQty: '', desc: '', qty: '', unit: '', fine: false, dry: '' };
-  if (assortment === 'drewno') { const p = TitleParts.parse(t); return { ...base, amount: p.amount, length: p.length, fine: TitleParts.isFine(t) }; }
+  const base = { assortment, amount: '', length: '', palQty: '', desc: '', qty: '', unit: '', fine: false, dry: '', coarse: false };
+  if (assortment === 'drewno') { const p = TitleParts.parse(t); return { ...base, amount: p.amount, length: p.length, fine: TitleParts.isFine(t), coarse: !TitleParts.isFine(t) && TitleParts.isCoarse(t) }; }
   if (assortment === 'palety') {
     const m = /(\d+(?:[.,]\d+)?)\s*pal\.?/iu.exec(t);
     const rest = TitleParts.stripFlags(m ? t.slice(0, m.index) + t.slice(m.index + m[0].length) : t);
@@ -648,7 +651,7 @@ export function formFromOrder(o) {
   };
 }
 export const emptyForm = () => ({
-  assortment: 'drewno', amount: '', length: '', palQty: '', desc: '', qty: '', unit: '', fine: false, dry: 'suche',
+  assortment: 'drewno', amount: '', length: '', palQty: '', desc: '', qty: '', unit: '', fine: false, coarse: false, dry: 'suche',
   phone: '', address: '', notes: '', due: '', starred: false, done: false, cancelled: false,
   vip: false, vipDesc: '', vipColor: 'pomarańczowy', price: '', delivery: '', vehicle: '', km: '', doc: null, payMode: 'cash', warning: '',
 });

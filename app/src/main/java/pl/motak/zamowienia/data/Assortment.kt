@@ -46,9 +46,11 @@ data class OrderTitle(
     val unit: String = "",        // Inne: jednostka
     val fine: Boolean = false,    // Drewno: „drobno rąbane”
     val dry: String = "",         // Palety: "suche" / "mokre" / ""
+    val coarse: Boolean = false,  // Drewno: „grubo rąbane” (wyklucza „drobno rąbane”)
 ) {
     val title: String get() = when (assortment) {
-        Assortment.DREWNO -> TitleParts(amount, length).title.let { if (fine) listOf(it, TitleParts.FINE).filter { x -> x.isNotBlank() }.joinToString(" ") else it }
+        Assortment.DREWNO -> TitleParts(amount, length).title.let { val flag = if (fine) TitleParts.FINE else if (coarse) TitleParts.COARSE else null
+            if (flag != null) listOf(it, flag).filter { x -> x.isNotBlank() }.joinToString(" ") else it }
         Assortment.PALETY -> listOf(palQty.trim().takeIf { it.isNotEmpty() }?.let { it.replace(',', '.').trimEnd('.') + "pal" }, length.takeIf { it.isNotBlank() })
             .filterNotNull().let { if (it.isNotEmpty() && dry.isNotBlank()) it + dry else it }.joinToString(" ")
         Assortment.SCINKI -> amount.takeIf { it.isNotBlank() }?.let { "$it ścinki" }.orEmpty()
@@ -64,7 +66,7 @@ data class OrderTitle(
         fun parse(title: String?, assortment: Assortment): OrderTitle {
             val t = title.orEmpty().trim()
             return when (assortment) {
-                Assortment.DREWNO -> TitleParts.parse(t).let { OrderTitle(assortment, it.amount, it.length, fine = TitleParts.isFine(t)) }
+                Assortment.DREWNO -> TitleParts.parse(t).let { OrderTitle(assortment, it.amount, it.length, fine = TitleParts.isFine(t), coarse = !TitleParts.isFine(t) && TitleParts.isCoarse(t)) }
                 Assortment.PALETY -> {
                     val m = palQtyRe.find(t)
                     val rest = TitleParts.stripFlags(if (m != null) t.removeRange(m.range) else t)

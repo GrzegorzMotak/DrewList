@@ -16,6 +16,10 @@ data class TitleParts(val amount: String, val length: String) {
 
         const val FINE = "drobno rąbane"
         private val fineRe = Regex("""drobno\s+r[ąa]bane""", RegexOption.IGNORE_CASE)
+        const val COARSE = "grubo rąbane"
+        private val coarseRe = Regex("""grubo\s+r[ąa]bane""", RegexOption.IGNORE_CASE)
+        /** Czy tytuł zawiera „grubo rąbane”. */
+        fun isCoarse(title: String?): Boolean = coarseRe.containsMatchIn(title.orEmpty())
         private val dryRe = Regex("""(?<![\p{L}])(suche|mokre)(?![\p{L}])""", RegexOption.IGNORE_CASE)
 
         /** Czy tytuł zawiera „drobno rąbane”. */
@@ -23,7 +27,7 @@ data class TitleParts(val amount: String, val length: String) {
         /** "suche" / "mokre" / "" (palety). */
         fun dryness(title: String?): String = dryRe.find(title.orEmpty())?.groupValues?.get(1)?.lowercase().orEmpty()
         /** Tytuł bez znaczników „drobno rąbane”, „suche”, „mokre”. */
-        fun stripFlags(title: String?): String = title.orEmpty().replace(fineRe, " ").replace(dryRe, " ").replace(Regex("""\s{2,}"""), " ").trim()
+        fun stripFlags(title: String?): String = title.orEmpty().replace(fineRe, " ").replace(coarseRe, " ").replace(dryRe, " ").replace(Regex("""\s{2,}"""), " ").trim()
 
         fun parse(title: String?): TitleParts {
             val t = stripFlags(title)

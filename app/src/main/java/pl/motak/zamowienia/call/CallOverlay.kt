@@ -587,15 +587,23 @@ object CallOverlay {
         gDrewno.addView(lengthRow)
         // „Drobno rąbane” – przełącznik pod długością
         var fine = false
+        var coarse = false
         val finePill = pill(ctx, "Drobno rąbane", pal.surface, pal.onTonal)
+        val coarsePill = pill(ctx, "Grubo rąbane", pal.surface, pal.onTonal)
         fun refreshFine() {
-            finePill.text = if (fine) "✓ Drobno rąbane" else "Drobno rąbane"
-            finePill.background = rounded(ctx, if (fine) pal.primary else pal.surface, 8, if (fine) null else pal.outline)
-            finePill.setTextColor(if (fine) pal.onPrimary else pal.onTonal)
+            listOf(Triple(finePill, fine, "Drobno rąbane"), Triple(coarsePill, coarse, "Grubo rąbane")).forEach { (v, on, t) ->
+                v.text = if (on) "✓ $t" else t
+                v.background = rounded(ctx, if (on) pal.primary else pal.surface, 8, if (on) null else pal.outline)
+                v.setTextColor(if (on) pal.onPrimary else pal.onTonal)
+            }
         }
-        finePill.setOnClickListener { fine = !fine; refreshFine() }
+        finePill.setOnClickListener { fine = !fine; if (fine) coarse = false; refreshFine() }
+        coarsePill.setOnClickListener { coarse = !coarse; if (coarse) fine = false; refreshFine() }
         refreshFine()
-        gDrewno.addView(finePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 8) })
+        val splitRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        splitRow.addView(finePill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f))
+        splitRow.addView(coarsePill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
+        gDrewno.addView(splitRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
         // Palety: ilość sztuk + długość
         gPal.addView(label("Ilość palet (szt.)"))
         val palField = input("np. 6", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
@@ -694,7 +702,7 @@ object CallOverlay {
             assortment = a; refreshAssortment()
             val ot = OrderTitle.parse(title, a)
             when (a) {
-                Assortment.DREWNO -> { amountSet(ot.amount); lengthSet(ot.length); fine = ot.fine; refreshFine() }
+                Assortment.DREWNO -> { amountSet(ot.amount); lengthSet(ot.length); fine = ot.fine; coarse = ot.coarse; refreshFine() }
                 Assortment.PALETY -> { palField.setText(ot.palQty); length2Set(ot.length); dry = ot.dry.ifBlank { "suche" }; refreshDry() }
                 Assortment.SCINKI -> amount2Set(ot.amount)
                 Assortment.INNE -> { descField.setText(ot.desc); iqtyField.setText(ot.qty); iunitField.setText(ot.unit) }
@@ -904,7 +912,7 @@ object CallOverlay {
         var allOpenOrders: List<Order> = emptyList()
         var freeDate: java.time.LocalDate? = null
         fun currentTitle(): String = when (assortment) {
-            Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine)
+            Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine, coarse = coarse)
             Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry)
             Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
             Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
@@ -1113,7 +1121,7 @@ object CallOverlay {
 
         val doSave = {
             val t = when (assortment) {
-                Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine)
+                Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine, coarse = coarse)
                 Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry)
                 Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
                 Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())

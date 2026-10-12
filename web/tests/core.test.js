@@ -142,12 +142,16 @@ test('tytuł (TitlePartsTest + drobno rąbane/palety)', () => {
   assert.deepEqual(C.TitleParts.parse('40cm'), { amount: '', length: '40cm' });
   assert.deepEqual(C.TitleParts.parse('5mp 25cm drobno rąbane'), { amount: '5mp', length: '25cm' });
   assert.equal(C.TitleParts.isFine('5mp 25cm drobno rąbane'), true);
+  assert.equal(C.TitleParts.isCoarse('5mp 33cm grubo rąbane'), true);
+  assert.deepEqual(C.TitleParts.parse('5mp 33cm grubo rąbane'), { amount: '5mp', length: '33cm' });
+  assert.equal(C.buildTitle({ assortment: 'drewno', amount: '5mp', length: '33cm', coarse: true }), '5mp 33cm grubo rąbane');
+  assert.equal(C.parseTitleFields('5mp 33cm grubo rąbane', 'drewno').coarse, true);
   assert.equal(C.TitleParts.dryness('3pal 25cm suche'), 'suche');
   assert.equal(C.buildTitle({ assortment: 'drewno', amount: '5mp', length: '25cm', fine: true }), '5mp 25cm drobno rąbane');
   assert.equal(C.buildTitle({ assortment: 'palety', palQty: '3', length: '25cm', dry: 'suche' }), '3pal 25cm suche');
   assert.equal(C.buildTitle({ assortment: 'scinki', amount: '5mp' }), '5mp ścinki');
   assert.equal(C.buildTitle({ assortment: 'inne', desc: 'Brykiet', qty: '2', unit: 'palety' }), 'Brykiet • 2 palety');
-  assert.deepEqual(C.parseTitleFields('Brykiet • 2 palety', 'inne'), { assortment: 'inne', amount: '', length: '', palQty: '', desc: 'Brykiet', qty: '2', unit: 'palety', fine: false, dry: '' });
+  assert.deepEqual(C.parseTitleFields('Brykiet • 2 palety', 'inne'), { assortment: 'inne', amount: '', length: '', palQty: '', desc: 'Brykiet', qty: '2', unit: 'palety', fine: false, dry: '', coarse: false });
   assert.equal(C.parseTitleFields('3pal 25cm mokre', 'palety').dry, 'mokre');
   assert.equal(C.Assortment.ofTitle('6pal 25cm'), 'palety'); assert.equal(C.Assortment.ofTitle('5mp ścinki'), 'scinki');
   assert.equal(C.Assortment.drewnoMp('7,5mp 25cm'), 7.5); assert.equal(C.Assortment.drewnoMp('10mp25cm'), 10);
