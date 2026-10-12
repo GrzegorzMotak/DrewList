@@ -60,6 +60,8 @@ object LockDiag {
         val sel = prefs.simFilter
         val simOk = true
         rows += Row("Filtr kart SIM", if (sel.isEmpty()) "wszystkie karty" else "tylko wybrane karty (${sel.size}) – połączenia na innej karcie są pomijane", simOk)
+        if (sel.isNotEmpty()) rows += Row("Karta nieustalona", if (prefs.simUnknownShow) "pokazuj" else "nie pokazuj", true)
+        prefs.lastSimDiag.takeIf { it.isNotBlank() }?.let { rows += Row("Ostatnie połączenie", it, !it.contains("nieustalona")) }
         val mode = prefs.lockDisplay
         rows += Row("Tryb przy blokadzie", when (mode) { "fullscreen" -> "pełny ekran"; "off" -> "WYŁĄCZONY – nic się nie pokaże"; else -> "powiadomienie" }, mode != "off")
         val cd = prefs.callDisplay

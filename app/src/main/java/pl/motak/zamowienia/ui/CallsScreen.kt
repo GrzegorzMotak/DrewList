@@ -55,9 +55,12 @@ fun CallsScreen(vm: MainViewModel) {
     LaunchedEffect(granted, day) {
         calls = if (granted) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { 
             val sel = vm.prefs.simFilter
-            val sims = if (sel.isEmpty()) emptyList() else pl.motak.zamowienia.call.SimSupport.lite(ctx)
-            // filtr kart SIM: połączenia na niewybranej karcie nie są wyróżniane (nieznana karta – pokazuj)
-            CallsToday.read(ctx, LocalDate.now().minusDays(day.toLong())).filter { pl.motak.zamowienia.data.SimFilter.allowsAccount(sel, sims, it.accountId) } } else emptyList()
+            val sims = pl.motak.zamowienia.call.SimSupport.lite(ctx)
+            val unk = vm.prefs.simUnknownShow
+            // filtr kart SIM: połączenia na niewybranej karcie nie są wyróżniane (nieznana karta – wg ustawienia)
+            CallsToday.read(ctx, LocalDate.now().minusDays(day.toLong()))
+                .filter { pl.motak.zamowienia.data.SimFilter.allowsAccount(sel, sims, it.accountId, unk) }
+                .map { if (sims.size > 1) it.copy(sim = pl.motak.zamowienia.data.SimFilter.shortLabel(sims, it.accountId)) else it } } else emptyList()
     }
     val rows = remember(calls, all) { CallsToday.group(calls, all) }
     LaunchedEffect(rows) {
@@ -127,6 +130,7 @@ private fun CallRowCard(r: CallRow, name: String?, onOpen: (CallRow) -> Unit, on
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(time, style = MaterialTheme.typography.titleSmall)
+                    r.last.sim?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (r.count > 1) Text("×${r.count}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

@@ -8,7 +8,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Wpis z dziennika połączeń. */
-data class CallEntry(val number: String, val type: Type, val atMs: Long, val name: String? = null, val accountId: String? = null) {
+data class CallEntry(val number: String, val type: Type, val atMs: Long, val name: String? = null, val accountId: String? = null, val sim: String? = null) {
     enum class Type { INCOMING, OUTGOING, MISSED }
 }
 

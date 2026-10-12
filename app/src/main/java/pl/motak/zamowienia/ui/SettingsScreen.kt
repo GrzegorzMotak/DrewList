@@ -294,6 +294,19 @@ fun SettingsScreen(vm: MainViewModel) {
                 var sel by remember { mutableStateOf(vm.prefs.simFilter) }
                 SimSettingsSection(simPerm, sims, modems, sel, onChange = { sel = it; vm.prefs.simFilter = it }, onRefresh = { simTick++ },
                     onRequest = { permLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS)) })
+                if (sel.isNotEmpty()) {
+                    var unk by remember { mutableStateOf(vm.prefs.simUnknownShow) }
+                    Text("Gdy nie da się ustalić karty:", style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilterChip(selected = unk, onClick = { unk = true; vm.prefs.simUnknownShow = true }, label = { Text("pokaż") })
+                        androidx.compose.material3.FilterChip(selected = !unk, onClick = { unk = false; vm.prefs.simUnknownShow = false }, label = { Text("nie pokazuj") })
+                    }
+                }
+                key(tick, simTick) {
+                    val last = vm.prefs.lastSimDiag
+                    Text("Ostatnie połączenie: " + last.ifBlank { "brak danych – zadzwoń testowo na każdą kartę i dotknij „Odśwież”" },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 SectionLabel("Przy zablokowanym telefonie")
                 key(tick) {
                     LockDisplayOptions(p.lockDisplay, pl.motak.zamowienia.call.LockCall.canFullScreen(ctx),
@@ -921,12 +934,12 @@ fun SimPicker(sims: List<pl.motak.zamowienia.data.SimLite>, selected: Set<String
     }
     sims.forEach { s ->
         Row(Modifier.fillMaxWidth().clickable { onChange(pl.motak.zamowienia.data.SimFilter.toggle(selected, s, sims)) }, verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Checkbox(checked = pl.motak.zamowienia.data.SimFilter.isChecked(selected, s),
+            androidx.compose.material3.Checkbox(checked = pl.motak.zamowienia.data.SimFilter.isChecked(selected, s, sims),
                 onCheckedChange = { onChange(pl.motak.zamowienia.data.SimFilter.toggle(selected, s, sims)) })
             Text(s.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         }
     }
-    Text("Połączenia na niewybranej karcie: bez okna, powiadomienia, karty na ekranie blokady i wyróżnienia w dzienniku. Gdy karty nie da się ustalić, informacja pokazuje się jak zwykle.",
+    Text("Połączenia na niewybranej karcie: bez okna, powiadomienia, karty na ekranie blokady i wyróżnienia w dzienniku. Zachowanie, gdy karty nie da się ustalić, wybierasz poniżej.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

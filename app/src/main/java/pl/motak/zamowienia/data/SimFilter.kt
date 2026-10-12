@@ -1,53 +1,108 @@
 package pl.motak.zamowienia.data
 
-/** Karta SIM telefonu (uproszczona, do logiki filtra). */
-data class SimLite(val subId: Int, val slot: Int, val iccId: String? = null, val label: String = "")
+/**
+ * Karta SIM telefonu (uproszczona, do logiki filtra).
+ * [accountId] – identyfikator PhoneAccountHandle tej karty w Telecom (na Samsungu zwykle ICCID), ten sam co
+ * PHONE_ACCOUNT_ID w dzienniku połączeń; pozwala dopasować kartę, gdy samo iccId jest niedostępne (Android 10+).
+ */
+data class SimLite(val subId: Int, val slot: Int, val iccId: String? = null, val label: String = "", val accountId: String? = null)
+
+/** Co udało się ustalić o karcie połączenia (null / −1 = nieznane) i skąd. */
+data class SimHit(val subId: Int? = null, val slot: Int? = null, val accountId: String? = null, val source: String = "") {
+    val sub: Int? get() = subId?.takeIf { it >= 0 }
+    val sl: Int? get() = slot?.takeIf { it >= 0 }
+    val acc: String? get() = accountId?.takeIf { it.isNotBlank() }
+    val isEmpty: Boolean get() = sub == null && sl == null && acc == null
+}
 
 /**
  * Filtr kart SIM dla funkcji połączeń przychodzących. Zaznaczenie puste = „Wszystkie” (domyślnie).
- * Gdy karty nie da się ustalić – zachowanie jak dotąd (pokazuj).
+ * Zaznaczona karta zapisywana jako „subId:slot[:iccId/accountId]” – dopasowanie po dowolnym z tych pól,
+ * bo subscriptionId zmienia się po wyjęciu/przełożeniu karty, a slot bywa podawany zamiast subId.
  */
 object SimFilter {
-    /** Zaznaczona karta zapisana jako „subId:slot”. */
-    data class Key(val subId: Int, val slot: Int)
+    data class Key(val subId: Int, val slot: Int, val id: String? = null)
+    enum class Decision { ALLOW, BLOCK, UNKNOWN }
 
-    fun encode(sims: Collection<SimLite>): Set<String> = sims.map { "${it.subId}:${it.slot}" }.toSet()
+    private fun idOf(s: SimLite) = s.iccId?.takeIf { it.isNotBlank() } ?: s.accountId?.takeIf { it.isNotBlank() }
+
+    fun encode(sims: Collection<SimLite>): Set<String> = sims.map { s -> "${s.subId}:${s.slot}" + (idOf(s)?.let { ":$it" } ?: "") }.toSet()
     fun parse(set: Set<String>): List<Key> = set.mapNotNull { s ->
-        val p = s.split(':'); val a = p.getOrNull(0)?.toIntOrNull(); val b = p.getOrNull(1)?.toIntOrNull()
-        if (a != null && b != null) Key(a, b) else null
+        val p = s.split(':', limit = 3); val a = p.getOrNull(0)?.toIntOrNull(); val b = p.getOrNull(1)?.toIntOrNull()
+        if (a != null && b != null) Key(a, b, p.getOrNull(2)?.takeIf { it.isNotBlank() }) else null
     }
 
-    /**
-     * Czy połączenie na karcie ([subId], [slot]; null/−1 = nieznane) ma być obsłużone.
-     * Dopasowanie: najpierw po subscriptionId, jeśli go brak – po numerze gniazda.
-     */
-    fun allows(selected: Set<String>, subId: Int?, slot: Int?): Boolean {
-        val keys = parse(selected)
-        if (keys.isEmpty()) return true
-        val sid = subId?.takeIf { it >= 0 }
-        val sl = slot?.takeIf { it >= 0 }
-        if (sid == null && sl == null) return true
-        return keys.any { k -> if (sid != null) k.subId == sid else k.slot == sl }
+    private fun norm(x: String?) = x?.uppercase()?.filter { it.isLetterOrDigit() }?.trimEnd('F')?.takeIf { it.isNotEmpty() }
+
+    /** Porównanie ICCID / identyfikatorów kont (Samsung bywa skraca ICCID albo dopisuje „F” na końcu). */
+    fun idsMatch(a: String?, b: String?): Boolean {
+        val x = norm(a) ?: return false; val y = norm(b) ?: return false
+        if (x == y) return true
+        return minOf(x.length, y.length) >= 10 && (x.startsWith(y) || y.startsWith(x))
     }
+
+    /** Ustala kartę połączenia spośród kart telefonu: subId → identyfikator konta/ICCID → slot → jedyna aktywna karta. */
+    fun resolve(all: List<SimLite>, hit: SimHit): SimLite? {
+        hit.sub?.let { id -> all.firstOrNull { it.subId == id }?.let { return it } }
+        hit.acc?.let { acc ->
+            all.firstOrNull { idsMatch(it.accountId, acc) || idsMatch(it.iccId, acc) || it.subId.toString() == acc }?.let { return it }
+        }
+        hit.sl?.let { sl -> all.filter { it.slot == sl }.singleOrNull()?.let { return it } }
+        val real = all.filter { it.slot >= 0 }
+        return if (real.size == 1) real[0] else null
+    }
+
+    fun keyMatches(k: Key, sim: SimLite, all: List<SimLite>): Boolean {
+        if (k.id != null && (idsMatch(k.id, sim.iccId) || idsMatch(k.id, sim.accountId))) return true
+        if (k.subId == sim.subId) return true
+        // zapisany subId już nie istnieje (karta przełożona/ponownie włączona) → dopasuj po gnieździe
+        // (nie, gdy zapis ma identyfikator karty, a karta też go ma – wtedy przełożona karta w tym gnieździe to inna karta)
+        val idKnown = k.id != null && (idOf(sim) != null)
+        return !idKnown && all.none { it.subId == k.subId } && k.slot >= 0 && k.slot == sim.slot
+    }
+
+    fun decide(selected: Set<String>, all: List<SimLite>, hit: SimHit): Decision {
+        val keys = parse(selected)
+        if (keys.isEmpty()) return Decision.ALLOW
+        val sim = resolve(all, hit)
+        if (sim != null) return if (keys.any { keyMatches(it, sim, all) }) Decision.ALLOW else Decision.BLOCK
+        // karta spoza listy (brak zgody na listę kart itp.) – porównanie surowych wartości
+        hit.acc?.let { acc -> if (keys.any { idsMatch(it.id, acc) }) return Decision.ALLOW }
+        hit.sub?.let { id -> if (keys.any { it.subId == id }) return Decision.ALLOW }
+        hit.sl?.let { sl -> return if (keys.any { it.slot == sl }) Decision.ALLOW else Decision.BLOCK }
+        return Decision.UNKNOWN
+    }
+
+    /** Czy połączenie ma być obsłużone; [showUnknown] – ustawienie „Gdy nie da się ustalić karty”. */
+    fun allows(selected: Set<String>, all: List<SimLite>, hit: SimHit, showUnknown: Boolean = true): Boolean =
+        when (decide(selected, all, hit)) { Decision.ALLOW -> true; Decision.BLOCK -> false; Decision.UNKNOWN -> showUnknown }
+
+    fun isChecked(selected: Set<String>, sim: SimLite, all: List<SimLite> = listOf(sim)) =
+        selected.isEmpty() || parse(selected).any { keyMatches(it, sim, all) }
 
     /** Zmiana zaznaczenia jednej karty; zaznaczenie wszystkich albo żadnej = „Wszystkie” (pusty zbiór). */
     fun toggle(selected: Set<String>, sim: SimLite, all: List<SimLite>): Set<String> {
-        val cur = if (selected.isEmpty()) encode(all).toMutableSet() else selected.toMutableSet()
-        val key = encode(listOf(sim)).first()
-        if (!cur.remove(key)) cur.add(key)
-        return if (cur.isEmpty() || cur.size >= all.size) emptySet() else cur
+        val cur = all.filter { isChecked(selected, it, all) }.toMutableList()
+        if (cur.any { it.subId == sim.subId }) cur.removeAll { it.subId == sim.subId } else cur.add(sim)
+        return if (cur.isEmpty() || all.all { a -> cur.any { it.subId == a.subId } }) emptySet() else encode(cur)
     }
 
-    fun isChecked(selected: Set<String>, sim: SimLite) = selected.isEmpty() || encode(listOf(sim)).first() in selected
+    /** Wpis dziennika połączeń: [accountId] = PHONE_ACCOUNT_ID; nieznana karta → [showUnknown]. */
+    fun allowsAccount(selected: Set<String>, all: List<SimLite>, accountId: String?, showUnknown: Boolean = true): Boolean =
+        allows(selected, all, SimHit(accountId = accountId, source = "calllog"), showUnknown)
 
-    /**
-     * Wpis dziennika połączeń: [accountId] (PHONE_ACCOUNT_ID) porównywany z iccId albo subId kart; nieznany identyfikator → pokazuj.
-     */
-    fun allowsAccount(selected: Set<String>, all: List<SimLite>, accountId: String?): Boolean {
-        val keys = parse(selected)
-        if (keys.isEmpty() || accountId.isNullOrBlank()) return true
-        val sim = all.firstOrNull { (it.iccId?.isNotBlank() == true && it.iccId == accountId) || it.subId.toString() == accountId } ?: return true
-        return keys.any { it.subId == sim.subId }
+    /** Krótka nazwa karty do listy połączeń, np. „SIM 2”; null gdy nieznana. */
+    fun shortLabel(all: List<SimLite>, accountId: String?): String? =
+        if (accountId.isNullOrBlank()) null
+        else all.firstOrNull { s -> idsMatch(s.accountId, accountId) || idsMatch(s.iccId, accountId) || s.subId.toString() == accountId }
+            ?.let { "SIM ${it.slot + 1}" }
+
+    /** Opis do diagnostyki „Ostatnie połączenie”. */
+    fun describe(all: List<SimLite>, hit: SimHit, decision: Decision): String {
+        val sim = resolve(all, hit)
+        val name = sim?.let { it.label.ifBlank { "SIM ${it.slot + 1}" } } ?: "nieustalona"
+        val d = when (decision) { Decision.ALLOW -> "pokazano"; Decision.BLOCK -> "pominięto (inna karta)"; Decision.UNKNOWN -> "karta nieznana" }
+        return "karta $name (subId ${hit.sub ?: sim?.subId ?: "?"}, slot ${hit.sl?.let { it + 1 } ?: sim?.let { it.slot + 1 } ?: "?"}, źródło: ${hit.source.ifBlank { "?" }}) – $d"
     }
 }
 

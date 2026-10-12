@@ -135,6 +135,14 @@ class Prefs(context: Context) {
     var simFilter: Set<String>
         get() = sp.getStringSet("simFilter", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("simFilter", v).apply()
+    /** Gdy nie da się ustalić karty połączenia: true = pokaż (domyślnie), false = nie pokazuj (v1.45). */
+    var simUnknownShow: Boolean
+        get() = sp.getBoolean("simUnknownShow", true)
+        set(v) = sp.edit().putBoolean("simUnknownShow", v).apply()
+    /** Diagnostyka: karta ostatniego połączenia przychodzącego (v1.45). */
+    var lastSimDiag: String
+        get() = sp.getString("lastSimDiag", "") ?: ""
+        set(v) = sp.edit().putString("lastSimDiag", v).apply()
     // ---- dojazd (v1.23)
     var baseAddress: String
         get() = sp.getString("baseAddress", "") ?: ""

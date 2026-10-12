@@ -14,7 +14,6 @@ class OrderCallScreeningService : CallScreeningService() {
         respondToCall(callDetails, CallResponse.Builder().build())
         if (callDetails.callDirection != Call.Details.DIRECTION_INCOMING) return
         val number = callDetails.handle?.schemeSpecificPart
-        val (sub, slot) = SimSupport.fromScreening(applicationContext, callDetails)
-        CallHandler.onIncoming(applicationContext, number, "screening", sub, slot)
+        CallHandler.onIncoming(applicationContext, number, "screening", SimSupport.fromScreening(applicationContext, callDetails))
     }
 }

@@ -16,6 +16,8 @@ import pl.motak.zamowienia.data.ClientHistoryRepo
 import pl.motak.zamowienia.data.OrderRepository
 import pl.motak.zamowienia.data.PhoneUtils
 import pl.motak.zamowienia.data.Prefs
+import pl.motak.zamowienia.data.SimFilter
+import pl.motak.zamowienia.data.SimHit
 
 /** Wspólna logika dla CallScreeningService i odbiornika PHONE_STATE. */
 object CallHandler {
@@ -31,14 +33,22 @@ object CallHandler {
     @Volatile private var blockedAt = 0L
     private var unlockReceiver: android.content.BroadcastReceiver? = null
 
-    fun onIncoming(context: Context, rawNumber: String?, source: String, subId: Int? = null, slot: Int? = null) {
+    fun onIncoming(context: Context, rawNumber: String?, source: String, hit: SimHit = SimHit(source = source)) {
         val ctx = context.applicationContext
         val n = PhoneUtils.normalize(rawNumber) ?: return
         val prefs = Prefs(ctx)
         val now = System.currentTimeMillis()
+        val decision = SimSupport.decide(ctx, hit)
+        val filterOn = prefs.simFilter.isNotEmpty()
+        // diagnostyka: wynik ze źródłem, które ustaliło kartę, nie nadpisuje go późniejsze źródło bez karty
+        if (decision != SimFilter.Decision.UNKNOWN || !hit.isEmpty || synchronized(lock) { diagNumber != n }) {
+            synchronized(lock) { diagNumber = n }
+            runCatching { SimSupport.recordLast(ctx, hit, decision) }
+        }
         // filtr kart SIM: połączenie na niewybranej karcie – żadnego okna, powiadomienia ani karty blokady
-        if (!SimSupport.allowed(ctx, subId, slot)) {
-            Log.d(TAG, "ignored: call on a SIM not selected (sub=$subId slot=$slot, $source)")
+        val block = decision == SimFilter.Decision.BLOCK || (decision == SimFilter.Decision.UNKNOWN && filterOn && !prefs.simUnknownShow)
+        if (block) {
+            Log.d(TAG, "ignored: call on a SIM not selected ($hit, $decision)")
             val hadSession = synchronized(lock) { val h = sessionNumber == n; if (h) { sessionNumber = null; shownInSession = false }; h }
             blockedNumber = n; blockedAt = now
             if (hadSession) { // pierwsze źródło nie znało karty i już pokazało okno – schowaj je
@@ -47,8 +57,28 @@ object CallHandler {
             }
             return
         }
+        if (decision == SimFilter.Decision.UNKNOWN && filterOn) {
+            // karta nieznana (zwykle CallScreening przed rozgłoszeniem PHONE_STATE): poczekaj chwilę na źródło,
+            // które zna kartę, zamiast od razu pokazywać okno (wcześniej okno migało na prywatnej karcie)
+            scope.launch {
+                kotlinx.coroutines.delay(UNKNOWN_WAIT_MS)
+                if (lastEndedAt >= now) return@launch // rozmowa już się skończyła
+                start(ctx, rawNumber!!, n, "$source/unknown", known = false)
+            }
+            return
+        }
+        start(ctx, rawNumber!!, n, source, known = decision == SimFilter.Decision.ALLOW && !hit.isEmpty)
+    }
+
+    private const val UNKNOWN_WAIT_MS = 1_500L
+    private var diagNumber: String? = null
+    @Volatile private var lastEndedAt = 0L
+
+    private fun start(ctx: Context, rawNumber: String, n: String, source: String, known: Boolean) {
+        val prefs = Prefs(ctx)
+        val now = System.currentTimeMillis()
         // to samo połączenie już odrzucone przez filtr (drugie źródło nie zna karty)
-        if (subId != null || slot != null) blockedNumber = null // karta znana i dozwolona – to nowe połączenie
+        if (known) blockedNumber = null // karta znana i dozwolona – to nowe połączenie
         if (blockedNumber == n && now - blockedAt < 10 * 60_000L) { Log.d(TAG, "ignored: blocked by SIM filter ($source)"); return }
         // Ten sam numer z dwóch źródeł (screening + PHONE_STATE) albo kolejne zmiany stanu (dzwoni → odebrane):
         // sesję rejestrujemy SYNCHRONICZNIE, zanim ruszy ładowanie danych – wcześniej sprawdzano dopiero
@@ -96,7 +126,8 @@ object CallHandler {
         val number = prefs.lastCallNumber
         prefs.lastCallNumber = null
         val wasShown: Boolean
-        synchronized(lock) { wasShown = shownInSession; sessionNumber = null }
+        synchronized(lock) { wasShown = shownInSession; sessionNumber = null; diagNumber = null }
+        lastEndedAt = System.currentTimeMillis()
         blockedNumber = null
         unregisterUnlock(ctx)
         scope.launch {
