@@ -862,6 +862,14 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         if (o.isPayLater) DetailLine("Płatność", "zapłaci później")
                         else pl.motak.zamowienia.data.NotesFields.paidAt(o.notes)?.let { DetailLine("Zapłacono", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
                     }
+                    val onPartialX = LocalOnPartial.current
+                    if (onPartialX != null && !o.isCompleted && pl.motak.zamowienia.data.PartialDelivery.supported(o)) {
+                        var pd by remember { mutableStateOf(false) }
+                        if (pd) PartialDeliveryDialog(o, { q, m -> pd = false; onPartialX(o, q, m) }, { pd = false })
+                        androidx.compose.material3.OutlinedButton(onClick = { pd = true }, Modifier.padding(top = 8.dp)) {
+                            Icon(Icons.Default.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Dostawa częściowa")
+                        }
+                    }
                 }
         }
         }
@@ -890,6 +898,15 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Edytuj") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
                 onClick = { menu = false; onClick() })
+            // v1.46: „Dostawa częściowa” zaraz pod „Edytuj” (wcześniej daleko w dół długiego menu); dla każdego otwartego zamówienia
+            // drewna / palet / ścinek – bez ilości w tytule pozycja jest widoczna, ale nieaktywna z podpowiedzią
+            if (onPartial != null && !o.isCompleted && pl.motak.zamowienia.data.Assortment.of(o.title, o.notes) != pl.motak.zamowienia.data.Assortment.INNE) {
+                val ok = pl.motak.zamowienia.data.PartialDelivery.supported(o)
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(if (ok) "Dostawa częściowa" else "Dostawa częściowa (brak ilości w tytule)") },
+                    leadingIcon = { Icon(Icons.Default.Check, null) }, enabled = ok,
+                    onClick = { menu = false; partialDialog = true })
+            }
             val onHistory = LocalOnHistory.current
             if (onHistory != null && hasPhone) androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Historia klienta") }, leadingIcon = { Icon(Icons.Default.AccountCircle, null) },
@@ -912,9 +929,6 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
                 text = { Text(if (o.isCompleted) "Przywróć do realizacji" else "Oznacz jako zrealizowane") },
                 leadingIcon = { Icon(if (o.isCompleted) Icons.Default.Refresh else Icons.Default.Check, null) },
                 onClick = { menu = false; onToggle() })
-            if (onPartial != null && !o.isCompleted && pl.motak.zamowienia.data.PartialDelivery.supported(o)) androidx.compose.material3.DropdownMenuItem(
-                text = { Text("Dostawa częściowa") }, leadingIcon = { Icon(Icons.Default.Check, null) },
-                onClick = { menu = false; partialDialog = true })
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(if (o.isCancelled) "Cofnij rezygnację" else "Zrezygnował",
                     color = if (o.isCancelled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error) },

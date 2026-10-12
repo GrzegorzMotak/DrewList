@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.47 (versionCode 48) – w przygotowaniu (kod, bez kompilacji)
+- „Dostawa częściowa” łatwiejsza do znalezienia: w menu ⋮ kafelka zaraz pod „Edytuj” (wcześniej w połowie długiego menu, poniżej „Oznacz jako zrealizowane”), także w widoku klasycznym i w Kalendarzu. Dla zamówień bez ilości w tytule pozycja jest widoczna, ale nieaktywna („brak ilości w tytule”). Na rozwiniętym kafelku przycisk „Dostawa częściowa”.
+
 v1.46 (versionCode 47) – w przygotowaniu (kod, bez kompilacji)
 - „Dostawa częściowa” w menu ⋮ kafelka (drewno, palety, ścinki): szybkie wybory 3/5/10 mp (palety 1/2/3 pal, tylko mniejsze od zamówionej ilości) albo ręczna ilość, płatność za tę część (gotówka / później / biuro). Ilość równa zamówionej = zwykła realizacja.
 - Tworzy nowe zrealizowane zadanie (dziś) z kopią danych zamówienia, tytułem z dostarczoną ilością i ukrytą linią „Częściowa: 5/15 z zamówienia <id>”. Cena własna dzielona proporcjonalnie, dostawa (transport) tylko w pierwszej części.
