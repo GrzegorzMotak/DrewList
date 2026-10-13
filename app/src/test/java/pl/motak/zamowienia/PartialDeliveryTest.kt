@@ -3,6 +3,7 @@ package pl.motak.zamowienia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 import pl.motak.zamowienia.data.NotesFields
 import pl.motak.zamowienia.data.PartialDelivery
@@ -36,9 +37,27 @@ class PartialDeliveryTest {
         assertEquals(null, NotesFields.delivery(s.restNotes))
         assertTrue(NotesFields.isVip(s.partNotes))
         assertTrue(s.partNotes.contains("Częściowa: 5/15 z zamówienia abc"))
-        assertTrue(s.restNotes.contains("Dostarczono częściowo 5mp 12.10"))
+        assertTrue(s.restNotes.contains("Dostawy: 12.10.26 5mp"))
         assertTrue(PartialDelivery.isPart(s.partNotes)); assertTrue(PartialDelivery.isMarked(s.restNotes))
         assertFalse(NotesFields.preview(s.partNotes).contains("Częściowa"))
         assertEquals(5.0, Stats.units(s.partTitle), 0.0)
+    }
+
+    @Test fun deliveryLogAcrossSplits() {
+        val s1 = PartialDelivery.split("15mp 33cm", "Adres: Gorlice", 15.0, 5.0, "abc", LocalDate.of(2026, 10, 12))
+        val s2 = PartialDelivery.split(s1.restTitle, s1.restNotes, 10.0, 5.0, "abc", LocalDate.of(2026, 10, 14))
+        assertEquals("5mp 33cm", s2.restTitle)
+        assertEquals("Zamówiono 15 mp • 12.10: 5 mp • 14.10: 5 mp • zostało 5 mp", PartialDelivery.label(s2.restNotes, s2.restTitle))
+        assertEquals("Zamówiono 15 mp • 12.10: 5 mp • 14.10: 5 mp • zostało 5 mp", PartialDelivery.label(s2.partNotes, s2.partTitle))
+        assertEquals("Zamówiono 15 mp • 12.10: 5 mp • zostało 10 mp", PartialDelivery.label(s1.partNotes, s1.partTitle))
+        assertEquals(1, s2.restNotes.lines().count { it.startsWith("Dostawy:") })
+        // ostatnia dostawa (całość reszty)
+        val fin = PartialDelivery.withLog(s2.restNotes, PartialDelivery.nextLog(s2.restTitle, s2.restNotes, 5.0, 5.0, LocalDate.of(2026, 10, 16)))
+        assertEquals("Zamówiono 15 mp • 12.10: 5 mp • 14.10: 5 mp • 16.10: 5 mp • całość dostarczona", PartialDelivery.label(fin))
+        // ukryte: nie w podglądzie / historii klienta (prefill)
+        assertFalse(NotesFields.preview(s2.restNotes).contains("Zamówiono"))
+        assertFalse(NotesFields.preview(s2.partNotes).contains("Dostawy"))
+        assertTrue(PartialDelivery.isMarked(s2.restNotes))
+        assertNull(PartialDelivery.label("Adres: X"))
     }
 }

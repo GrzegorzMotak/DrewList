@@ -1793,6 +1793,14 @@ object CallOverlay {
                     setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4))
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(ctx, 12); rightMargin = dp(ctx, 12); topMargin = dp(ctx, 10) })
             }
+            pl.motak.zamowienia.data.PartialDelivery.label(o.notes, o.title)?.let { lg ->
+                addView(TextView(ctx).apply {
+                    text = "🚚 $lg"; textSize = 14f; setTextColor(0xFF0D47A1.toInt())
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    background = rounded(ctx, 0xFFBBDEFB.toInt(), 14)
+                    setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4))
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(ctx, 12); rightMargin = dp(ctx, 12); topMargin = dp(ctx, 8) })
+            }
             addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }

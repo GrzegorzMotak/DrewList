@@ -91,7 +91,12 @@ class OrderRepository(private val context: Context) {
         val ordered = Stats.units(order.title)
         when (PartialDelivery.check(ordered, delivered)) {
             PartialDelivery.Check.INVALID -> return null
-            PartialDelivery.Check.FULL -> { val done = order.copy(status = Order.STATUS_DONE, notes = NotesFields.applyPayMode(order.notes, order.notes, mode)); save(done); return done }
+            PartialDelivery.Check.FULL -> {
+                // reszta po wcześniejszych dostawach częściowych: ostatnia dostawa dopisana do logu
+                val n0 = if (PartialDelivery.log(order.notes, order.title) != null)
+                    PartialDelivery.withLog(order.notes, PartialDelivery.nextLog(order.title, order.notes, ordered, delivered, java.time.LocalDate.now())) else order.notes
+                val done = order.copy(status = Order.STATUS_DONE, notes = NotesFields.applyPayMode(n0, n0, mode)); save(done); return done
+            }
             PartialDelivery.Check.OK -> {}
         }
         val src = order.remoteId ?: "local:${order.localId}"

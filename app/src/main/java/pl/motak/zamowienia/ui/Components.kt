@@ -597,6 +597,13 @@ fun WarningLabel(reason: String, modifier: Modifier = Modifier) {
 /** Żółta notatka do zamówienia (na samej górze kafelka, nad ostrzeżeniem); dotyczy tylko otwartego zamówienia. */
 val NoteYellow = Color(0xFFFFD54F)
 
+/** v1.51: historia dostaw częściowych („Zamówiono 15 mp • 12.10: 5 mp • … • zostało 5 mp”). */
+@Composable
+fun DeliveryLogLabel(text: String, modifier: Modifier = Modifier) {
+    Text("🚚 $text", color = Color(0xFF0D47A1), fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFBBDEFB)).padding(horizontal = 12.dp, vertical = 4.dp))
+}
+
 @Composable
 fun NoteLabel(note: String, modifier: Modifier = Modifier) {
     Text("📝 " + note.replace('\n', ' ').trim(), color = Color(0xFF3E2723), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,

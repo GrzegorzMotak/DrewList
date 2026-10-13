@@ -835,6 +835,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                     if (nd && onNoteT != null) NoteDialog(nt, { n -> nd = false; onNoteT(o, n) }, { nd = false })
                     NoteLabel(nt, Modifier.padding(bottom = 4.dp, end = 4.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled = onNoteT != null) { nd = true })
                 }
+                pl.motak.zamowienia.data.PartialDelivery.label(o.notes, o.title)?.let { DeliveryLogLabel(it, Modifier.padding(bottom = 4.dp, end = 4.dp)) }
                 if (!labelsBottom) VipPriceRow(vipOrder, ownPrice, Modifier.padding(bottom = 4.dp, end = 4.dp), info.doc, info.delivery, blEntry, info.vipDesc, info.vipColor)
                 Text(
                     inline, style = titleStyle,

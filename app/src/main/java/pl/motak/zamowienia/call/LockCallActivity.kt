@@ -228,6 +228,7 @@ fun LockCallContent(
                         val prev = Format.notesPreview(o.notes).replace('\n', ' ')
                         val lblBottom = pl.motak.zamowienia.ui.LocalLabelsBottom.current
                         if (!o.isCompleted) NotesFields.note(o.notes)?.let { pl.motak.zamowienia.ui.NoteLabel(it, Modifier.padding(bottom = 4.dp)) }
+                        pl.motak.zamowienia.data.PartialDelivery.label(o.notes, o.title)?.let { pl.motak.zamowienia.ui.DeliveryLogLabel(it, Modifier.padding(bottom = 4.dp)) }
                         if (!lblBottom) pl.motak.zamowienia.ui.VipPriceRow(vipCard, cardPrice, Modifier.padding(bottom = 4.dp), cardDoc, NotesFields.delivery(o.notes), null, vipDesc = NotesFields.vipDesc(o.notes), vipColor = NotesFields.vipColor(o.notes))
                         Row(verticalAlignment = Alignment.Top) {
                         Box(Modifier.weight(1f)) {
