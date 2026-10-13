@@ -46,31 +46,38 @@ object CallHandler {
             runCatching { SimSupport.recordLast(ctx, hit, decision) }
         }
         // filtr kart SIM: połączenie na niewybranej karcie – żadnego okna, powiadomienia ani karty blokady
-        val block = decision == SimFilter.Decision.BLOCK || (decision == SimFilter.Decision.UNKNOWN && filterOn && !prefs.simUnknownShow)
-        if (block) {
-            Log.d(TAG, "ignored: call on a SIM not selected ($hit, $decision)")
-            val hadSession = synchronized(lock) { val h = sessionNumber == n; if (h) { sessionNumber = null; shownInSession = false }; h }
-            blockedNumber = n; blockedAt = now
-            if (hadSession) { // pierwsze źródło nie znało karty i już pokazało okno – schowaj je
-                prefs.lastCallNumber = null
-                scope.launch { CallOverlay.hide(ctx); LockCall.dismiss(ctx); Notifications.cancelLockCall(ctx) }
-            }
-            return
-        }
+        if (decision == SimFilter.Decision.BLOCK) { block(ctx, n, now, hit, decision); return }
         if (decision == SimFilter.Decision.UNKNOWN && filterOn) {
-            // karta nieznana (zwykle CallScreening przed rozgłoszeniem PHONE_STATE): poczekaj chwilę na źródło,
-            // które zna kartę, zamiast od razu pokazywać okno (wcześniej okno migało na prywatnej karcie)
+            // v1.51: karta nieznana (Samsung: PHONE_STATE bez numeru karty) – NIC nie pokazujemy, dopóki nie ustalimy karty
+            // z nasłuchu stanu każdej karty osobno (max 0,8 s); dopiero potem ustawienie „Karta nieustalona” (domyślnie: nie pokazuj)
             scope.launch {
-                kotlinx.coroutines.delay(UNKNOWN_WAIT_MS)
+                val sub = SimRingProbe.ringingSub(ctx, PROBE_MS)
+                val hit2 = if (sub != null) hit.copy(subId = sub, source = hit.source + "+nasłuch kart") else hit.copy(source = hit.source + "+nasłuch: brak")
+                val d2 = if (sub != null) SimSupport.decide(ctx, hit2) else SimFilter.Decision.UNKNOWN
+                synchronized(lock) { diagNumber = n }
+                runCatching { SimSupport.recordLast(ctx, hit2, d2) }
                 if (lastEndedAt >= now) return@launch // rozmowa już się skończyła
-                start(ctx, rawNumber!!, n, "$source/unknown", known = false)
+                if (d2 == SimFilter.Decision.UNKNOWN && synchronized(lock) { sessionNumber == n }) return@launch // inne źródło już ustaliło kartę
+                if (d2 != SimFilter.Decision.ALLOW && blockedNumber == n && System.currentTimeMillis() - blockedAt < 10 * 60_000L) return@launch
+                if (pl.motak.zamowienia.data.SimRing.show(d2, prefs.simUnknownShow)) start(ctx, rawNumber!!, n, hit2.source, known = d2 == SimFilter.Decision.ALLOW)
+                else block(ctx, n, now, hit2, d2)
             }
             return
         }
         start(ctx, rawNumber!!, n, source, known = decision == SimFilter.Decision.ALLOW && !hit.isEmpty)
     }
 
-    private const val UNKNOWN_WAIT_MS = 1_500L
+    private const val PROBE_MS = 800L
+
+    private fun block(ctx: Context, n: String, now: Long, hit: SimHit, decision: SimFilter.Decision) {
+        Log.d(TAG, "ignored: call on a SIM not selected ($hit, $decision)")
+        val hadSession = synchronized(lock) { val h = sessionNumber == n; if (h) { sessionNumber = null; shownInSession = false; ringData = null }; h }
+        blockedNumber = n; blockedAt = now
+        if (hadSession) { // inne źródło już pokazało okno – schowaj wszystko
+            Prefs(ctx).lastCallNumber = null
+            scope.launch { CallOverlay.hide(ctx); LockCall.dismiss(ctx); Notifications.cancelLockCall(ctx); Notifications.cancelCallInfo(ctx) }
+        }
+    }
     private var diagNumber: String? = null
     @Volatile private var lastEndedAt = 0L
 
@@ -153,6 +160,7 @@ object CallHandler {
         val prefs = Prefs(ctx)
         val number = prefs.lastCallNumber
         prefs.lastCallNumber = null
+        val wasBlocked = number != null && blockedNumber == PhoneUtils.normalize(number)
         val wasShown: Boolean
         synchronized(lock) { wasShown = shownInSession; sessionNumber = null; diagNumber = null; ringData = null }
         lastEndedAt = System.currentTimeMillis()
@@ -168,7 +176,7 @@ object CallHandler {
                 if (!CallOverlay.isShowing) Notifications.cancelLockCall(ctx)
             }
             // „po rozmowie” tylko, gdy w trakcie rozmowy nic nie pokazano (i użytkownik niczego nie zamknął)
-            if (!wasShown && !CallOverlay.userClosed && number != null && prefs.showAfterCall &&
+            if (!wasBlocked && !wasShown && !CallOverlay.userClosed && number != null && prefs.showAfterCall &&
                 System.currentTimeMillis() - prefs.lastCallShownAt < 3 * 60 * 60 * 1000L
             ) {
                 val orders = withContext(Dispatchers.IO) { OrderRepository(ctx).findByPhone(number) }

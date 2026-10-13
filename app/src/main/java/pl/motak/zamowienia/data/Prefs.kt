@@ -137,7 +137,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putStringSet("simFilter", v).apply()
     /** Gdy nie da się ustalić karty połączenia: true = pokaż (domyślnie), false = nie pokazuj (v1.45). */
     var simUnknownShow: Boolean
-        get() = sp.getBoolean("simUnknownShow", true)
+        get() = sp.getBoolean("simUnknownShow", false) // v1.51: domyślnie nie pokazuj (przy wybranej karcie)
         set(v) = sp.edit().putBoolean("simUnknownShow", v).apply()
     /** Diagnostyka: karta ostatniego połączenia przychodzącego (v1.45). */
     var lastSimDiag: String
