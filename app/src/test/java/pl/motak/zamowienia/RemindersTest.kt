@@ -59,4 +59,10 @@ class RemindersTest {
         assertEquals("2027-10-13", r.inspection)
         assertEquals(v.tacho, r.tacho)
     }
+
+    @Test fun tachoDoneMovesTwoYears() {
+        val r = Reminders.tachoDone(v.copy(tacho = "2026-11-01", inspection = "2027-01-05"), java.time.LocalDate.of(2026, 10, 13))
+        assertEquals("2028-10-13", r.tacho)
+        assertEquals("2027-01-05", r.inspection)
+    }
 }

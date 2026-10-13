@@ -84,12 +84,23 @@ fun VehiclesScreen(vm: MainViewModel) {
             dismissButton = { TextButton(onClick = { confirmInspection = null }) { Text("Anuluj") } },
         )
     }
-    VehiclesContent(list, onBack = { vm.screen.value = Screen.List }, onAdd = { edit = Vehicle(name = "") }, onEdit = { edit = it }, onDelete = { confirmDelete = it }, onInspectionDone = { confirmInspection = it })
+    var confirmTacho by remember { mutableStateOf<Vehicle?>(null) }
+    confirmTacho?.let { v ->
+        val next = Reminders.parseDate(Reminders.tachoDone(v).tacho)!!.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+        AlertDialog(
+            onDismissRequest = { confirmTacho = null },
+            title = { Text("Tachograf zrobiony?") },
+            text = { Text("„${v.name}”: następna legalizacja tachografu i przypomnienia zostaną przesunięte na $next (2 lata od dziś).") },
+            confirmButton = { TextButton(onClick = { confirmTacho = null; vm.saveVehicle(Reminders.tachoDone(v)) }) { Text("Tak, zrobiony") } },
+            dismissButton = { TextButton(onClick = { confirmTacho = null }) { Text("Anuluj") } },
+        )
+    }
+    VehiclesContent(list, onBack = { vm.screen.value = Screen.List }, onAdd = { edit = Vehicle(name = "") }, onEdit = { edit = it }, onDelete = { confirmDelete = it }, onInspectionDone = { confirmInspection = it }, onTachoDone = { confirmTacho = it })
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun VehiclesContent(list: List<Vehicle>, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (Vehicle) -> Unit, onDelete: (Vehicle) -> Unit, onInspectionDone: (Vehicle) -> Unit = {}, today: LocalDate = LocalDate.now()) {
+fun VehiclesContent(list: List<Vehicle>, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (Vehicle) -> Unit, onDelete: (Vehicle) -> Unit, onInspectionDone: (Vehicle) -> Unit = {}, onTachoDone: (Vehicle) -> Unit = {}, today: LocalDate = LocalDate.now()) {
     Scaffold(
         topBar = { GlassTopBar("Samochody", onBack, "Przegląd, tachograf, OC – z przypomnieniami") },
         floatingActionButton = { ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Dodaj samochód") }) },
@@ -116,7 +127,10 @@ fun VehiclesContent(list: List<Vehicle>, onBack: () -> Unit, onAdd: () -> Unit, 
                                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = reminderColor(d))
                             }
                         }
-                        androidx.compose.material3.OutlinedButton(onClick = { onInspectionDone(v) }) { Text("✓ Przegląd zrobiony") }
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.OutlinedButton(onClick = { onInspectionDone(v) }) { Text("✓ Przegląd zrobiony") }
+                            androidx.compose.material3.OutlinedButton(onClick = { onTachoDone(v) }) { Text("✓ Tachograf zrobiony") }
+                        }
                         if (v.notes.isNotBlank()) Text(v.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
