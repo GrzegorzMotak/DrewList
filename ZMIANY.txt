@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.53 (versionCode 54)
+- Nowa ikona „DREWNO OPAŁOWE” (polana w płomieniach, czarne tło; cały napis w bezpiecznym obszarze). Nazwa pod ikoną na telefonie: „Drewno Opałowe” (kanały powiadomień i okno połączenia bez zmian – „DrewList”).
+
 v1.52 (versionCode 53)
 - Nowa ikona aplikacji: „SPRZEDAŻ DREWNA OPAŁOWEGO” z płonącymi polanami na czarnym tle (ikona adaptacyjna – cała grafika z napisem w bezpiecznym obszarze; ikona tematyczna: sylwetka polan; ikony PNG kwadratowe i okrągłe).
 

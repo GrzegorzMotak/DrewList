@@ -2,4 +2,6 @@
 <resources>
     <!-- Nazwa aplikacji (ikona na telefonie, kanały powiadomień, nakładka). Zmiana tylko tutaj. -->
     <string name="app_name">DrewList</string>
+    <!-- v1.53: nazwa pod ikoną na telefonie (launcher); powiadomienia / nakładka dalej używają app_name -->
+    <string name="launcher_name">Drewno Opałowe</string>
 </resources>
