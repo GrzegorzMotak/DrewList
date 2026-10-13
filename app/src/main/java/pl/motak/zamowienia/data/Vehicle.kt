@@ -63,6 +63,9 @@ object Reminders {
         )
     }
 
+    /** „Przegląd zrobiony”: następny przegląd dokładnie rok od [today] (nowy klucz = przypomnienia od nowa). */
+    fun inspectionDone(v: Vehicle, today: LocalDate = LocalDate.now()): Vehicle = v.copy(inspection = today.plusYears(1).toString())
+
     fun daysLeft(date: LocalDate, today: LocalDate = LocalDate.now()): Long = ChronoUnit.DAYS.between(today, date)
 
     /** „za 5 dni” / „dziś” / „jutro” / „po terminie 3 dni”. */

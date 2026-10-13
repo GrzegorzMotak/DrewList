@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.51 (versionCode 52) – kod, bez kompilacji
+- Samochody: przycisk „✓ Przegląd zrobiony” na kafelku każdego samochodu. Po potwierdzeniu („Przegląd zrobiony?” – pokazuje nową datę) termin przeglądu ustawia się na dokładnie rok od dziś, a przypomnienia (progi dni i alarm ~8:00) liczą się od nowa dla nowej daty. Tachograf i OC bez zmian. Test.
+
 v1.50 (versionCode 51)
 - „Wyślij fakturę” dla zamówień z dokumentem Faktura: widoczny przycisk na kafelku (pod telefonem/adresem) i pozycja w menu ⋮ (widok zwykły i klasyczny). Otwiera WhatsApp (zwykły lub Business) z gotową wiadomością do sekretarki: „Faktura:”, tytuł (ilość, długość…), Kwota (+dostawa), Firma, NIP, Adres, Data – wysyła użytkownik. Bez WhatsApp: zwykłe udostępnianie. Numer w Ustawieniach > Rozliczenie: „Numer sekretarki (WhatsApp)” (9 cyfr = +48); bez numeru komunikat z podpowiedzią. Test treści wiadomości.
 - Po oznaczeniu zamówienia z fakturą jako zrealizowane (przesunięcie, kółko, menu ⋮, widok klasyczny, Kalendarz, zapis formularza ze „Zrealizowane”, dostawa częściowa – dostarczona część z jej ilością) pytanie „Wysłać wiadomość o fakturze?” Tak / Nie; Tak otwiera WhatsApp jak „Wyślij fakturę”. Okno połączenia bez pytania.

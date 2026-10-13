@@ -73,12 +73,23 @@ fun VehiclesScreen(vm: MainViewModel) {
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Anuluj") } },
         )
     }
-    VehiclesContent(list, onBack = { vm.screen.value = Screen.List }, onAdd = { edit = Vehicle(name = "") }, onEdit = { edit = it }, onDelete = { confirmDelete = it })
+    var confirmInspection by remember { mutableStateOf<Vehicle?>(null) }
+    confirmInspection?.let { v ->
+        val next = Reminders.parseDate(Reminders.inspectionDone(v).inspection)!!.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+        AlertDialog(
+            onDismissRequest = { confirmInspection = null },
+            title = { Text("Przegląd zrobiony?") },
+            text = { Text("„${v.name}”: następny przegląd i przypomnienia zostaną przesunięte na $next (rok od dziś).") },
+            confirmButton = { TextButton(onClick = { confirmInspection = null; vm.saveVehicle(Reminders.inspectionDone(v)) }) { Text("Tak, zrobiony") } },
+            dismissButton = { TextButton(onClick = { confirmInspection = null }) { Text("Anuluj") } },
+        )
+    }
+    VehiclesContent(list, onBack = { vm.screen.value = Screen.List }, onAdd = { edit = Vehicle(name = "") }, onEdit = { edit = it }, onDelete = { confirmDelete = it }, onInspectionDone = { confirmInspection = it })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VehiclesContent(list: List<Vehicle>, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (Vehicle) -> Unit, onDelete: (Vehicle) -> Unit, today: LocalDate = LocalDate.now()) {
+fun VehiclesContent(list: List<Vehicle>, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (Vehicle) -> Unit, onDelete: (Vehicle) -> Unit, onInspectionDone: (Vehicle) -> Unit = {}, today: LocalDate = LocalDate.now()) {
     Scaffold(
         topBar = { GlassTopBar("Samochody", onBack, "Przegląd, tachograf, OC – z przypomnieniami") },
         floatingActionButton = { ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Dodaj samochód") }) },
@@ -105,6 +116,7 @@ fun VehiclesContent(list: List<Vehicle>, onBack: () -> Unit, onAdd: () -> Unit, 
                                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = reminderColor(d))
                             }
                         }
+                        androidx.compose.material3.OutlinedButton(onClick = { onInspectionDone(v) }) { Text("✓ Przegląd zrobiony") }
                         if (v.notes.isNotBlank()) Text(v.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

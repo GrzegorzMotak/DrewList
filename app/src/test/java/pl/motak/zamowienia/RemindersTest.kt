@@ -53,4 +53,10 @@ class RemindersTest {
         val imported = listOf(v, Vehicle(name = "Iveco", notes = "uwagi"), v.copy(name = " man 12.250 ", plate = "kr 12345"))
         assertEquals(listOf("Iveco"), BackupFormat.missingVehicles(listOf(v), imported).map { it.name })
     }
+
+    @Test fun inspectionDoneMovesOneYear() {
+        val r = Reminders.inspectionDone(v.copy(inspection = "2026-10-20"), java.time.LocalDate.of(2026, 10, 13))
+        assertEquals("2027-10-13", r.inspection)
+        assertEquals(v.tacho, r.tacho)
+    }
 }
