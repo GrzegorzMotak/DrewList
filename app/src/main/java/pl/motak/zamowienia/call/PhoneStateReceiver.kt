@@ -18,6 +18,7 @@ class PhoneStateReceiver : BroadcastReceiver() {
                 val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
                 if (!number.isNullOrBlank()) CallHandler.onIncoming(context, number, "phone_state", SimSupport.fromPhoneState(intent))
             }
+            TelephonyManager.EXTRA_STATE_OFFHOOK -> CallHandler.onAnswered(context)
             TelephonyManager.EXTRA_STATE_IDLE -> CallHandler.onCallEnded(context)
         }
     }
