@@ -105,7 +105,7 @@ object CallHandler {
         }
         synchronized(lock) {
             if (sessionNumber == n && now - sessionAt < 10 * 60_000L) { Log.d(TAG, "duplicate from $source ignored"); return }
-            sessionNumber = n; sessionAt = now; shownInSession = false
+            sessionNumber = n; sessionAt = now; shownInSession = false; answered = false
         }
         CallOverlay.userClosed = false
         prefs.lastCallNumber = rawNumber
@@ -138,16 +138,19 @@ object CallHandler {
 
     /** Dane bieżącego połączenia – do pokazania okna po odebraniu, gdy w trakcie dzwonienia się nie udało. */
     private var ringData: Triple<String, List<Order>, ClientHistory?>? = null
+    /** v1.56: połączenie odebrane (OFFHOOK) – dopiero wtedy okno nakładki. */
+    @Volatile private var answered = false
 
     /** OFFHOOK (odebrane): okno już jest – usuń zapasowe powiadomienie; nie ma (np. system je ukrył / błąd) – pokaż teraz. */
     fun onAnswered(context: Context) {
         val ctx = context.applicationContext
-        val data = synchronized(lock) { ringData?.takeIf { sessionNumber == PhoneUtils.normalize(it.first) } } ?: return
+        val data = synchronized(lock) { answered = true; ringData?.takeIf { sessionNumber == PhoneUtils.normalize(it.first) } } ?: return
         scope.launch {
+            // v1.56: w trakcie dzwonienia tylko powiadomienie; po odebraniu – okno jak przed v1.51
             if (CallOverlay.isShowing) { Notifications.cancelCallInfo(ctx); return@launch }
-            if (CallOverlay.userClosed || LockCall.isLocked(ctx) || Prefs(ctx).callDisplay == "off") return@launch
-            Log.d(TAG, "answered without window – show now")
-            presentWindow(ctx, data.first, data.second, afterCall = false, history = data.third)
+            if (CallOverlay.userClosed || LockCall.isLocked(ctx)) return@launch
+            Log.d(TAG, "answered – show window")
+            present(ctx, data.first, data.second, afterCall = false, history = data.third)
         }
     }
 
@@ -162,7 +165,7 @@ object CallHandler {
         prefs.lastCallNumber = null
         val wasBlocked = number != null && blockedNumber == PhoneUtils.normalize(number)
         val wasShown: Boolean
-        synchronized(lock) { wasShown = shownInSession; sessionNumber = null; diagNumber = null; ringData = null }
+        synchronized(lock) { wasShown = shownInSession; sessionNumber = null; diagNumber = null; ringData = null; answered = false }
         lastEndedAt = System.currentTimeMillis()
         blockedNumber = null
         unregisterUnlock(ctx)
@@ -229,14 +232,16 @@ object CallHandler {
             synchronized(lock) { shownInSession = true }
             if (mode != "notification" && !afterCall) {
                 registerUnlock(ctx, number, orders, history)
-                // v1.51: ekran połączenia przychodzącego przykrywa ekran blokady (showWhenLocked), więc nakładka
-                // jest nad nim widoczna już w trakcie dzwonienia – wcześniej czekała na odblokowanie (USER_PRESENT)
-                if (Settings.canDrawOverlays(ctx)) runCatching {
-                    CallOverlay.show(ctx, number, orders, afterCall = false, history = history, modeOverride = if (mode == "off") CallOverlay.MODE_SHEET else null)
-                }.onFailure { Log.w(TAG, "overlay on lock failed", it) }
             }
             return
         }
+        // v1.56: w trakcie dzwonienia (przed odebraniem) tylko powiadomienie heads-up – bez okna nakładki
+        if (!afterCall && !answered && !force) {
+            synchronized(lock) { shownInSession = true }
+            Notifications.showCallInfo(ctx, number, orders, afterCall = false, name = CallOverlay.contactNameCached(number))
+            return
+        }
+        if (!afterCall) Notifications.cancelCallInfo(ctx)
         presentWindow(ctx, number, orders, afterCall, history)
     }
 
@@ -246,9 +251,6 @@ object CallHandler {
         if (mode != "notification" && Settings.canDrawOverlays(ctx)) {
             try {
                 CallOverlay.show(ctx, number, orders, afterCall, history, modeOverride = if (mode == "off") CallOverlay.MODE_SHEET else null)
-                // v1.51: zapasowe powiadomienie heads-up w trakcie dzwonienia – część ekranów połączeń (np. Samsung)
-                // potrafi ukryć nakładki innych aplikacji; po odebraniu z widocznym oknem jest usuwane (onAnswered)
-                if (!afterCall) Notifications.showCallInfo(ctx, number, orders, afterCall = false, name = CallOverlay.contactNameCached(number))
                 return
             } catch (e: Exception) {
                 Log.w(TAG, "overlay failed", e)

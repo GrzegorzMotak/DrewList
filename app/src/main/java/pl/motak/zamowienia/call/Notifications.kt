@@ -68,7 +68,7 @@ object Notifications {
         val title = (if (bl != null) "⚠ " else "") + (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + pretty +
             if (orders.isNotEmpty()) " • " + pl.motak.zamowienia.data.ClientHistory.plural(orders.size, "zamówienie", "zamówienia", "zamówień") else ""
         val text = (if (bl != null) pl.motak.zamowienia.data.Blacklist.label(bl) + "\n" else "") + (if (orders.isEmpty()) "Brak zamówień – dotknij, aby dodać nowe"
-        else orders.joinToString("\n") { Format.summary(it) + if (it.notes.isNotBlank()) "\n   " + it.notes.replace("\n", " ").take(80) else "" })
+        else orders.joinToString("\n") { Format.summary(it) + (if (!it.isCompleted && !it.isCancelled) "\n   " + Format.dueStatus(it.due).first else "") + if (it.notes.isNotBlank()) "\n   " + it.notes.replace("\n", " ").take(80) else "" })
 
         val open = PendingIntent.getActivity(
             context, 1,

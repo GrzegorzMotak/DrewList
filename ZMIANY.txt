@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.56 (versionCode 57)
+- W trakcie dzwonienia (przed odebraniem) nie ma już okna nakładki – tylko powiadomienie heads-up (z terminami zamówień z v1.55). Okno klienta pojawia się po odebraniu i po rozmowie jak przed v1.51. Na ekranie blokady: karta/powiadomienie jak przed v1.51, okno po odblokowaniu. Filtr kart SIM bez zmian.
+
 v1.55 (versionCode 56)
 - Okno połączenia (mały pasek u góry i zwykłe okno): przy każdym otwartym zamówieniu termin – „📅 na 16.10 (za 2 dni)”, „📅 na dziś / na jutro”, zaległe na czerwono „⚠️ zaległe 3 dni (termin 11.10)”, bez daty „bez terminu”.
 
