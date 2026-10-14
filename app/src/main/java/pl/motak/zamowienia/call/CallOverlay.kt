@@ -98,8 +98,18 @@ object CallOverlay {
         val m = modeOverride ?: pl.motak.zamowienia.data.Prefs(app).callDisplay.takeIf { it == MODE_CENTER || it == MODE_BANNER } ?: MODE_SHEET
         mode = m
         // nazwa z kontaktów pobrana wcześniej w tle (bez zapytań na wątku UI)
-        val view = if (m == MODE_BANNER) buildBanner(ctx, number, orders, afterCall, cachedName(number), history)
+        val built = if (m == MODE_BANNER) buildBanner(ctx, number, orders, afterCall, cachedName(number), history)
         else buildView(ctx, number, orders, afterCall, nameOverride = cachedName(number), history = history, mode = m)
+        // v1.54: w trakcie dzwonienia okno u góry (pod paskiem stanu), max ~45% ekranu i przewijane –
+        // nie zasłania przycisków Odbierz/Odrzuć na dole ekranu połączenia (Samsung)
+        val ringing = !afterCall && isRinging(app)
+        val view = if (ringing && m != MODE_BANNER) {
+            if (m == MODE_SHEET) styleAsCard(ctx, built)
+            MaxHeightScrollView(ctx, (app.resources.displayMetrics.heightPixels * 0.45f).toInt()).apply {
+                isFillViewport = false; overScrollMode = View.OVER_SCROLL_NEVER
+                addView(built, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        } else built
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -109,9 +119,10 @@ object CallOverlay {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            when (m) {
-                MODE_CENTER -> { gravity = Gravity.CENTER; y = 0 }
-                MODE_BANNER -> { gravity = Gravity.TOP or Gravity.START; y = statusBar(app) + dp(app, 6) }
+            when {
+                ringing -> { gravity = Gravity.TOP or Gravity.START; y = statusBar(app) + dp(app, 8) }
+                m == MODE_CENTER -> { gravity = Gravity.CENTER; y = 0 }
+                m == MODE_BANNER -> { gravity = Gravity.TOP or Gravity.START; y = statusBar(app) + dp(app, 6) }
                 else -> { gravity = Gravity.BOTTOM or Gravity.START; y = 0 } // panel od dołu
             }
             x = 0
@@ -120,6 +131,18 @@ object CallOverlay {
         wm(app).addView(view, lp)
         root = view
         params = lp
+    }
+
+    /** Telefon dzwoni (przed odebraniem) – bez dodatkowych uprawnień. */
+    internal fun isRinging(ctx: Context): Boolean =
+        runCatching { ctx.getSystemService(android.media.AudioManager::class.java).mode == android.media.AudioManager.MODE_RINGTONE }.getOrDefault(false) ||
+            runCatching { @Suppress("DEPRECATION") (ctx.getSystemService(android.telephony.TelephonyManager::class.java).callState == android.telephony.TelephonyManager.CALL_STATE_RINGING) }.getOrDefault(false)
+
+    /** Arkusz (od dołu) jako karta u góry: zaokrąglone rogi i marginesy jak w moveTop. */
+    private fun styleAsCard(ctx: Context, v: View) {
+        ((v as? ViewGroup)?.getChildAt(0)?.background as? GradientDrawable)?.cornerRadius = dp(ctx, 28).toFloat()
+        (v as? ViewGroup)?.setPadding(dp(ctx, 8), 0, dp(ctx, 8), 0)
+        (v as? ViewGroup)?.getChildAt(0)?.let { it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, dp(ctx, 12)) }
     }
 
     private fun statusBar(ctx: Context): Int {

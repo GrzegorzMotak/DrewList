@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.54 (versionCode 55)
+- Okno klienta w trakcie dzwonienia (przed odebraniem) wyświetla się u góry ekranu, tuż pod paskiem stanu, ma najwyżej ok. 45% wysokości ekranu i da się je przewijać – nie zasłania przycisków Odbierz/Odrzuć Samsunga na dole. Po odebraniu / po rozmowie bez zmian.
+- Zapasowe powiadomienie przy dzwonieniu pozostaje typu heads-up (kanał o wysokiej ważności, priorytet wysoki, widoczne na ekranie blokady).
+
 v1.53 (versionCode 54)
 - Nowa ikona „DREWNO OPAŁOWE” (polana w płomieniach, czarne tło; cały napis w bezpiecznym obszarze). Nazwa pod ikoną na telefonie: „Drewno Opałowe” (kanały powiadomień i okno połączenia bez zmian – „DrewList”).
 
