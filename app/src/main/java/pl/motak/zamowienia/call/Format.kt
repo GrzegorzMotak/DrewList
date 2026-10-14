@@ -33,4 +33,17 @@ object Format {
         due(o.due)?.let { append(" • termin ").append(it) }
         append(" • ").append(status(o))
     }
+
+    /** v1.55: termin otwartego zamówienia w oknie połączenia: „📅 na 16.10 (za 2 dni)”, „⚠️ zaległe 3 dni (termin 11.10)”, „bez terminu”. second = zaległe. */
+    fun dueStatus(due: String?, today: LocalDate = LocalDate.now()): Pair<String, Boolean> {
+        val d = dueDate(due) ?: return "bez terminu" to false
+        val dm = d.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
+        val n = java.time.temporal.ChronoUnit.DAYS.between(today, d)
+        return when {
+            n < 0 -> "⚠️ zaległe ${-n} ${if (n == -1L) "dzień" else "dni"} (termin $dm)" to true
+            n == 0L -> "📅 na dziś ($dm)" to false
+            n == 1L -> "📅 na jutro ($dm)" to false
+            else -> "📅 na $dm (za $n dni)" to false
+        }
+    }
 }

@@ -1392,6 +1392,15 @@ object CallOverlay {
             }
             textSize = 13f; setTextColor(if (first != null) pal.accentText else pal.sub); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
+        // v1.55: termin każdego otwartego zamówienia (zaległe na czerwono)
+        openOrders.take(4).forEach { o ->
+            val (t, late) = Format.dueStatus(o.due)
+            texts.addView(TextView(ctx).apply {
+                text = (if (openOrders.size > 1) o.title.ifBlank { "(bez tytułu)" }.take(22) + ": " else "") + t
+                textSize = 12.5f; setTextColor(if (late) pal.error else pal.sub); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                if (late) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            })
+        }
         bar.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fun mini(res: Int, desc: String, bg: Int, fg: Int, stroke: Int?, onClick: () -> Unit) = android.widget.FrameLayout(ctx).apply {
             contentDescription = desc
@@ -1690,7 +1699,9 @@ object CallOverlay {
             setPadding(0, dp(ctx, 10), 0, 0)
         }
         fun addChip(v: View) = chips.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(ctx, 6) })
-        Format.due(o.due)?.let { d -> addChip(chip(ctx, "📅 $d", pal.sub2, pal.tonal)) }
+        if (!o.isCompleted && !cancelled) Format.dueStatus(o.due).let { (t, late) ->
+            addChip(chip(ctx, t, if (late) pal.error else pal.sub2, if (late) pal.errorBg else pal.tonal))
+        } else Format.due(o.due)?.let { d -> addChip(chip(ctx, "📅 $d", pal.sub2, pal.tonal)) }
         if (cancelled) addChip(chip(ctx, "✕ Rezygnacja", pal.error, pal.errorBg))
         if (o.isCompleted) {
             (NotesFields.completed(o.notes) ?: o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() })?.let { t ->
