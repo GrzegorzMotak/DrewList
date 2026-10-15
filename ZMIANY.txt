@@ -4,6 +4,7 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 v1.61 (versionCode 62)
 - „Wyłącz aplikację” (menu główne oraz przycisk w powiadomieniu „DrewList działa”): zatrzymuje pływającą ikonkę, informacje przy połączeniach, synchronizację, kopie i przypomnienia, usuwa powiadomienia i zamyka okna. Nic nie działa w tle, aż do ponownego otwarcia aplikacji – wtedy wszystko wraca samo („DrewList włączony”).
 - Kasa → Wydatki: wydatek z saszetki (kwota + opis, data automatycznie), lista po dniach z sumami, edycja i usuwanie z potwierdzeniem. Wydatki odejmowane od saszetki, widoczne w rozliczeniu i w SMS („Wydatki: -150 zł (przegląd)”). Zerowane razem z „Saszetka rozliczona”.
+- Pływająca ikonka rozwija się w pasek z zamówieniami już w trakcie dzwonienia (przed odebraniem) – także gdy aplikacja jest w tle (usługa ikonki uruchamiana w razie potrzeby) i przy ustawieniu „Wyświetlanie przy połączeniu: Wyłączone”. „Pokaż pasek przy dzwonieniu” domyślnie włączone.
 - „Popraw kwotę”: ustawienie dokładnej kwoty w saszetce – różnica zapisuje się jako korekta z notatką (widoczna na liście, w SMS i w historii rozliczeń).
 
 v1.60 (versionCode 61)

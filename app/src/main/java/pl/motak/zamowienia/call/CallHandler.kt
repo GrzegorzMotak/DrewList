@@ -232,12 +232,14 @@ object CallHandler {
         val prefs = Prefs(ctx)
         val mode = prefs.callDisplay
         if (!force) {
-            if (mode == "off") return
+            // v1.61: pływająca ikonka działa także przy „Wyłączone” (osobne ustawienie)
+            if (mode == "off" && !(prefs.bubbleOn && prefs.bubbleBanner)) return
             val unknown = orders.isEmpty() && (history == null || history.isEmpty)
             if (unknown && !prefs.showForUnknown) return
         }
         // zablokowany telefon: tylko powiadomienie / pełny ekran (bez nakładki – jedno okno); po odblokowaniu nakładka
-        if (LockCall.isLocked(ctx) && LockCall.present(ctx, number, orders, history, afterCall)) {
+        val offButBubble = mode == "off" && !force
+        if (!offButBubble && LockCall.isLocked(ctx) && LockCall.present(ctx, number, orders, history, afterCall)) {
             synchronized(lock) { shownInSession = true }
             if (mode != "notification" && !afterCall) {
                 registerUnlock(ctx, number, orders, history)
@@ -250,11 +252,14 @@ object CallHandler {
             Notifications.showCallInfo(ctx, number, orders, afterCall = false, name = CallOverlay.contactNameCached(number))
             // v1.57: pływająca ikonka rozwija się w kartę (powiadomienie zostaje jako zapas)
             if (prefs.bubbleOn && prefs.bubbleBanner && Settings.canDrawOverlays(ctx)) {
+                Log.d(TAG, "ringing: expand bubble (running=${Bubble.isRunning})")
+                // usługa mogła zostać zatrzymana przez system – start (gdy się nie da, okno ikonki i tak powstaje z procesu aplikacji)
                 if (!Bubble.isRunning) BubbleService.ensure(ctx)
                 Bubble.expand(ctx, number, orders, history)
             }
             return
         }
+        if (offButBubble) return // „Wyłączone”: tylko pasek ikonki przy dzwonieniu
         if (!afterCall) Notifications.cancelCallInfo(ctx)
         presentWindow(ctx, number, orders, afterCall, history)
     }
