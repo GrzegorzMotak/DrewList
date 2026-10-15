@@ -191,6 +191,14 @@ class Prefs(context: Context) {
     var bubbleBanner: Boolean
         get() = sp.getBoolean("bubbleBanner", true)
         set(v) = sp.edit().putBoolean("bubbleBanner", v).apply()
+    /** v1.59: przy pasku z ikonki także wyskakujące powiadomienie systemowe (domyślnie nie – ciche). */
+    var bubbleHeadsUp: Boolean
+        get() = sp.getBoolean("bubbleHeadsUp", false)
+        set(v) = sp.edit().putBoolean("bubbleHeadsUp", v).apply()
+    /** v1.59: diagnostyka ostatniego pokazania paska z ikonki. */
+    var bubbleDiag: String?
+        get() = sp.getString("bubbleDiag", null)
+        set(v) = sp.edit().putString("bubbleDiag", v).apply()
     var bubbleKeep: Boolean
         get() = sp.getBoolean("bubbleKeep", true)
         set(v) = sp.edit().putBoolean("bubbleKeep", v).apply()

@@ -69,6 +69,8 @@ object CallOverlay {
     data class Anchor(val right: Boolean, val iconX: Int, val iconY: Int, val iconSize: Int, val widthPx: Int, val alpha: Float)
     @Volatile var anchor: Anchor? = null
     /** Okno to pasek z ikonki (nie zwykłe okno połączenia). */
+    fun currentParams(): WindowManager.LayoutParams? = params
+    fun currentView(): View? = root
     val isBubbleBanner: Boolean get() = root != null && anchor != null && mode == MODE_BANNER
 
 
@@ -148,6 +150,7 @@ object CallOverlay {
         wm(app).addView(view, lp)
         root = view
         params = lp
+        android.util.Log.d("DrewOverlay", "show mode=$m anchor=${anchor != null} gravity=${lp.gravity} x=${lp.x} y=${lp.y} w=${lp.width} ringing=$ringing")
     }
 
     /** Telefon dzwoni (przed odebraniem) – bez dodatkowych uprawnień. */

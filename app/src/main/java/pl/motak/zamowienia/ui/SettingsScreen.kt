@@ -311,6 +311,9 @@ fun SettingsScreen(vm: MainViewModel) {
                     var bAlpha by remember { mutableStateOf(vm.prefs.bubbleAlpha) }
                     var bSize by remember { mutableStateOf(vm.prefs.bubbleSizeDp) }
                     SwitchRow("Pokaż pasek przy dzwonieniu", bBanner) { bBanner = it; vm.prefs.bubbleBanner = it }
+                    var bHeads by remember { mutableStateOf(vm.prefs.bubbleHeadsUp) }
+                    SwitchRow("Powiadomienie systemowe przy dzwonieniu (wyskakujące)", bHeads) { bHeads = it; vm.prefs.bubbleHeadsUp = it }
+                    vm.prefs.bubbleDiag?.let { Text("Ostatni pasek: $it", style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
                     SwitchRow("Zostaw pasek po rozmowie (do zamknięcia)", bKeep) { bKeep = it; vm.prefs.bubbleKeep = it }
                     SwitchRow("Po odebraniu otwórz także zwykłe okno", bAfter) { bAfter = it; vm.prefs.bubbleWindowAfterAnswer = it }
                     BubbleChoice("Zamknij pasek automatycznie", listOf(0 to "wył.", 1 to "1 min", 5 to "5 min", 15 to "15 min"), bAuto) { bAuto = it; vm.prefs.bubbleAutoHideMin = it }

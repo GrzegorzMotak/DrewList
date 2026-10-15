@@ -211,31 +211,49 @@ object Bubble {
 
     // ---- karta przy dzwonieniu
     /** Dzwoni klient (po filtrze SIM): rozwiń ikonkę w kartę obok niej. */
-    fun expand(ctx: Context, number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?) = main.post {
+    fun expand(ctx: Context, number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?, onFail: () -> Unit = {}) = main.post {
         val app = ctx.applicationContext
         if (icon == null) attach(app)
-        main.post { showBanner(app, number, orders, history) }
+        main.post { if (!showBanner(app, number, orders, history)) onFail() }
+    }
+
+    private fun diag(app: Context, text: String) {
+        android.util.Log.d("DrewBubble", text)
+        Prefs(app).bubbleDiag = java.time.LocalTime.now().withNano(0).toString() + " " + text
     }
 
     private val autoHide = Runnable { if (CallOverlay.isBubbleBanner) CallOverlay.hide(appRef ?: return@Runnable) }
     private var appRef: Context? = null
 
     /** v1.58: ten sam pasek co styl „mały pasek u góry”, ale obok ikonki. */
-    private fun showBanner(app: Context, number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?) {
+    private fun showBanner(app: Context, number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?): Boolean {
         collapse()
-        val ic = icon ?: return
+        val ic = icon ?: run { diag(app, "brak ikonki – pasek nie pokazany"); return false }
         ic.visibility = View.VISIBLE; hidden = false
-        val ilp = iconLp ?: return
+        val ilp = iconLp ?: return false
         val p = Prefs(app)
         val s = size(app)
         val right = ilp.x + s / 2 > screenW(app) / 2
         val w = if (p.bubbleWide) screenW(app) - s - dp(app, 8) else minOf(dp(app, 300), screenW(app) - s - dp(app, 8))
         CallOverlay.anchor = CallOverlay.Anchor(right, ilp.x, ilp.y, s, w, p.bubbleAlpha.coerceIn(40, 100) / 100f)
-        runCatching { CallOverlay.show(app, number, orders, afterCall = false, history = history, modeOverride = CallOverlay.MODE_BANNER, force = true) }
+        val ok = runCatching { CallOverlay.show(app, number, orders, afterCall = false, history = history, modeOverride = CallOverlay.MODE_BANNER, force = true) }
+            .onFailure { diag(app, "błąd paska: ${it.message}") }.isSuccess && CallOverlay.isBubbleBanner
+        if (!ok) return false
+        val bl = CallOverlay.currentParams()
+        diag(app, "pasek przy ikonce: x=${bl?.x} y=${bl?.y} szer=${bl?.width} (ikonka x=${ilp.x} y=${ilp.y}, ${if (right) "prawa" else "lewa"})")
+        // czy system go nie ukrył (ekran połączenia przychodzącego potrafi ukrywać nakładki innych aplikacji)
+        main.postDelayed({
+            val v = CallOverlay.currentView()
+            if (v != null && CallOverlay.isBubbleBanner) {
+                val vis = v.windowVisibility == View.VISIBLE && v.isShown
+                diag(app, (Prefs(app).bubbleDiag?.substringAfter(' ') ?: "") + if (vis) " • widoczny" else " • UKRYTY przez system (ekran połączenia)")
+            }
+        }, 1500)
         appRef = app
         main.removeCallbacks(autoHide)
         val min = p.bubbleAutoHideMin
         if (min > 0) main.postDelayed(autoHide, min * 60_000L)
+        return true
     }
 
     /** Koniec rozmowy: zamknij pasek z ikonki, jeśli nie ma zostać. */
