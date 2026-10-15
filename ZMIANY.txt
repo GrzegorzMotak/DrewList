@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.60 (versionCode 61)
+- Naprawa: przeciąganie pływającej ikonki wywracało aplikację (po puszczeniu ikonki okno było przebudowywane w trakcie obsługi dotyku – usuwany był widok, który właśnie dostawał zdarzenie). Przebudowa okna odkładana poza obsługę dotyku i tylko gdy zmienia się strona; bezpieczne wywołania WindowManager, ograniczanie położenia do ekranu.
+- Błąd ikonki nie zamyka aplikacji – zapis w logu i „Ostatni błąd” w ustawieniach pływającej ikonki (z przyciskiem Wyczyść). Testy obliczeń położenia.
+
 v1.59 (versionCode 60)
 - Pływająca ikonka (jak Janosik): przy dzwonieniu to sama ikonka rozwija się w pasek (jedno okno, animacja) – ta sama treść i przyciski co w v1.58; ikonka zostaje przyklejona z boku paska (lewa/prawa wg krawędzi). Przeciąganie za ikonkę przesuwa całość (położenie zapamiętane). ✕ na pasku albo dotknięcie ikonki zwija pasek z powrotem do ikonki w tym samym miejscu. Ustawienia z v1.58 bez zmian.
 

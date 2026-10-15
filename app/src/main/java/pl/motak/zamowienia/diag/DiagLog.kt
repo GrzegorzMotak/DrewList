@@ -37,11 +37,22 @@ object DiagLog {
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             // zapis synchroniczny – proces zaraz się kończy
             writeNow("CRASH", "crash", "Awaria w wątku ${t.name}", e)
+            saveLastError(context, "Awaria w wątku ${t.name}", e)
             previous?.uncaughtException(t, e)
         }
         installStrictMode()
         startWatchdog()
     }
+
+    /** v1.60: „Ostatni błąd” do podglądu w Ustawieniach. */
+    fun saveLastError(context: Context, msg: String, e: Throwable) {
+        runCatching {
+            File(context.applicationContext.filesDir, "last_error.txt").writeText(
+                fmt.format(java.util.Date()) + "  " + msg + "\n" + android.util.Log.getStackTraceString(e).take(4000))
+        }
+    }
+    fun lastError(context: Context): String? = runCatching { File(context.filesDir, "last_error.txt").takeIf { it.exists() }?.readText()?.ifBlank { null } }.getOrNull()
+    fun clearLastError(context: Context) { runCatching { File(context.filesDir, "last_error.txt").delete() } }
 
     fun info(tag: String, msg: String) = append("INFO", tag, msg, null)
     fun warn(tag: String, msg: String, e: Throwable? = null) = append("WARN", tag, msg, e)

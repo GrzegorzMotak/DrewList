@@ -310,6 +310,12 @@ fun SettingsScreen(vm: MainViewModel) {
                     var bWide by remember { mutableStateOf(vm.prefs.bubbleWide) }
                     var bAlpha by remember { mutableStateOf(vm.prefs.bubbleAlpha) }
                     var bSize by remember { mutableStateOf(vm.prefs.bubbleSizeDp) }
+                    var lastErr by remember { mutableStateOf(pl.motak.zamowienia.diag.DiagLog.lastError(ctx)) }
+                    lastErr?.let { err ->
+                        Text("Ostatni błąd:", style = androidx.compose.material3.MaterialTheme.typography.labelLarge, color = androidx.compose.ui.graphics.Color(0xFFD32F2F))
+                        Text(err.take(700), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                        androidx.compose.material3.TextButton(onClick = { pl.motak.zamowienia.diag.DiagLog.clearLastError(ctx); lastErr = null }) { Text("Wyczyść") }
+                    }
                     SwitchRow("Pokaż pasek przy dzwonieniu", bBanner) { bBanner = it; vm.prefs.bubbleBanner = it }
                     SwitchRow("Zostaw pasek po rozmowie (do zamknięcia)", bKeep) { bKeep = it; vm.prefs.bubbleKeep = it }
                     SwitchRow("Po odebraniu otwórz także zwykłe okno", bAfter) { bAfter = it; vm.prefs.bubbleWindowAfterAnswer = it }

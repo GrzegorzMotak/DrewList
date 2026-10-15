@@ -123,7 +123,18 @@ object Bubble {
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START }
 
-    private fun update(app: Context) { val r = root ?: return; val l = lp ?: return; runCatching { wm(app).updateViewLayout(r, l) } }
+    private fun update(app: Context) {
+        val r = root ?: return; val l = lp ?: return
+        if (!r.isAttachedToWindow) return
+        try { wm(app).updateViewLayout(r, l) } catch (e: Exception) { guard("updateViewLayout", e) }
+    }
+
+    /** v1.60: błąd w ikonce nie zamyka aplikacji – zapis do logu i „Ostatni błąd”. */
+    internal fun guard(where: String, e: Throwable) {
+        android.util.Log.w("DrewBubble", where, e)
+        pl.motak.zamowienia.diag.DiagLog.error("bubble", "Pływająca ikonka: $where", e)
+        appRef?.let { pl.motak.zamowienia.diag.DiagLog.saveLastError(it, "Pływająca ikonka: $where", e) }
+    }
 
     private fun bannerWidth(app: Context): Int {
         val s = size(app)
@@ -131,16 +142,24 @@ object Bubble {
     }
 
     /** Ułożenie: ikonka przy krawędzi, pasek do środka ekranu. */
-    private fun arrange(app: Context) {
+    // v1.60: nigdy w trakcie obsługi dotyku (usuwanie widoku, który właśnie dostaje zdarzenie, wywracało aplikację)
+    private fun arrange(app: Context) { main.post { try { doArrange(app) } catch (e: Exception) { guard("arrange", e) } } }
+
+    private fun doArrange(app: Context) {
         val r = root ?: return; val ic = icon ?: return; val c = content ?: return; val l = lp ?: return
-        r.removeAllViews()
         val s = size(app)
-        val icLp = LinearLayout.LayoutParams(s, s)
-        val cLp = LinearLayout.LayoutParams(bannerWidth(app), ViewGroup.LayoutParams.WRAP_CONTENT)
-        if (right) { r.addView(c, cLp); r.addView(ic, icLp) } else { r.addView(ic, icLp); r.addView(c, cLp) }
+        val wantIconFirst = !right
+        val ok = r.childCount == 2 && (r.getChildAt(0) === ic) == wantIconFirst
+        if (!ok) {
+            r.removeAllViews()
+            val icLp = LinearLayout.LayoutParams(s, s)
+            val cLp = LinearLayout.LayoutParams(bannerWidth(app), ViewGroup.LayoutParams.WRAP_CONTENT)
+            if (right) { r.addView(c, cLp); r.addView(ic, icLp) } else { r.addView(ic, icLp); r.addView(c, cLp) }
+        } else (c.layoutParams as? LinearLayout.LayoutParams)?.let { if (it.width != bannerWidth(app)) { it.width = bannerWidth(app); c.layoutParams = it } }
         c.visibility = if (isExpanded) View.VISIBLE else View.GONE
         val total = s + if (isExpanded) bannerWidth(app) else 0
-        l.x = if (right) screenW(app) - total else 0
+        l.x = pl.motak.zamowienia.data.BubbleGeom.snapX(right, total, screenW(app))
+        l.y = pl.motak.zamowienia.data.BubbleGeom.clamp(l.y, if (isExpanded) (r.height.takeIf { it > 0 } ?: s) else s, screenH(app))
         update(app)
     }
 
@@ -167,14 +186,15 @@ object Bubble {
         var dx = 0f; var dy = 0f; var sx = 0; var sy = 0; var moved = false; var longDone = false
         val longPress = Runnable { if (!moved && !isExpanded) { longDone = true; hide(app, toast = true) } }
         ic.setOnTouchListener { _, e ->
+          try {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { dx = e.rawX; dy = e.rawY; sx = l.x; sy = l.y; moved = false; longDone = false; main.postDelayed(longPress, 650) }
                 MotionEvent.ACTION_MOVE -> {
                     if (!moved && (abs(e.rawX - dx) > slop || abs(e.rawY - dy) > slop)) { moved = true; main.removeCallbacks(longPress); if (!isExpanded) showTrash(app) }
                     if (moved) {
                         val w = r.width.takeIf { it > 0 } ?: s
-                        l.x = (sx + (e.rawX - dx)).toInt().coerceIn(0, maxOf(0, screenW(app) - w))
-                        l.y = (sy + (e.rawY - dy)).toInt().coerceIn(0, maxOf(0, screenH(app) - (r.height.takeIf { it > 0 } ?: s)))
+                        l.x = pl.motak.zamowienia.data.BubbleGeom.clamp(sx + (e.rawX - dx), w, screenW(app))
+                        l.y = pl.motak.zamowienia.data.BubbleGeom.clamp(sy + (e.rawY - dy), r.height.takeIf { it > 0 } ?: s, screenH(app))
                         update(app)
                         highlightTrash(overTrash(app, e.rawX, e.rawY))
                     }
@@ -187,16 +207,17 @@ object Bubble {
                         if (drop) hide(app, toast = true)
                         else {
                             // strona wg położenia ikonki (palca); ikonka zostaje przy krawędzi
-                            right = e.rawX > screenW(app) / 2
+                            right = pl.motak.zamowienia.data.BubbleGeom.isRight(e.rawX, screenW(app))
                             p.bubbleRight = right; p.bubbleY = l.y; collapsedY = l.y
                             arrange(app)
                         }
                     } else if (!longDone && e.actionMasked == MotionEvent.ACTION_UP) {
-                        if (isExpanded) collapse(app)
+                        if (isExpanded) main.post { collapse(app) }
                         else runCatching { app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
                     }
                 }
             }
+          } catch (ex: Exception) { guard("drag", ex) }
             true
         }
         root = r; icon = ic; content = c; lp = l
@@ -207,7 +228,7 @@ object Bubble {
     fun detach(ctx: Context) = main.post {
         val app = ctx.applicationContext
         hideTrash(app)
-        root?.let { runCatching { wm(app).removeView(it) } }
+        root?.let { if (it.isAttachedToWindow) runCatching { wm(app).removeView(it) } }
         root = null; icon = null; content = null; lp = null; isExpanded = false
     }
 
@@ -232,7 +253,7 @@ object Bubble {
         val l = WindowManager.LayoutParams(s, s, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = (screenW(ctx) - s) / 2; y = screenH(ctx) - s - dp(ctx, 72) }
-        runCatching { wm(ctx).addView(t, l); trash = t }
+        try { wm(ctx).addView(t, l); trash = t } catch (e: Exception) { guard("trash", e) }
     }
     private fun overTrash(ctx: Context, x: Float, y: Float): Boolean {
         if (trash == null) return false
@@ -240,7 +261,7 @@ object Bubble {
         return abs(x - cx) < dp(ctx, 60) && abs(y - cy) < dp(ctx, 60)
     }
     private fun highlightTrash(on: Boolean) { ((trash?.background) as? GradientDrawable)?.setColor(if (on) 0xEED32F2F.toInt() else 0xCC444444.toInt()) }
-    private fun hideTrash(ctx: Context) { trash?.let { runCatching { wm(ctx).removeView(it) } }; trash = null }
+    private fun hideTrash(ctx: Context) { val t = trash; trash = null; if (t != null && t.isAttachedToWindow) runCatching { wm(ctx).removeView(t) } }
 
     // ---- rozwinięcie w pasek (ten sam co styl „mały pasek u góry”)
     private val host = object : CallOverlay.BannerHost {
@@ -274,8 +295,7 @@ object Bubble {
             isExpanded = true
             if (!wasExpanded) collapsedY = l.y
             // na wysokości ikonki, ale nie przy dole ekranu (przyciski Odbierz/Odrzuć)
-            val sb = dp(app, 28)
-            l.y = collapsedY.coerceIn(sb, maxOf(sb, (screenH(app) * 0.62f).toInt() - dp(app, 90)))
+            l.y = pl.motak.zamowienia.data.BubbleGeom.expandedY(collapsedY, screenH(app), dp(app, 28), dp(app, 90))
             arrange(app)
             if (!wasExpanded) content?.let { c ->
                 c.pivotX = if (right) bannerWidth(app).toFloat() else 0f
@@ -303,7 +323,7 @@ object Bubble {
         }
         if (c != null && c.visibility == View.VISIBLE) {
             c.pivotX = if (right) c.width.toFloat() else 0f
-            c.animate().scaleX(0.2f).alpha(0f).setDuration(160).withEndAction { finish() }.start()
+            c.animate().scaleX(0.2f).alpha(0f).setDuration(160).withEndAction { try { finish() } catch (e: Exception) { guard("collapse", e) } }.start()
         } else finish()
         main.removeCallbacks(autoHide)
     }
