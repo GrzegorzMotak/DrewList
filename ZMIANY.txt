@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.59 (versionCode 60)
+- Pływająca ikonka (jak Janosik): przy dzwonieniu to sama ikonka rozwija się w pasek (jedno okno, animacja) – ta sama treść i przyciski co w v1.58; ikonka zostaje przyklejona z boku paska (lewa/prawa wg krawędzi). Przeciąganie za ikonkę przesuwa całość (położenie zapamiętane). ✕ na pasku albo dotknięcie ikonki zwija pasek z powrotem do ikonki w tym samym miejscu. Ustawienia z v1.58 bez zmian.
+
 v1.58 (versionCode 59)
 - Pływająca ikonka: przy dzwonieniu rozwija się w ten sam pasek co styl „mały pasek u góry” (wszystkie przyciski: gwiazdka, nawigacja, rozwinięcie do pełnego okna, zamknij) – na wysokości ikonki, obok niej, z dala od przycisków odbierania na dole. Pasek zostaje po rozmowie do zamknięcia (dotknięcie ikonki też zamyka).
 - Nowa sekcja ustawień „Pływająca ikonka”: pasek przy dzwonieniu (wł.), zostaw po rozmowie (wł.), zamknij automatycznie po 1/5/15 min (wył.), po odebraniu otwórz także zwykłe okno (wył.), szerokość wąski/szeroki, przezroczystość, rozmiar ikonki.

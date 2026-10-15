@@ -148,10 +148,10 @@ object CallHandler {
         scope.launch {
             // v1.56: w trakcie dzwonienia tylko powiadomienie; po odebraniu – okno jak przed v1.51
             // v1.58: pasek z ikonki zostaje; zwykłe okno po odebraniu tylko gdy włączone w ustawieniach
-            if (CallOverlay.isBubbleBanner) {
+            if (Bubble.isExpanded) {
                 Notifications.cancelCallInfo(ctx)
                 if (!Prefs(ctx).bubbleWindowAfterAnswer) return@launch
-                CallOverlay.anchor = null
+                Bubble.collapseAsync(ctx)
                 presentWindow(ctx, data.first, data.second, afterCall = false, history = data.third)
                 return@launch
             }

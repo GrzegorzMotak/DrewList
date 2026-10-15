@@ -1370,7 +1370,10 @@ object CallOverlay {
         }
     }
 
-    internal fun buildBanner(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null, history: ClientHistory? = null): View {
+    /** v1.59: pasek osadzony w pływającej ikonce – zamknięcie / odświeżenie obsługuje ikonka. */
+    interface BannerHost { fun closeBanner(); fun refresh(orders: List<Order>); fun detachForWindow() }
+
+    internal fun buildBanner(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null, history: ClientHistory? = null, host: BannerHost? = null): View {
         val pal = pal(ctx)
         val outer = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 10), 0, dp(ctx, 10), 0) }
         val bar = LinearLayout(ctx).apply {
@@ -1435,13 +1438,14 @@ object CallOverlay {
                 val repo = OrderRepository(app)
                 withContext(Dispatchers.IO) { repo.setStarred(first, !first.starred) }
                 val updated = withContext(Dispatchers.IO) { repo.findByPhone(number) }
-                show(app, number, updated, afterCall, history, force = true)
+                if (host != null) host.refresh(updated) else show(app, number, updated, afterCall, history, force = true)
             }
         }, miniLp())
-        if (address != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_pin, "Nawiguj", pal.addrFill, pal.addrLine, pal.addrLine) { hide(ctx); Actions.navigate(ctx, address) }, miniLp())
-        bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_close, "Zamknij", pal.tonal, pal.sub, pal.glassBorder) { close(ctx) }, miniLp())
+        if (address != null) bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_pin, "Nawiguj", pal.addrFill, pal.addrLine, pal.addrLine) { if (host != null) host.closeBanner() else hide(ctx); Actions.navigate(ctx, address) }, miniLp())
+        bar.addView(mini(pl.motak.zamowienia.R.drawable.ic_ov_close, "Zamknij", pal.tonal, pal.sub, pal.glassBorder) { if (host != null) host.closeBanner() else close(ctx) }, miniLp())
         bar.setOnClickListener {
             val app = ctx.applicationContext
+            host?.detachForWindow()
             show(app, number, orders, afterCall, history, modeOverride = MODE_SHEET, force = true)
             moveTop(app)
         }
