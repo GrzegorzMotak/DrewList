@@ -1,11 +1,6 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
-v1.59 (versionCode 60)
-- Pływająca ikonka: przy dzwonieniu w trybie ikonki nie ma już wyskakującego powiadomienia systemowego u góry (wyglądało jak stary pasek) – informacja trafia cicho do szuflady powiadomień; nowa opcja „Powiadomienie systemowe przy dzwonieniu (wyskakujące)”, domyślnie wył. Gdy pasek przy ikonce się nie uda – zwykłe wyskakujące powiadomienie jako zapas.
-- Test z Ustawień w trybie ikonki pokazuje pasek przy ikonce (wcześniej stare okno u góry).
-- Diagnostyka „Ostatni pasek” (położenie paska i ikonki, czy system go nie ukrył) w ustawieniach ikonki + log.
-
 v1.58 (versionCode 59)
 - Pływająca ikonka: przy dzwonieniu rozwija się w ten sam pasek co styl „mały pasek u góry” (wszystkie przyciski: gwiazdka, nawigacja, rozwinięcie do pełnego okna, zamknij) – na wysokości ikonki, obok niej, z dala od przycisków odbierania na dole. Pasek zostaje po rozmowie do zamknięcia (dotknięcie ikonki też zamyka).
 - Nowa sekcja ustawień „Pływająca ikonka”: pasek przy dzwonieniu (wł.), zostaw po rozmowie (wł.), zamknij automatycznie po 1/5/15 min (wył.), po odebraniu otwórz także zwykłe okno (wył.), szerokość wąski/szeroki, przezroczystość, rozmiar ikonki.

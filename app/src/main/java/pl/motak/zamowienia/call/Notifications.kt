@@ -15,8 +15,6 @@ import pl.motak.zamowienia.data.PhoneUtils
 
 object Notifications {
     const val CHANNEL_CALLS = "calls_v2"
-    /** v1.59: ciche powiadomienie (bez wyskakiwania) – gdy pokazany jest pasek przy pływającej ikonce. */
-    const val CHANNEL_CALLS_QUIET = "calls_quiet"
     private const val OLD_CHANNELS = "calls,calls_lock"
     private const val ID_CALL = 1001
     private const val ID_LOCK = 1002
@@ -34,12 +32,6 @@ object Notifications {
             NotificationChannel(CHANNEL_CALLS, context.getString(pl.motak.zamowienia.R.string.app_name) + ": informacje o dzwoniących", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Zamówienia klienta przy połączeniu przychodzącym"
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
-            }
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_CALLS_QUIET, "Dzwoniący klient (cicho, przy pływającej ikonce)", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Informacja o dzwoniącym bez wyskakującego paska – gdy widoczny jest pasek przy pływającej ikonce"
-                setShowBadge(false)
             }
         )
         nm.createNotificationChannel(
@@ -68,7 +60,7 @@ object Notifications {
     }
 
     /** Fallback, gdy brak zgody na wyświetlanie nad innymi aplikacjami. */
-    fun showCallInfo(context: Context, number: String, orders: List<Order>, afterCall: Boolean, name: String? = null, quiet: Boolean = false) {
+    fun showCallInfo(context: Context, number: String, orders: List<Order>, afterCall: Boolean, name: String? = null) {
         val nmc = NotificationManagerCompat.from(context)
         if (!nmc.areNotificationsEnabled()) return
         val pretty = name ?: PhoneUtils.pretty(number)
@@ -88,14 +80,12 @@ object Notifications {
             MainActivity.intent(context, number, newOrder = true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        if (quiet) createChannels(context)
-        val n = NotificationCompat.Builder(context, if (quiet) CHANNEL_CALLS_QUIET else CHANNEL_CALLS)
+        val n = NotificationCompat.Builder(context, CHANNEL_CALLS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text.lineSequence().first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
-            .setSilent(quiet)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setColor(pl.motak.zamowienia.ui.AppPalettes.get(pl.motak.zamowienia.data.Prefs(context).colorStyle, true).accent.toInt())
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

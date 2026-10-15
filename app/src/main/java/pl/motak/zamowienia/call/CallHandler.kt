@@ -245,24 +245,14 @@ object CallHandler {
             return
         }
         // v1.56: w trakcie dzwonienia (przed odebraniem) tylko powiadomienie heads-up – bez okna nakładki
-        val bubbleMode = !afterCall && prefs.bubbleOn && prefs.bubbleBanner && Settings.canDrawOverlays(ctx)
-        if (bubbleMode && (force || !answered)) {
-            // v1.58/1.59: tryb pływającej ikonki – pasek przy ikonce zamiast zwykłego okna / paska u góry;
-            // powiadomienie systemowe ciche (bez wyskakiwania), chyba że w ustawieniach włączono inaczej
-            synchronized(lock) { shownInSession = true }
-            Log.d(TAG, "bubble mode: expand at icon (running=${Bubble.isRunning})")
-            if (!Bubble.isRunning) BubbleService.ensure(ctx)
-            val name = CallOverlay.contactNameCached(number)
-            Notifications.showCallInfo(ctx, number, orders, afterCall = false, name = name, quiet = !prefs.bubbleHeadsUp)
-            Bubble.expand(ctx, number, orders, history, onFail = {
-                Log.w(TAG, "bubble banner failed – heads-up fallback")
-                Notifications.showCallInfo(ctx, number, orders, afterCall = false, name = name)
-            })
-            return
-        }
         if (!afterCall && !answered && !force) {
             synchronized(lock) { shownInSession = true }
             Notifications.showCallInfo(ctx, number, orders, afterCall = false, name = CallOverlay.contactNameCached(number))
+            // v1.57: pływająca ikonka rozwija się w kartę (powiadomienie zostaje jako zapas)
+            if (prefs.bubbleOn && prefs.bubbleBanner && Settings.canDrawOverlays(ctx)) {
+                if (!Bubble.isRunning) BubbleService.ensure(ctx)
+                Bubble.expand(ctx, number, orders, history)
+            }
             return
         }
         if (!afterCall) Notifications.cancelCallInfo(ctx)
