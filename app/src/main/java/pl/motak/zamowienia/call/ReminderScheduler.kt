@@ -38,6 +38,7 @@ object ReminderScheduler {
     /** Wysyła dzisiejsze (jeszcze niewysłane) powiadomienia, jeśli jest po 8:00, i ustawia następny alarm. Bezpieczne do wielokrotnego wywołania. */
     fun run(ctx: Context) {
         val app = ctx.applicationContext
+        if (Prefs(app).paused) return
         CoroutineScope(Dispatchers.IO).launch {
             runCatching {
                 val prefs = Prefs(app)
@@ -56,6 +57,9 @@ object ReminderScheduler {
             }
         }
     }
+
+    /** v1.61: „Wyłącz aplikację” – bez alarmów. */
+    fun cancelAll(ctx: Context) { runCatching { ctx.getSystemService(android.app.AlarmManager::class.java).cancel(pending(ctx)) } }
 
     private fun pending(ctx: Context): PendingIntent =
         PendingIntent.getBroadcast(ctx, REQ, Intent(ctx, ReminderReceiver::class.java).setAction(ACTION), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

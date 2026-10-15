@@ -286,6 +286,15 @@ fun OrderListContent(
                             GlassIconButton(onCalendar, "Kalendarz") { Icon(Icons.Default.DateRange, "Kalendarz", Modifier.size(20.dp)) }
                             Spacer(Modifier.width(8.dp))
                             var menuOpen by remember { mutableStateOf(menuInitiallyOpen) }
+                            var pauseAsk by remember { mutableStateOf(false) }
+                            if (pauseAsk) {
+                                val pctx = androidx.compose.ui.platform.LocalContext.current
+                                androidx.compose.material3.AlertDialog(onDismissRequest = { pauseAsk = false },
+                                    title = { Text("Wyłączyć aplikację?") },
+                                    text = { Text("Zatrzymam pływającą ikonkę, informacje przy połączeniach, synchronizację, kopie i przypomnienia. Wszystko wróci samo po ponownym otwarciu DrewList.") },
+                                    confirmButton = { androidx.compose.material3.TextButton(onClick = { pauseAsk = false; pl.motak.zamowienia.AppControl.pause(pctx) }) { Text("Wyłącz") } },
+                                    dismissButton = { androidx.compose.material3.TextButton(onClick = { pauseAsk = false }) { Text("Anuluj") } })
+                            }
                             Box {
                                 GlassIconButton({ menuOpen = true }, "Menu") { Icon(Icons.Default.MoreVert, "Menu", Modifier.size(20.dp)) }
                                 androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -298,6 +307,7 @@ fun OrderListContent(
                                     item("Samochody", { Icon(Icons.Default.Build, null) }, onVehicles)
                                     item("Ostrzeżenia", { Icon(Icons.Default.Warning, null, tint = BlacklistRed) }, { onBlacklist() })
                                     item("Ustawienia", { Icon(Icons.Default.Settings, null) }, onSettings)
+                                    item("Wyłącz aplikację", { Icon(Icons.Default.Close, null) }, { pauseAsk = true })
                                 }
                             }
                         }

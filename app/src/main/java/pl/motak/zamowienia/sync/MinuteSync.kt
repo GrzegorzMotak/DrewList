@@ -52,6 +52,7 @@ object MinuteSync {
     /** Wywołać po zmianie interwału / logowaniu / wylogowaniu. */
     fun apply(ctx: Context) {
         val app = ctx.applicationContext
+        if (Prefs(app).paused) { app.stopService(Intent(app, MinuteSyncService::class.java)); stopForegroundLoop(); return }
         if (Prefs(app).signedIn) SyncWorker.schedulePeriodic(app, replace = true)
         val visible = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         if (Prefs(app).signedIn && visible) startForegroundLoop(app) else stopForegroundLoop()
@@ -67,7 +68,7 @@ object MinuteSync {
         val app = ctx.applicationContext
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                if (!Prefs(app).signedIn) return
+                if (!Prefs(app).signedIn || Prefs(app).paused) return
                 startForegroundLoop(app) // synchronizacja od razu po otwarciu + co 60 s
                 if (isMinuteMode(app)) startService(app) // start dozwolony, bo aplikacja jest widoczna
             }
@@ -152,6 +153,7 @@ class MinuteSyncService : Service() {
             stopSelfSafely()
             return START_NOT_STICKY
         }
+        if (Prefs(this).paused) { stopSelfSafely(); return START_NOT_STICKY }
         try {
             ServiceCompat.startForeground(
                 this, NOTIF_ID, notification(),

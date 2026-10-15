@@ -184,6 +184,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("showKm", true)
         set(v) = sp.edit().putBoolean("showKm", v).apply()
     /** v1.57: pływająca ikonka (domyślnie wyłączona) i jej położenie. */
+    /** v1.61: „Wyłącz aplikację” – nic nie działa w tle do ponownego otwarcia. */
+    var paused: Boolean
+        get() = sp.getBoolean("appPaused", false)
+        set(v) { sp.edit().putBoolean("appPaused", v).commit() }
+    /** v1.61: wydatki i korekty saszetki (zapis tekstowy). */
+    var settlementExpenses: String
+        get() = sp.getString("settlementExpenses", "") ?: ""
+        set(v) = sp.edit().putString("settlementExpenses", v).apply()
     var bubbleOn: Boolean
         get() = sp.getBoolean("bubbleOn", false)
         set(v) = sp.edit().putBoolean("bubbleOn", v).apply()

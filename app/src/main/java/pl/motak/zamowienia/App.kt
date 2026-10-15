@@ -12,12 +12,14 @@ class App : Application() {
         pl.motak.zamowienia.diag.DiagLog.init(this, BuildConfigCompat.versionName(this))
         Notifications.createChannels(this)
         pl.motak.zamowienia.call.ReminderScheduler.createChannel(this)
-        pl.motak.zamowienia.call.ReminderScheduler.run(this)
         val prefs = Prefs(this)
         val migrated = prefs.migrateSyncModeV16()
-        if (prefs.signedIn) SyncWorker.schedulePeriodic(this, replace = migrated)
         pl.motak.zamowienia.sync.MinuteSync.install(this)
-        pl.motak.zamowienia.backup.BackupWorker.schedule(this)
+        if (!prefs.paused) { // v1.61: „Wyłącz aplikację” – nic w tle do ponownego otwarcia
+            pl.motak.zamowienia.call.ReminderScheduler.run(this)
+            if (prefs.signedIn) SyncWorker.schedulePeriodic(this, replace = migrated)
+            pl.motak.zamowienia.backup.BackupWorker.schedule(this)
+        }
         if (!prefs.getFlag("stats_dedupe_v110")) {
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + pl.motak.zamowienia.diag.DiagLog.handler).launch {
                 val db = pl.motak.zamowienia.data.AppDatabase.get(this@App)

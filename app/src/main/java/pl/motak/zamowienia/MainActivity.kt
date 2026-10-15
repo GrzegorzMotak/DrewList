@@ -15,6 +15,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppControl.resumeIfPaused(this)
         enableEdgeToEdge()
         handleIntent(intent)
         setContent { AppRoot(vm) }
@@ -22,6 +23,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AppControl.resumeIfPaused(this)
         // v1.57: pływająca ikonka – uruchom / pokaż ponownie po otwarciu aplikacji
         pl.motak.zamowienia.call.BubbleService.ensure(this, unhide = true)
     }

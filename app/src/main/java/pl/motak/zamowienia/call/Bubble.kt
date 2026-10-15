@@ -59,7 +59,10 @@ class BubbleService : Service() {
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification).setContentTitle("DrewList działa")
             .setContentText("Pływająca ikonka – informacja o dzwoniącym kliencie")
-            .setPriority(NotificationCompat.PRIORITY_MIN).setOngoing(true).setContentIntent(open).build()
+            .setPriority(NotificationCompat.PRIORITY_MIN).setOngoing(true).setContentIntent(open)
+            .addAction(0, "Wyłącz aplikację", PendingIntent.getBroadcast(this, 41, Intent(this, pl.motak.zamowienia.PauseReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build()
         runCatching {
             ServiceCompat.startForeground(this, NOTIF_ID, n,
                 if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
@@ -82,7 +85,7 @@ class BubbleService : Service() {
         /** Włącz/odśwież (z aplikacji lub po restarcie). unhide = pokaż ikonkę, jeśli była ukryta. */
         fun ensure(ctx: Context, unhide: Boolean = false) {
             val app = ctx.applicationContext
-            if (!Prefs(app).bubbleOn || !Settings.canDrawOverlays(app)) { stop(app); return }
+            if (!Prefs(app).bubbleOn || Prefs(app).paused || !Settings.canDrawOverlays(app)) { stop(app); return }
             runCatching {
                 app.startForegroundService(Intent(app, BubbleService::class.java).apply { if (unhide) action = ACTION_UNHIDE })
             }

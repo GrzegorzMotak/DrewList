@@ -201,7 +201,7 @@ class BackupManager(private val context: Context) {
 /** Automatyczna kopia co tydzień do folderu wybranego przez użytkownika (SAF). */
 class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
-        if (Prefs(applicationContext).backupFolder != null) BackupManager(applicationContext).backupToFolder()
+        if (Prefs(applicationContext).backupFolder != null && !Prefs(applicationContext).paused) BackupManager(applicationContext).backupToFolder()
         Result.success()
     } catch (e: Exception) {
         if (runAttemptCount < 3) Result.retry() else Result.failure()

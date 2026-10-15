@@ -6,6 +6,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,7 @@ import pl.motak.zamowienia.data.isCancelled
 import pl.motak.zamowienia.data.isPayLater
 import pl.motak.zamowienia.data.Prices
 import pl.motak.zamowienia.data.Settlement
+import pl.motak.zamowienia.data.Stats
 
 @Composable
 fun SettlementScreen(vm: MainViewModel) {
@@ -80,17 +82,26 @@ fun SettlementScreen(vm: MainViewModel) {
     val debtors = Settlement.arrears(debtOrders, prices) { names[it.localId] ?: "…" }
     val counts = remember { mutableStateMapOf<Int, Int>() }
     var coins by remember { mutableStateOf(false) }
-    val expected = lines.sumOf { it.amount }
+    // v1.61: wydatki i korekty saszetki
+    var expAll by remember { mutableStateOf(Settlement.decodeExpenses(vm.prefs.settlementExpenses)) }
+    fun saveExp(l: List<Settlement.Expense>) { expAll = l; vm.prefs.settlementExpenses = Settlement.encodeExpenses(l) }
+    val ex = Settlement.since(expAll, effSince)
+    val cash = lines.sumOf { it.amount }
+    val expected = Settlement.balance(lines, ex)
     val counted = Settlement.countedTotal(counts)
     val anyCounted = counts.values.any { it > 0 }
-    val text = Settlement.smsText(lines, if (anyCounted) counted else null, debtors)
+    val text = Settlement.smsText(lines, if (anyCounted) counted else null, debtors, expenses = ex)
+    var editExp by remember { mutableStateOf<Settlement.Expense?>(null) }
+    var delExp by remember { mutableStateOf<Settlement.Expense?>(null) }
+    var fixAsk by remember { mutableStateOf(false) }
     var simDialog by remember { mutableStateOf(false) }
     var number by remember { mutableStateOf(vm.prefs.settlementNumber) }
 
     var confirmSettled by remember { mutableStateOf(false) }
     fun finish(handed: Double? = null) {
         val now = System.currentTimeMillis()
-        val h = Settlement.pruneHistory(history + Settlement.Entry(now, handed ?: expected, Settlement.settledText(lines, expected, handed)), now)
+        val h = Settlement.pruneHistory(history + Settlement.Entry(now, handed ?: expected, Settlement.settledText(lines, expected, handed, ex)), now)
+        saveExp(expAll.filter { it.at > now - 60 * 86_400_000L })
         vm.prefs.settlementHistory = Settlement.encodeHistory(h); history = h
         vm.prefs.settlementSince = now; since = now
         counts.clear()
@@ -135,6 +146,54 @@ fun SettlementScreen(vm: MainViewModel) {
         dismissButton = { TextButton(onClick = { confirmSettled = false }) { Text("Anuluj") } },
     )
 
+    editExp?.let { e0 ->
+        var amount by remember(e0) { mutableStateOf(if (e0.amount > 0) Stats.fmtNum(e0.amount) else "") }
+        var desc by remember(e0) { mutableStateOf(e0.desc) }
+        val isNew = expAll.none { it.id == e0.id }
+        AlertDialog(onDismissRequest = { editExp = null },
+            title = { Text(if (isNew) "Nowy wydatek" else "Edytuj wydatek") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(9) }, label = { Text("Kwota (zł)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(desc, { desc = it.take(60) }, label = { Text("Opis (np. paliwo, przegląd)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Data: " + java.time.Instant.ofEpochMilli(e0.at).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yy HH:mm")), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = {
+                val v = amount.replace(',', '.').toDoubleOrNull()
+                if (v == null || v <= 0) { Toast.makeText(ctx, "Podaj kwotę", Toast.LENGTH_SHORT).show(); return@TextButton }
+                val e = e0.copy(amount = v, desc = desc.trim())
+                saveExp(if (isNew) expAll + e else expAll.map { if (it.id == e.id) e else it }); editExp = null
+            }) { Text("Zapisz") } },
+            dismissButton = { Row {
+                if (!isNew) TextButton(onClick = { editExp = null; delExp = e0 }) { Text("Usuń", color = LoadColors.red) }
+                TextButton(onClick = { editExp = null }) { Text("Anuluj") }
+            } })
+    }
+    delExp?.let { e ->
+        AlertDialog(onDismissRequest = { delExp = null }, title = { Text(if (e.correction) "Usunąć korektę?" else "Usunąć wydatek?") },
+            text = { Text(Settlement.expenseLine(e)) },
+            confirmButton = { TextButton(onClick = { saveExp(expAll.filter { it.id != e.id }); delExp = null }) { Text("Usuń", color = LoadColors.red) } },
+            dismissButton = { TextButton(onClick = { delExp = null }) { Text("Anuluj") } })
+    }
+    if (fixAsk) {
+        var target by remember { mutableStateOf("") }
+        var note by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { fixAsk = false }, title = { Text("Popraw kwotę w saszetce") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Teraz: " + Settlement.fmtZl(expected) + ". Wpisz, ile faktycznie jest w saszetce – różnica zapisze się jako korekta.")
+                OutlinedTextField(target, { target = it.filter { c -> c.isDigit() || c == ',' || c == '.' || c == '-' }.take(10) }, label = { Text("Kwota w saszetce (zł)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(note, { note = it.take(60) }, label = { Text("Notatka (powód)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            } },
+            confirmButton = { TextButton(onClick = {
+                val v = target.replace(',', '.').toDoubleOrNull() ?: run { Toast.makeText(ctx, "Podaj kwotę", Toast.LENGTH_SHORT).show(); return@TextButton }
+                val c = Settlement.correctionTo(v, expected, note.ifBlank { "korekta" }, System.currentTimeMillis())
+                if (kotlin.math.abs(c.amount) >= 0.005) saveExp(expAll + c)
+                fixAsk = false
+            }) { Text("Zapisz") } },
+            dismissButton = { TextButton(onClick = { fixAsk = false }) { Text("Anuluj") } })
+    }
+
     SettlementContent(
         sinceMs = since, lines = lines, expected = expected, debtors = debtors, counts = counts, coins = coins, onCoins = { coins = it },
         number = number, onNumber = { number = it }, smsText = text, history = history,
@@ -148,6 +207,9 @@ fun SettlementScreen(vm: MainViewModel) {
         },
         onReset = { confirmSettled = true },
         header = { KasaEarnings(vm, all, prices, expected, since) },
+        expensesCard = { ExpensesCard(cash, ex, expected,
+            onAdd = { val now = System.currentTimeMillis(); editExp = Settlement.Expense(now, now, 0.0, "") },
+            onEdit = { e -> if (e.correction) delExp = e else editExp = e }, onFix = { fixAsk = true }) },
     )
 }
 
@@ -159,6 +221,7 @@ fun SettlementContent(
     number: String, onNumber: (String) -> Unit, smsText: String, history: List<Settlement.Entry>,
     onBack: () -> Unit, onSend: () -> Unit, onOpenSms: () -> Unit, onReset: () -> Unit,
     header: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
+    expensesCard: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
 ) {
     val counted = Settlement.countedTotal(counts)
     val anyCounted = counts.values.any { it > 0 }
@@ -198,6 +261,7 @@ fun SettlementContent(
                     }
                 }
             }
+            expensesCard()
             if (debtors.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Zaległości: ${Settlement.fmtZl(debtors.sumOf { it.amount })} (${debtors.size} zam.)", style = MaterialTheme.typography.titleSmall)
@@ -228,6 +292,39 @@ fun SettlementContent(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** v1.61: wydatki z saszetki i korekty – po dniach, sumy, przyciski. */
+@Composable
+fun ExpensesCard(cash: Double, ex: List<Settlement.Expense>, balance: Double, onAdd: () -> Unit, onEdit: (Settlement.Expense) -> Unit, onFix: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Wydatki i korekty", style = MaterialTheme.typography.titleSmall)
+            if (ex.isEmpty()) Text("Brak wydatków od ostatniego rozliczenia", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ex.groupBy { Settlement.dayOf(it) }.toSortedMap().forEach { (d, l) ->
+                Row(Modifier.padding(top = 6.dp)) {
+                    Text(Settlement.dayLabel(d), Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    Text(Settlement.fmtZl(l.sumOf { Settlement.effect(it) }), fontWeight = FontWeight.Medium)
+                }
+                l.forEach { e ->
+                    Row(Modifier.fillMaxWidth().clickable { onEdit(e) }.padding(vertical = 4.dp)) {
+                        Text((if (e.correction) "✎ Korekta" else "• " + e.desc.ifBlank { "wydatek" }) + if (e.correction && e.desc.isNotBlank()) " (${e.desc})" else "",
+                            Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        val v = Settlement.effect(e)
+                        Text((if (v > 0) "+" else "") + Settlement.fmtZl(v), color = if (v < 0) LoadColors.red else LoadColors.green)
+                    }
+                }
+            }
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            Row { Text("Gotówka z zamówień", Modifier.weight(1f)); Text(Settlement.fmtZl(cash)) }
+            if (ex.isNotEmpty()) Row { Text("Wydatki i korekty razem", Modifier.weight(1f)); Text(Settlement.fmtZl(ex.sumOf { Settlement.effect(it) })) }
+            Row { Text("W saszetce", Modifier.weight(1f), fontWeight = FontWeight.Bold); Text(Settlement.fmtZl(balance), fontWeight = FontWeight.Bold) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                Button(onClick = onAdd, Modifier.weight(1f)) { Text("Dodaj wydatek") }
+                OutlinedButton(onClick = onFix, Modifier.weight(1f)) { Text("Popraw kwotę") }
             }
         }
     }

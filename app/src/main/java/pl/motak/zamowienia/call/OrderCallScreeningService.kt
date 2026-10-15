@@ -13,6 +13,7 @@ class OrderCallScreeningService : CallScreeningService() {
         // natychmiast zezwól na połączenie (domyślny CallResponse = nie blokuj, nie wyciszaj)
         respondToCall(callDetails, CallResponse.Builder().build())
         if (callDetails.callDirection != Call.Details.DIRECTION_INCOMING) return
+        if (pl.motak.zamowienia.data.Prefs(this).paused) return
         val number = callDetails.handle?.schemeSpecificPart
         CallHandler.onIncoming(applicationContext, number, "screening", SimSupport.fromScreening(applicationContext, callDetails))
     }

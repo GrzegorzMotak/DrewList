@@ -20,7 +20,32 @@ object Settlement {
     data class Debtor(val who: String, val amount: Double)
     data class Entry(val at: Long, val total: Double, val text: String)
 
+    /** v1.61: wydatek z saszetki (amount > 0, odejmowany) lub korekta kwoty (correction = true, amount ze znakiem). */
+    data class Expense(val id: Long, val at: Long, val amount: Double, val desc: String, val correction: Boolean = false)
+
     private val pl = Locale.forLanguageTag("pl-PL")
+
+    /** Wpływ wpisu na saszetkę: wydatek odejmuje, korekta dodaje (ze znakiem). */
+    fun effect(e: Expense): Double = if (e.correction) e.amount else -e.amount
+    /** Saszetka = gotówka − wydatki ± korekty. */
+    fun balance(lines: List<Line>, ex: List<Expense>): Double = lines.sumOf { it.amount } + ex.sumOf { effect(it) }
+    fun since(ex: List<Expense>, sinceMs: Long): List<Expense> = ex.filter { it.at > sinceMs }.sortedBy { it.at }
+    fun dayOf(e: Expense, zone: ZoneId = ZoneId.systemDefault()): LocalDate = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
+    /** Korekta ustawiająca saszetkę dokładnie na [target]. */
+    fun correctionTo(target: Double, current: Double, note: String, now: Long): Expense =
+        Expense(now, now, Math.round((target - current) * 100) / 100.0, note.trim(), correction = true)
+    private fun signed(v: Double) = (if (v > 0) "+" else if (v < 0) "-" else "") + fmtZl(kotlin.math.abs(v))
+    /** „Wydatki: -150 zł (przegląd)” / „Korekta: +50 zł (pomyłka)”. */
+    fun expenseLine(e: Expense): String = (if (e.correction) "Korekta: " else "Wydatki: ") + signed(effect(e)) + (e.desc.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+
+    private const val ERS = '\u001e'
+    private const val EUS = '\u001f'
+    fun encodeExpenses(l: List<Expense>): String = l.joinToString(ERS.toString()) { "${it.id}$EUS${it.at}$EUS${it.amount}$EUS${if (it.correction) 1 else 0}$EUS${it.desc.replace(ERS, ' ').replace(EUS, ' ')}" }
+    fun decodeExpenses(s: String?): List<Expense> = s.orEmpty().split(ERS).filter { it.isNotBlank() }.mapNotNull { r ->
+        val p = r.split(EUS, limit = 5)
+        if (p.size < 5) null else Expense(p[0].toLongOrNull() ?: return@mapNotNull null, p[1].toLongOrNull() ?: return@mapNotNull null,
+            p[2].toDoubleOrNull() ?: return@mapNotNull null, p[4], p[3] == "1")
+    }
 
     /** Chwila zapłaty: „Zapłacono:” → „Zrealizowano:” → znacznik ukończenia z Google. */
     fun paidInstant(o: Order, zone: ZoneId = ZoneId.systemDefault()): Instant? =
@@ -94,11 +119,12 @@ object Settlement {
      * Treść SMS: linia na każdy dzień („Poniedziałek 12.10.26: 1 500 zł”), potem „Suma: …”.
      * Potem (opcjonalnie) różnica z policzonej gotówki oraz zaległości: suma i kto ile jest winien.
      */
-    fun smsText(lines: List<Line>, counted: Double?, arrears: List<Debtor>, maxDebtors: Int = 6, today: LocalDate = LocalDate.now()): String {
-        val total = lines.sumOf { it.amount }
+    fun smsText(lines: List<Line>, counted: Double?, arrears: List<Debtor>, maxDebtors: Int = 6, today: LocalDate = LocalDate.now(), expenses: List<Expense> = emptyList()): String {
+        val total = balance(lines, expenses)
         val sb = StringBuilder()
         if (lines.isEmpty()) sb.append(dayLong(today)).append(": 0 zł")
         else lines.forEachIndexed { i, l -> if (i > 0) sb.append('\n'); sb.append(dayLong(l.date)).append(": ").append(fmtZl(l.amount)) }
+        expenses.forEach { sb.append('\n').append(expenseLine(it)) }
         sb.append("\nSuma: ").append(fmtZl(total))
         if (counted != null && kotlin.math.abs(counted - total) >= 0.005) {
             val diff = counted - total
@@ -113,9 +139,10 @@ object Settlement {
     }
 
     /** Wpis historii „Saszetka rozliczona”: oczekiwana kwota, faktycznie oddana (null = tyle co oczekiwano) i różnica. */
-    fun settledText(lines: List<Line>, expected: Double, handed: Double?): String {
+    fun settledText(lines: List<Line>, expected: Double, handed: Double?, expenses: List<Expense> = emptyList()): String {
         val sb = StringBuilder("Saszetka rozliczona\n")
         if (lines.isEmpty()) sb.append("(brak dni)") else sb.append(lines.joinToString("\n") { dayLong(it.date) + ": " + fmtZl(it.amount) })
+        expenses.forEach { sb.append('\n').append(expenseLine(it)) }
         sb.append("\nSuma: ").append(fmtZl(expected))
         if (handed != null) {
             sb.append("\nOddano: ").append(fmtZl(handed))

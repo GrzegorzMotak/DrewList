@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        if (!Prefs(applicationContext).signedIn) return Result.success()
+        if (!Prefs(applicationContext).signedIn || Prefs(applicationContext).paused) return Result.success()
         return try {
             SyncRepository(applicationContext).sync(full = inputData.getBoolean(KEY_FULL, false))
             Result.success()

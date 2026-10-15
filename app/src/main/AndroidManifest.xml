@@ -82,6 +82,7 @@
             </intent-filter>
         </receiver>
 
+        <receiver android:name=".PauseReceiver" android:exported="false" />
         <receiver android:name=".call.StarReceiver" android:exported="false" />
 
         <receiver android:name=".call.ReminderReceiver" android:exported="false">
