@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.57 (versionCode 58)
+- Pływająca ikonka (Ustawienia → Połączenia, domyślnie wyłączona): okrągła ikonka DrewList stale na ekranie (usługa z cichym powiadomieniem „DrewList działa”). Przeciąganie, przyklejanie do krawędzi, zapamiętane położenie; dotknięcie otwiera aplikację; przytrzymanie lub upuszczenie na „✕” na dole ukrywa ją do następnego połączenia / otwarcia aplikacji. Uruchamiana po restarcie telefonu.
+- Przy dzwonieniu (po filtrze SIM) ikonka rozwija się obok siebie w małą kartę: klient, ostrzeżenie, VIP, otwarte zamówienia z terminami; ✕ / dotknięcie ikonki zwija; po odebraniu lub zakończeniu rozmowy zwija się sama. Powiadomienie heads-up zostaje jako zapas. Przy wyłączonej ikonce – jak w v1.56.
+
 v1.56 (versionCode 57)
 - W trakcie dzwonienia (przed odebraniem) nie ma już okna nakładki – tylko powiadomienie heads-up (z terminami zamówień z v1.55). Okno klienta pojawia się po odebraniu i po rozmowie jak przed v1.51. Na ekranie blokady: karta/powiadomienie jak przed v1.51, okno po odblokowaniu. Filtr kart SIM bez zmian.
 

@@ -293,6 +293,22 @@ fun SettingsScreen(vm: MainViewModel) {
                 SwitchRow("Informacja po zakończeniu rozmowy", p.showAfterCall) { vm.prefs.showAfterCall = it }
                 SwitchRow("Pokaż także dla nieznanych numerów", p.showForUnknown) { vm.prefs.showForUnknown = it }
                 SwitchRow("Zamknij okno po zakończeniu rozmowy", p.closeAfterCall) { vm.prefs.closeOverlayAfterCall = it }
+                // v1.57: pływająca ikonka (jak Janosik)
+                var bubble by remember { mutableStateOf(vm.prefs.bubbleOn) }
+                var bubbleAsk by remember { mutableStateOf(false) }
+                SwitchRow("Pływająca ikonka (przy dzwonieniu rozwija się w kartę klienta)", bubble) { on ->
+                    if (on && !android.provider.Settings.canDrawOverlays(ctx)) { bubbleAsk = true; return@SwitchRow }
+                    bubble = on; vm.prefs.bubbleOn = on
+                    if (on) pl.motak.zamowienia.call.BubbleService.ensure(ctx, unhide = true) else pl.motak.zamowienia.call.BubbleService.stop(ctx)
+                }
+                if (bubbleAsk) androidx.compose.material3.AlertDialog(onDismissRequest = { bubbleAsk = false },
+                    title = { Text("Zgoda na wyświetlanie nad aplikacjami") },
+                    text = { Text("Pływająca ikonka jest stale widoczna na ekranie i przy połączeniu pokazuje kartę klienta. Android wymaga zgody „Wyświetlanie nad innymi aplikacjami”. Po włączeniu wróć i włącz przełącznik ponownie.") },
+                    confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                        bubbleAsk = false
+                        runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }) { Text("Otwórz ustawienia") } },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { bubbleAsk = false }) { Text("Anuluj") } })
                 // sekcja SIM jest zawsze widoczna; lista kart odświeżana po powrocie z zezwoleń i przyciskiem „Odśwież”
                 var simTick by remember { mutableIntStateOf(0) }
                 val simPerm = remember(tick, simTick) { pl.motak.zamowienia.call.SimSupport.hasPermission(ctx) }

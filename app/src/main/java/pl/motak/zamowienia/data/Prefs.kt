@@ -183,6 +183,16 @@ class Prefs(context: Context) {
     var showKm: Boolean
         get() = sp.getBoolean("showKm", true)
         set(v) = sp.edit().putBoolean("showKm", v).apply()
+    /** v1.57: pływająca ikonka (domyślnie wyłączona) i jej położenie. */
+    var bubbleOn: Boolean
+        get() = sp.getBoolean("bubbleOn", false)
+        set(v) = sp.edit().putBoolean("bubbleOn", v).apply()
+    var bubbleRight: Boolean
+        get() = sp.getBoolean("bubbleRight", true)
+        set(v) = sp.edit().putBoolean("bubbleRight", v).apply()
+    var bubbleY: Int
+        get() = sp.getInt("bubbleY", -1)
+        set(v) = sp.edit().putInt("bubbleY", v).apply()
     var closeOverlayAfterCall: Boolean
         get() = sp.getBoolean("closeOverlayAfterCall", false)
         set(v) = sp.edit().putBoolean("closeOverlayAfterCall", v).apply()

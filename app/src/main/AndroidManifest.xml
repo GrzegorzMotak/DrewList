@@ -20,6 +20,7 @@
     <!-- karta klienta na ekranie blokady (Android 14+: zgoda „Powiadomienia pełnoekranowe”) -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:name=".App"
@@ -66,6 +67,20 @@
             android:name=".sync.MinuteSyncService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- v1.57: pływająca ikonka -->
+        <service
+            android:name=".call.BubbleService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Floating caller-info bubble shown over other apps" />
+        </service>
+        <receiver android:name=".call.BubbleBootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver android:name=".call.StarReceiver" android:exported="false" />
 

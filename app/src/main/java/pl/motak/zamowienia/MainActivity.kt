@@ -20,6 +20,12 @@ class MainActivity : ComponentActivity() {
         setContent { AppRoot(vm) }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // v1.57: pływająca ikonka – uruchom / pokaż ponownie po otwarciu aplikacji
+        pl.motak.zamowienia.call.BubbleService.ensure(this, unhide = true)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)

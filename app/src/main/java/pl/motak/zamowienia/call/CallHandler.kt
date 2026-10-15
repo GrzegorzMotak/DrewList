@@ -147,6 +147,7 @@ object CallHandler {
         val data = synchronized(lock) { answered = true; ringData?.takeIf { sessionNumber == PhoneUtils.normalize(it.first) } } ?: return
         scope.launch {
             // v1.56: w trakcie dzwonienia tylko powiadomienie; po odebraniu – okno jak przed v1.51
+            Bubble.collapseAsync()
             if (CallOverlay.isShowing) { Notifications.cancelCallInfo(ctx); return@launch }
             if (CallOverlay.userClosed || LockCall.isLocked(ctx)) return@launch
             Log.d(TAG, "answered – show window")
@@ -171,6 +172,7 @@ object CallHandler {
         unregisterUnlock(ctx)
         scope.launch {
             Notifications.cancelCallInfo(ctx) // zapasowe powiadomienie z czasu dzwonienia
+            Bubble.collapseAsync()
             if (prefs.closeOverlayAfterCall) {
                 CallOverlay.hide(ctx)
                 LockCall.dismiss(ctx)
@@ -239,6 +241,11 @@ object CallHandler {
         if (!afterCall && !answered && !force) {
             synchronized(lock) { shownInSession = true }
             Notifications.showCallInfo(ctx, number, orders, afterCall = false, name = CallOverlay.contactNameCached(number))
+            // v1.57: pływająca ikonka rozwija się w kartę (powiadomienie zostaje jako zapas)
+            if (prefs.bubbleOn && Settings.canDrawOverlays(ctx)) {
+                if (!Bubble.isRunning) BubbleService.ensure(ctx)
+                Bubble.expand(ctx, number, orders, CallOverlay.contactNameCached(number))
+            }
             return
         }
         if (!afterCall) Notifications.cancelCallInfo(ctx)
