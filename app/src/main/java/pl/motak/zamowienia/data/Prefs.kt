@@ -187,6 +187,31 @@ class Prefs(context: Context) {
     var bubbleOn: Boolean
         get() = sp.getBoolean("bubbleOn", false)
         set(v) = sp.edit().putBoolean("bubbleOn", v).apply()
+    /** v1.58: opcje pływającej ikonki. */
+    var bubbleBanner: Boolean
+        get() = sp.getBoolean("bubbleBanner", true)
+        set(v) = sp.edit().putBoolean("bubbleBanner", v).apply()
+    var bubbleKeep: Boolean
+        get() = sp.getBoolean("bubbleKeep", true)
+        set(v) = sp.edit().putBoolean("bubbleKeep", v).apply()
+    /** Automatyczne zamknięcie paska po N min (0 = wył.). */
+    var bubbleAutoHideMin: Int
+        get() = sp.getInt("bubbleAutoHideMin", 0)
+        set(v) = sp.edit().putInt("bubbleAutoHideMin", v).apply()
+    var bubbleWindowAfterAnswer: Boolean
+        get() = sp.getBoolean("bubbleWindowAfterAnswer", false)
+        set(v) = sp.edit().putBoolean("bubbleWindowAfterAnswer", v).apply()
+    var bubbleWide: Boolean
+        get() = sp.getBoolean("bubbleWide", false)
+        set(v) = sp.edit().putBoolean("bubbleWide", v).apply()
+    /** Krycie paska w % (100/90/80/70). */
+    var bubbleAlpha: Int
+        get() = sp.getInt("bubbleAlpha", 100)
+        set(v) = sp.edit().putInt("bubbleAlpha", v).apply()
+    /** Rozmiar ikonki w dp (40/52/64). */
+    var bubbleSizeDp: Int
+        get() = sp.getInt("bubbleSizeDp", 52)
+        set(v) = sp.edit().putInt("bubbleSizeDp", v).apply()
     var bubbleRight: Boolean
         get() = sp.getBoolean("bubbleRight", true)
         set(v) = sp.edit().putBoolean("bubbleRight", v).apply()

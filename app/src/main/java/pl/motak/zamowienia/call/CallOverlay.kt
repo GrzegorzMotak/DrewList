@@ -65,6 +65,12 @@ object CallOverlay {
     /** Zamknięcie przyciskiem X. */
     fun close(context: Context) { userClosed = true; hide(context) }
 
+    /** v1.58: pasek z pływającej ikonki – położenie obok ikonki (null = zwykły pasek u góry). */
+    data class Anchor(val right: Boolean, val iconX: Int, val iconY: Int, val iconSize: Int, val widthPx: Int, val alpha: Float)
+    @Volatile var anchor: Anchor? = null
+    /** Okno to pasek z ikonki (nie zwykłe okno połączenia). */
+    val isBubbleBanner: Boolean get() = root != null && anchor != null && mode == MODE_BANNER
+
 
     fun hide(context: Context) {
         val v = root ?: return
@@ -91,11 +97,12 @@ object CallOverlay {
         val norm = PhoneUtils.normalize(number)
         // to samo okno dla tego samego numeru: nie twórz drugiego i nie kasuj wpisanych danych
         if (!force && root != null && shownNorm == norm && editing) return
+        val keepBanner = modeOverride == null && anchor != null && mode == MODE_BANNER && root != null
         hide(app)
         editing = false
         shownNorm = norm
         val ctx = ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault_DayNight)
-        val m = modeOverride ?: pl.motak.zamowienia.data.Prefs(app).callDisplay.takeIf { it == MODE_CENTER || it == MODE_BANNER } ?: MODE_SHEET
+        val m = (if (keepBanner) MODE_BANNER else null) ?: modeOverride ?: pl.motak.zamowienia.data.Prefs(app).callDisplay.takeIf { it == MODE_CENTER || it == MODE_BANNER } ?: MODE_SHEET
         mode = m
         // nazwa z kontaktów pobrana wcześniej w tle (bez zapytań na wątku UI)
         val built = if (m == MODE_BANNER) buildBanner(ctx, number, orders, afterCall, cachedName(number), history)
@@ -120,12 +127,22 @@ object CallOverlay {
             PixelFormat.TRANSLUCENT
         ).apply {
             when {
-                ringing -> { gravity = Gravity.TOP or Gravity.START; y = statusBar(app) + dp(app, 8) }
+                ringing && m != MODE_BANNER -> { gravity = Gravity.TOP or Gravity.START; y = statusBar(app) + dp(app, 8) }
                 m == MODE_CENTER -> { gravity = Gravity.CENTER; y = 0 }
+                m == MODE_BANNER && anchor != null -> {
+                    val an = anchor!!
+                    val sw = app.resources.displayMetrics.widthPixels; val sh = app.resources.displayMetrics.heightPixels
+                    gravity = Gravity.TOP or Gravity.START
+                    width = an.widthPx.coerceAtMost(sw)
+                    x = (if (an.right) an.iconX - width - dp(app, 4) else an.iconX + an.iconSize + dp(app, 4)).coerceIn(0, maxOf(0, sw - width))
+                    // na wysokości ikonki, ale nie w dolnej części ekranu (przyciski Odbierz/Odrzuć)
+                    y = an.iconY.coerceIn(statusBar(app) + dp(app, 4), maxOf(statusBar(app) + dp(app, 4), (sh * 0.62f).toInt() - dp(app, 90)))
+                    alpha = an.alpha
+                }
                 m == MODE_BANNER -> { gravity = Gravity.TOP or Gravity.START; y = statusBar(app) + dp(app, 6) }
                 else -> { gravity = Gravity.BOTTOM or Gravity.START; y = 0 } // panel od dołu
             }
-            x = 0
+            if (!(m == MODE_BANNER && anchor != null)) x = 0
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
         }
         wm(app).addView(view, lp)

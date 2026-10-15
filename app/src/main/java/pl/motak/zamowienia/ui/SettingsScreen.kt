@@ -301,6 +301,26 @@ fun SettingsScreen(vm: MainViewModel) {
                     bubble = on; vm.prefs.bubbleOn = on
                     if (on) pl.motak.zamowienia.call.BubbleService.ensure(ctx, unhide = true) else pl.motak.zamowienia.call.BubbleService.stop(ctx)
                 }
+                if (bubble) {
+                    SectionLabel("Pływająca ikonka")
+                    var bBanner by remember { mutableStateOf(vm.prefs.bubbleBanner) }
+                    var bKeep by remember { mutableStateOf(vm.prefs.bubbleKeep) }
+                    var bAfter by remember { mutableStateOf(vm.prefs.bubbleWindowAfterAnswer) }
+                    var bAuto by remember { mutableStateOf(vm.prefs.bubbleAutoHideMin) }
+                    var bWide by remember { mutableStateOf(vm.prefs.bubbleWide) }
+                    var bAlpha by remember { mutableStateOf(vm.prefs.bubbleAlpha) }
+                    var bSize by remember { mutableStateOf(vm.prefs.bubbleSizeDp) }
+                    SwitchRow("Pokaż pasek przy dzwonieniu", bBanner) { bBanner = it; vm.prefs.bubbleBanner = it }
+                    SwitchRow("Zostaw pasek po rozmowie (do zamknięcia)", bKeep) { bKeep = it; vm.prefs.bubbleKeep = it }
+                    SwitchRow("Po odebraniu otwórz także zwykłe okno", bAfter) { bAfter = it; vm.prefs.bubbleWindowAfterAnswer = it }
+                    BubbleChoice("Zamknij pasek automatycznie", listOf(0 to "wył.", 1 to "1 min", 5 to "5 min", 15 to "15 min"), bAuto) { bAuto = it; vm.prefs.bubbleAutoHideMin = it }
+                    BubbleChoice("Szerokość paska", listOf(0 to "wąski", 1 to "szeroki"), if (bWide) 1 else 0) { bWide = it == 1; vm.prefs.bubbleWide = bWide }
+                    BubbleChoice("Przezroczystość paska", listOf(100 to "0%", 90 to "10%", 80 to "20%", 70 to "30%"), bAlpha) { bAlpha = it; vm.prefs.bubbleAlpha = it }
+                    BubbleChoice("Rozmiar ikonki", listOf(40 to "mała", 52 to "średnia", 64 to "duża"), bSize) {
+                        bSize = it; vm.prefs.bubbleSizeDp = it
+                        pl.motak.zamowienia.call.BubbleService.stop(ctx); pl.motak.zamowienia.call.BubbleService.ensure(ctx, unhide = true)
+                    }
+                }
                 if (bubbleAsk) androidx.compose.material3.AlertDialog(onDismissRequest = { bubbleAsk = false },
                     title = { Text("Zgoda na wyświetlanie nad aplikacjami") },
                     text = { Text("Pływająca ikonka jest stale widoczna na ekranie i przy połączeniu pokazuje kartę klienta. Android wymaga zgody „Wyświetlanie nad innymi aplikacjami”. Po włączeniu wróć i włącz przełącznik ponownie.") },
@@ -980,6 +1000,20 @@ fun LabelsPlacement(bottom: Boolean, onChange: (Boolean) -> Unit) {
         Row(Modifier.fillMaxWidth().clickable { onChange(b) }, verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.RadioButton(selected = bottom == b, onClick = { onChange(b) })
             Text(label, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+/** v1.58: wybór jednej z kilku opcji (pływająca ikonka). */
+@Composable
+internal fun BubbleChoice(label: String, options: List<Pair<Int, String>>, value: Int, onPick: (Int) -> Unit) {
+    androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 4.dp)) {
+        Text(label, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+            options.forEach { (v, t) ->
+                if (v == value) androidx.compose.material3.Button(onClick = { onPick(v) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) { Text(t) }
+                else androidx.compose.material3.OutlinedButton(onClick = { onPick(v) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) { Text(t) }
+            }
         }
     }
 }

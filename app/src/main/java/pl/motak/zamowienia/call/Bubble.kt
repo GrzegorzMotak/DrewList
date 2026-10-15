@@ -110,7 +110,7 @@ object Bubble {
     private fun wm(ctx: Context) = ctx.applicationContext.getSystemService(WindowManager::class.java)
     private fun screenW(ctx: Context) = ctx.resources.displayMetrics.widthPixels
     private fun screenH(ctx: Context) = ctx.resources.displayMetrics.heightPixels
-    private fun size(ctx: Context) = dp(ctx, 52)
+    private fun size(ctx: Context) = dp(ctx, Prefs(ctx).bubbleSizeDp.coerceIn(36, 80))
     private fun overlayLp(w: Int, h: Int) = WindowManager.LayoutParams(w, h,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -161,7 +161,8 @@ object Bubble {
                             p.bubbleRight = right; p.bubbleY = lp.y
                         }
                     } else if (!longDone && e.actionMasked == MotionEvent.ACTION_UP) {
-                        if (card != null) collapse()
+                        if (CallOverlay.isBubbleBanner) CallOverlay.close(app)
+                        else if (card != null) collapse()
                         else runCatching { app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
                     }
                 }
@@ -210,10 +211,36 @@ object Bubble {
 
     // ---- karta przy dzwonieniu
     /** Dzwoni klient (po filtrze SIM): rozwiń ikonkę w kartę obok niej. */
-    fun expand(ctx: Context, number: String, orders: List<Order>, name: String?) = main.post {
+    fun expand(ctx: Context, number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?) = main.post {
         val app = ctx.applicationContext
         if (icon == null) attach(app)
-        main.post { showCard(app, number, orders, name) }
+        main.post { showBanner(app, number, orders, history) }
+    }
+
+    private val autoHide = Runnable { if (CallOverlay.isBubbleBanner) CallOverlay.hide(appRef ?: return@Runnable) }
+    private var appRef: Context? = null
+
+    /** v1.58: ten sam pasek co styl „mały pasek u góry”, ale obok ikonki. */
+    private fun showBanner(app: Context, number: String, orders: List<Order>, history: pl.motak.zamowienia.data.ClientHistory?) {
+        collapse()
+        val ic = icon ?: return
+        ic.visibility = View.VISIBLE; hidden = false
+        val ilp = iconLp ?: return
+        val p = Prefs(app)
+        val s = size(app)
+        val right = ilp.x + s / 2 > screenW(app) / 2
+        val w = if (p.bubbleWide) screenW(app) - s - dp(app, 8) else minOf(dp(app, 300), screenW(app) - s - dp(app, 8))
+        CallOverlay.anchor = CallOverlay.Anchor(right, ilp.x, ilp.y, s, w, p.bubbleAlpha.coerceIn(40, 100) / 100f)
+        runCatching { CallOverlay.show(app, number, orders, afterCall = false, history = history, modeOverride = CallOverlay.MODE_BANNER, force = true) }
+        appRef = app
+        main.removeCallbacks(autoHide)
+        val min = p.bubbleAutoHideMin
+        if (min > 0) main.postDelayed(autoHide, min * 60_000L)
+    }
+
+    /** Koniec rozmowy: zamknij pasek z ikonki, jeśli nie ma zostać. */
+    fun onCallEnded(ctx: Context) = main.post {
+        if (CallOverlay.isBubbleBanner && !Prefs(ctx).bubbleKeep) CallOverlay.hide(ctx.applicationContext)
     }
 
     fun collapse() {

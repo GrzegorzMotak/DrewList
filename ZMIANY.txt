@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.58 (versionCode 59)
+- Pływająca ikonka: przy dzwonieniu rozwija się w ten sam pasek co styl „mały pasek u góry” (wszystkie przyciski: gwiazdka, nawigacja, rozwinięcie do pełnego okna, zamknij) – na wysokości ikonki, obok niej, z dala od przycisków odbierania na dole. Pasek zostaje po rozmowie do zamknięcia (dotknięcie ikonki też zamyka).
+- Nowa sekcja ustawień „Pływająca ikonka”: pasek przy dzwonieniu (wł.), zostaw po rozmowie (wł.), zamknij automatycznie po 1/5/15 min (wył.), po odebraniu otwórz także zwykłe okno (wył.), szerokość wąski/szeroki, przezroczystość, rozmiar ikonki.
+
 v1.57 (versionCode 58)
 - Pływająca ikonka (Ustawienia → Połączenia, domyślnie wyłączona): okrągła ikonka DrewList stale na ekranie (usługa z cichym powiadomieniem „DrewList działa”). Przeciąganie, przyklejanie do krawędzi, zapamiętane położenie; dotknięcie otwiera aplikację; przytrzymanie lub upuszczenie na „✕” na dole ukrywa ją do następnego połączenia / otwarcia aplikacji. Uruchamiana po restarcie telefonu.
 - Przy dzwonieniu (po filtrze SIM) ikonka rozwija się obok siebie w małą kartę: klient, ostrzeżenie, VIP, otwarte zamówienia z terminami; ✕ / dotknięcie ikonki zwija; po odebraniu lub zakończeniu rozmowy zwija się sama. Powiadomienie heads-up zostaje jako zapas. Przy wyłączonej ikonce – jak w v1.56.

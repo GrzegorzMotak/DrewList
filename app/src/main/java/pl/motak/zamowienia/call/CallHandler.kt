@@ -147,7 +147,14 @@ object CallHandler {
         val data = synchronized(lock) { answered = true; ringData?.takeIf { sessionNumber == PhoneUtils.normalize(it.first) } } ?: return
         scope.launch {
             // v1.56: w trakcie dzwonienia tylko powiadomienie; po odebraniu – okno jak przed v1.51
-            Bubble.collapseAsync()
+            // v1.58: pasek z ikonki zostaje; zwykłe okno po odebraniu tylko gdy włączone w ustawieniach
+            if (CallOverlay.isBubbleBanner) {
+                Notifications.cancelCallInfo(ctx)
+                if (!Prefs(ctx).bubbleWindowAfterAnswer) return@launch
+                CallOverlay.anchor = null
+                presentWindow(ctx, data.first, data.second, afterCall = false, history = data.third)
+                return@launch
+            }
             if (CallOverlay.isShowing) { Notifications.cancelCallInfo(ctx); return@launch }
             if (CallOverlay.userClosed || LockCall.isLocked(ctx)) return@launch
             Log.d(TAG, "answered – show window")
@@ -172,7 +179,7 @@ object CallHandler {
         unregisterUnlock(ctx)
         scope.launch {
             Notifications.cancelCallInfo(ctx) // zapasowe powiadomienie z czasu dzwonienia
-            Bubble.collapseAsync()
+            Bubble.onCallEnded(ctx)
             if (prefs.closeOverlayAfterCall) {
                 CallOverlay.hide(ctx)
                 LockCall.dismiss(ctx)
@@ -242,9 +249,9 @@ object CallHandler {
             synchronized(lock) { shownInSession = true }
             Notifications.showCallInfo(ctx, number, orders, afterCall = false, name = CallOverlay.contactNameCached(number))
             // v1.57: pływająca ikonka rozwija się w kartę (powiadomienie zostaje jako zapas)
-            if (prefs.bubbleOn && Settings.canDrawOverlays(ctx)) {
+            if (prefs.bubbleOn && prefs.bubbleBanner && Settings.canDrawOverlays(ctx)) {
                 if (!Bubble.isRunning) BubbleService.ensure(ctx)
-                Bubble.expand(ctx, number, orders, CallOverlay.contactNameCached(number))
+                Bubble.expand(ctx, number, orders, history)
             }
             return
         }
@@ -253,6 +260,7 @@ object CallHandler {
     }
 
     private fun presentWindow(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, history: ClientHistory?) {
+        CallOverlay.anchor = null
         val mode = Prefs(ctx).callDisplay
         synchronized(lock) { shownInSession = true }
         if (mode != "notification" && Settings.canDrawOverlays(ctx)) {
