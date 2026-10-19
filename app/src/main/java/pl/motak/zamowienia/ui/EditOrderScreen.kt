@@ -322,9 +322,24 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         addrSugg = nums.take(2).flatMap { n -> vm.clientHistory(n)?.addressSuggestions.orEmpty() }.distinctBy { it.lowercase() }.take(8)
     }
 
+    // v1.62: podpowiedzi po imieniu / nazwisku wpisanym w uwagach (lub opisie „inne”) – numery i adresy z historii
+    var nameDocs by remember { mutableStateOf<List<pl.motak.zamowienia.data.NameMatch.Doc>?>(null) }
+    var nameSugg by remember { mutableStateOf(pl.motak.zamowienia.data.NameMatch.Result(emptyList(), emptyList())) }
+    LaunchedEffect(form.notes, form.innerDesc, form.note, ready) {
+        if (!ready) return@LaunchedEffect
+        val q = listOf(form.notes, form.innerDesc, form.note).joinToString(" ")
+        if (pl.motak.zamowienia.data.NameMatch.tokens(q).isEmpty()) { nameSugg = pl.motak.zamowienia.data.NameMatch.Result(emptyList(), emptyList()); return@LaunchedEffect }
+        kotlinx.coroutines.delay(400)
+        val docs = nameDocs ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            pl.motak.zamowienia.data.AppDatabase.get(vm.getApplication<android.app.Application>()).orders().all().map { pl.motak.zamowienia.data.NameMatch.docOf(it) }
+        }.also { nameDocs = it }
+        nameSugg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { pl.motak.zamowienia.data.NameMatch.match(q, docs, excludeLocalId = id) }
+    }
+
     EditOrderContent(
         isNew = id == null,
-        addressSuggestions = addrSugg,
+        addressSuggestions = (addrSugg + nameSugg.addresses).distinctBy { pl.motak.zamowienia.data.NameMatch.fold(it.trim()) },
+        phoneSuggestions = nameSugg.phones,
         client = client,
         allOrders = allOpen, excludeId = id, onToggleWorkingDay = { vm.toggleWorkingDay(it) },
         addressAuto = autoAddress != null && form.address == autoAddress,
@@ -415,6 +430,7 @@ fun EditOrderContent(
     defaultVehicle: pl.motak.zamowienia.data.DeliveryCar = pl.motak.zamowienia.data.DeliveryCar.SMALL, vehicleWarn: Boolean = true,
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
     addressSuggestions: List<String> = emptyList(),
+    phoneSuggestions: List<pl.motak.zamowienia.data.NameMatch.Phone> = emptyList(),
 ) {
     var offDayWarning by remember { mutableStateOf<String?>(null) }
     var showDate by remember { mutableStateOf(false) }
@@ -562,6 +578,21 @@ fun EditOrderContent(
                 icon = Icons.Default.Phone, addDescription = "Dodaj kolejny numer",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
+            // v1.62: numery klientów pasujących do imienia / nazwiska z uwag – dotknięcie dopisuje numer w pierwszym wolnym miejscu
+            val curPh = PhoneUtils.splitNumbers(form.phone).mapNotNull { PhoneUtils.normalize(it) }
+            val phSugg = phoneSuggestions.filter { (PhoneUtils.normalize(it.phone) ?: it.phone) !in curPh }
+            if (phSugg.isNotEmpty() && curPh.size < 4) {
+                Text("Klient o tym nazwisku:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    phSugg.forEach { p ->
+                        androidx.compose.material3.SuggestionChip(onClick = {
+                            val typed = PhoneUtils.splitNumbers(form.phone)
+                            form.phone = (typed + p.phone).take(4).joinToString(", ") { PhoneUtils.pretty(it) }
+                        }, label = { Text(PhoneUtils.pretty(p.phone) + "  •  " + p.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                            icon = { Icon(Icons.Default.Phone, null, Modifier.size(16.dp)) })
+                    }
+                }
+            }
             client?.let { ClientSuggestionCard(it, onRepeat) }
             val derived = if (form.address.isBlank()) NotesFields.address(form.notes) else null
             MultiRowField(
@@ -575,13 +606,14 @@ fun EditOrderContent(
             // v1.62: poprzednie adresy klienta – dotknięcie wpisuje adres jako podstawowy (pozostałe adresy zostają)
             val curAddrs = NotesFields.splitAddresses(form.address).map { it.trim().lowercase() }
             val sugg = addressSuggestions.filter { it.trim().lowercase() !in curAddrs }
-            if (sugg.isNotEmpty()) {
-                Text("Poprzednie adresy klienta:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (sugg.isNotEmpty() && NotesFields.splitAddresses(form.address).size < 4) {
+                Text("Adresy klienta:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     sugg.forEach { a ->
                         androidx.compose.material3.SuggestionChip(onClick = {
-                            val rest = NotesFields.splitAddresses(form.address).drop(1)
-                            form.address = NotesFields.joinAddresses(listOf(a) + rest)
+                            // nic nie nadpisuje: pierwsze wolne miejsce (puste pole → adres podstawowy, inaczej kolejny adres)
+                            val cur = NotesFields.splitAddresses(form.address)
+                            if (cur.size < 4) form.address = NotesFields.joinAddresses(cur + a)
                         }, label = { Text(a, maxLines = 2) }, icon = { Icon(Icons.Default.LocationOn, null, Modifier.size(16.dp)) })
                     }
                 }
