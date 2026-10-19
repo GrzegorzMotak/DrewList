@@ -42,6 +42,12 @@ data class HistoryEntry(
     enum class Kind { OPEN, DONE, CANCELLED }
 }
 
+/** v1.62: podpowiedzi adresów z historii (entries – najnowsze pierwsze). */
+fun suggestAddresses(entries: List<HistoryEntry>, max: Int = 8): List<String> =
+    entries.asSequence().flatMap { e -> (e.addresses.ifEmpty { listOfNotNull(e.address) }).asSequence() + listOfNotNull(e.address).asSequence() }
+        .flatMap { NotesFields.splitAddresses(it).asSequence() }.map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase() }.take(max).toList()
+
 /** Historia klienta: wszystkie listy, także zrealizowane i usunięte w Google (statystyki). */
 data class ClientHistory(val phone: String, val entries: List<HistoryEntry>, val prices: Prices? = null) {
     private val unpaid get() = entries.filter { it.payLater && it.kind != HistoryEntry.Kind.CANCELLED }
@@ -64,6 +70,8 @@ data class ClientHistory(val phone: String, val entries: List<HistoryEntry>, val
     val last: HistoryEntry? get() = entries.firstOrNull { it.kind != HistoryEntry.Kind.CANCELLED }
     val lastAddress: String? get() = entries.firstNotNullOfOrNull { it.address?.takeIf { a -> a.isNotBlank() } }
     val isEmpty: Boolean get() = entries.isEmpty()
+    /** v1.62: wszystkie dotychczasowe adresy klienta – najnowsze pierwsze, bez powtórzeń (wielkość liter / spacje bez znaczenia). */
+    val addressSuggestions: List<String> get() = suggestAddresses(entries)
 
     /** "Ostatnio: 10mp 25cm (12.05.2026)" */
     fun lastLabel(): String? = last?.let { e -> "Ostatnio: ${e.title.ifBlank { "(bez tytułu)" }}" + (e.date?.let { " (${fmt(it)})" } ?: "") }

@@ -312,8 +312,19 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         client = if (h == null && name == null && !Blacklist.isListed(vm.getApplication<android.app.Application>(), n)) null else ClientSuggestion(name, h, n)
     }
 
+    // v1.62: podpowiedzi poprzednich adresów dla wpisanego numeru (nowe i edycja); odświeżane przy zmianie numeru, nic nie nadpisują same
+    var addrSugg by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(form.phone, ready) {
+        if (!ready) return@LaunchedEffect
+        val nums = PhoneUtils.splitNumbers(form.phone)
+        if (nums.isEmpty()) { addrSugg = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(350)
+        addrSugg = nums.take(2).flatMap { n -> vm.clientHistory(n)?.addressSuggestions.orEmpty() }.distinctBy { it.lowercase() }.take(8)
+    }
+
     EditOrderContent(
         isNew = id == null,
+        addressSuggestions = addrSugg,
         client = client,
         allOrders = allOpen, excludeId = id, onToggleWorkingDay = { vm.toggleWorkingDay(it) },
         addressAuto = autoAddress != null && form.address == autoAddress,
@@ -403,6 +414,7 @@ fun EditOrderContent(
     distText: String? = null, canAddSurcharge: Boolean = false, onAddSurcharge: () -> Unit = {},
     defaultVehicle: pl.motak.zamowienia.data.DeliveryCar = pl.motak.zamowienia.data.DeliveryCar.SMALL, vehicleWarn: Boolean = true,
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
+    addressSuggestions: List<String> = emptyList(),
 ) {
     var offDayWarning by remember { mutableStateOf<String?>(null) }
     var showDate by remember { mutableStateOf(false) }
@@ -560,6 +572,20 @@ fun EditOrderContent(
                 supporting = { n -> if (n == 0 && addressAuto) "Z poprzedniego zamówienia klienta" else null },
                 placeholder = { n -> if (n == 0) derived?.let { "z uwag: $it" } else null },
             )
+            // v1.62: poprzednie adresy klienta – dotknięcie wpisuje adres jako podstawowy (pozostałe adresy zostają)
+            val curAddrs = NotesFields.splitAddresses(form.address).map { it.trim().lowercase() }
+            val sugg = addressSuggestions.filter { it.trim().lowercase() !in curAddrs }
+            if (sugg.isNotEmpty()) {
+                Text("Poprzednie adresy klienta:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    sugg.forEach { a ->
+                        androidx.compose.material3.SuggestionChip(onClick = {
+                            val rest = NotesFields.splitAddresses(form.address).drop(1)
+                            form.address = NotesFields.joinAddresses(listOf(a) + rest)
+                        }, label = { Text(a, maxLines = 2) }, icon = { Icon(Icons.Default.LocationOn, null, Modifier.size(16.dp)) })
+                    }
+                }
+            }
             if (distText != null) {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     androidx.compose.material3.AssistChip(onClick = {}, label = { Text(distText) },

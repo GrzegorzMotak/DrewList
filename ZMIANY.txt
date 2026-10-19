@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.62 (versionCode 63)
+- Opis VIP (np. „teść”) wyświetlany jako osobna plakietka w tym samym stylu co dane faktury („FV: Firma • NIP”) – na kafelkach, w oknie połączenia, na ekranie blokady i w historii klienta. W pasku przy połączeniu (i pływającej ikonce) dodatkowo linia „VIP opis • FV: Firma • NIP”.
+- Formularz zamówienia (nowe i edycja): pod polem adresu podpowiedzi poprzednich adresów klienta dla wpisanego numeru (z historii zamówień, najnowsze pierwsze, bez powtórzeń). Dotknięcie wpisuje adres jako podstawowy; lista odświeża się po zmianie numeru. W edycji wpisany adres nie jest nadpisywany automatycznie.
+
 v1.61 (versionCode 62)
 - „Wyłącz aplikację” (menu główne oraz przycisk w powiadomieniu „DrewList działa”): zatrzymuje pływającą ikonkę, informacje przy połączeniach, synchronizację, kopie i przypomnienia, usuwa powiadomienia i zamyka okna. Nic nie działa w tle, aż do ponownego otwarcia aplikacji – wtedy wszystko wraca samo („DrewList włączony”).
 - Kasa → Wydatki: wydatek z saszetki (kwota + opis, data automatycznie), lista po dniach z sumami, edycja i usuwanie z potwierdzeniem. Wydatki odejmowane od saszetki, widoczne w rozliczeniu i w SMS („Wydatki: -150 zł (przegląd)”). Zerowane razem z „Saszetka rozliczona”.

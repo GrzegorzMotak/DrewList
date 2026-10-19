@@ -1412,6 +1412,16 @@ object CallOverlay {
             }
             textSize = 13f; setTextColor(if (first != null) pal.accentText else pal.sub); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
+        // v1.62: VIP (z opisem) i dane faktury pierwszego zamówienia – ten sam styl
+        if (first != null) {
+            val tags = listOfNotNull(
+                if (NotesFields.isVip(first.notes)) "VIP" + (NotesFields.vipDesc(first.notes)?.trim()?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "") else null,
+                NotesFields.doc(first.notes)?.label)
+            if (tags.isNotEmpty()) texts.addView(TextView(ctx).apply {
+                text = tags.joinToString("  •  "); textSize = 12f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(0xFFFF9800.toInt()); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            })
+        }
         // v1.55: termin każdego otwartego zamówienia (zaległe na czerwono)
         openOrders.take(4).forEach { o ->
             val (t, late) = Format.dueStatus(o.due)
@@ -1736,10 +1746,13 @@ object CallOverlay {
             if (!vipNow && priceNow == null && docNow == null && delNow == null) return@run
             val orange = 0xFFFF9800.toInt()
             fun vipView() = TextView(ctx).apply {
-                text = NotesFields.vipDesc(o.notes)?.let { d -> android.text.SpannableString("VIP " + d.trim()).apply { setSpan(android.text.style.AbsoluteSizeSpan(12, true), 4, length, 0) } } ?: "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
+                text = "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
                 val vc = NotesFields.vipColor(o.notes); setTextColor(vc.fgInt)
                 background = rounded(ctx, vc.argbInt, 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
             }
+            // v1.62: opis VIP jak dane faktury (ten sam chip co dokument)
+            val vipDescNow = NotesFields.vipDesc(o.notes)?.trim()?.takeIf { it.isNotEmpty() && vipNow }
+            fun vipDescView() = chip(ctx, vipDescNow.orEmpty(), orange, 0x2EFF9800)
             fun priceView() = chip(ctx, pl.motak.zamowienia.data.Settlement.fmtZl(priceNow ?: 0.0), orange, 0x2EFF9800)
             fun delView() = chip(ctx, NotesFields.deliveryLabel(delNow ?: 0.0), orange, 0x2EFF9800)
             fun docView() = chip(ctx, docNow!!.label, orange, 0x2EFF9800).apply {
@@ -1752,6 +1765,7 @@ object CallOverlay {
             val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(ctx, 8) } }
             if (bottom) {
                 if (vipNow) addChip(vipView().also { it.layoutParams = lp() })
+                if (vipDescNow != null) addChip(vipDescView())
                 if (docNow != null) addChip(docView())
                 if (priceNow != null) addChip(priceView())
                 if (delNow != null) addChip(delView())
@@ -1759,7 +1773,7 @@ object CallOverlay {
                 // kolejno: VIP, dokument, cena + dostawa – każda grupa w osobnej linii, nic nie jest ucinane
                 val rowTop = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(ctx, 4)) }
                 fun line() = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(ctx, 4)) }
-                if (vipNow) rowTop.addView(line().also { it.addView(vipView(), lp()) })
+                if (vipNow) rowTop.addView(line().also { it.addView(vipView(), lp()); if (vipDescNow != null) it.addView(vipDescView(), lp()) })
                 if (docNow != null) rowTop.addView(line().also { it.addView(docView(), lp()) })
                 if (priceNow != null || delNow != null) rowTop.addView(line().also { l -> if (priceNow != null) l.addView(priceView(), lp()); if (delNow != null) l.addView(delView(), lp()) })
                 box.addView(rowTop, 0)
