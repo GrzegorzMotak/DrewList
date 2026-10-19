@@ -150,14 +150,14 @@ fun DocChip(doc: pl.motak.zamowienia.data.DocInfo, modifier: Modifier = Modifier
     TonalChip(doc.label, VipOrange, VipOrange.copy(alpha = 0.18f), null, m, maxLines = 2, compact = true) // przy wąskim kafelku NIP przechodzi do 2. linii
 }
 
-/** Etykieta „VIP”; v1.62: opis VIP obok jako osobna plakietka w stylu danych faktury („FV: Firma • NIP”). */
+/** v1.62: nagłówek „★ VIP” (pogrubiony, w kolorze VIP), pod nim opis w stylu danych faktury („FV: Firma • NIP”). */
 @Composable
 fun VipBadge(modifier: Modifier = Modifier, desc: String? = null, color: pl.motak.zamowienia.data.VipColor = pl.motak.zamowienia.data.VipColor.ORANGE) {
-    Box(modifier.clip(RoundedCornerShape(50)).background(Color(color.argb)).padding(horizontal = 12.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
-        Text("VIP", color = Color(color.fgArgb), fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+    androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("★ VIP", color = Color(color.argb), fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
             style = MaterialTheme.typography.titleMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp)))
+        desc?.trim()?.takeIf { it.isNotEmpty() }?.let { VipDescChip(it) }
     }
-    desc?.trim()?.takeIf { it.isNotEmpty() }?.let { VipDescChip(it) }
 }
 
 /** v1.62: opis VIP – ta sama czcionka, rozmiar i kolory co etykieta dokumentu (DocChip). */

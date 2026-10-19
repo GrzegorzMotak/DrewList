@@ -1412,15 +1412,20 @@ object CallOverlay {
             }
             textSize = 13f; setTextColor(if (first != null) pal.accentText else pal.sub); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
-        // v1.62: VIP (z opisem) i dane faktury pierwszego zamówienia – ten sam styl
+        // v1.62: „★ VIP” jako nagłówek (kolor VIP), pod nim opis VIP i dane faktury w stylu linii „FV: Firma • NIP”
         if (first != null) {
-            val tags = listOfNotNull(
-                if (NotesFields.isVip(first.notes)) "VIP" + (NotesFields.vipDesc(first.notes)?.trim()?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "") else null,
-                NotesFields.doc(first.notes)?.label)
-            if (tags.isNotEmpty()) texts.addView(TextView(ctx).apply {
-                text = tags.joinToString("  •  "); textSize = 12f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(0xFFFF9800.toInt()); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            if (NotesFields.isVip(first.notes)) texts.addView(TextView(ctx).apply {
+                text = "★ VIP"; textSize = 14f; typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                setTextColor(NotesFields.vipColor(first.notes).argbInt); maxLines = 1
             })
+            val tags = listOfNotNull(
+                NotesFields.vipDesc(first.notes)?.trim()?.takeIf { it.isNotEmpty() && NotesFields.isVip(first.notes) },
+                NotesFields.doc(first.notes)?.label)
+            tags.forEach { t -> texts.addView(TextView(ctx).apply {
+                text = t; textSize = 12f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(0xFFFF9800.toInt()); background = rounded(ctx, 0x2EFF9800, 8); setPadding(dp(ctx, 8), dp(ctx, 2), dp(ctx, 8), dp(ctx, 3))
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 2) }) }
         }
         // v1.55: termin każdego otwartego zamówienia (zaległe na czerwono)
         openOrders.take(4).forEach { o ->
@@ -1746,9 +1751,9 @@ object CallOverlay {
             if (!vipNow && priceNow == null && docNow == null && delNow == null) return@run
             val orange = 0xFFFF9800.toInt()
             fun vipView() = TextView(ctx).apply {
-                text = "VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(0xFF1A1000.toInt())
-                val vc = NotesFields.vipColor(o.notes); setTextColor(vc.fgInt)
-                background = rounded(ctx, vc.argbInt, 20); setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 12), dp(ctx, 3))
+                // v1.62: nagłówek „★ VIP” pogrubiony w kolorze VIP (bez tła), opis pod spodem jak dane faktury
+                text = "★ VIP"; textSize = 16f; typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                setTextColor(NotesFields.vipColor(o.notes).argbInt)
             }
             // v1.62: opis VIP jak dane faktury (ten sam chip co dokument)
             val vipDescNow = NotesFields.vipDesc(o.notes)?.trim()?.takeIf { it.isNotEmpty() && vipNow }
@@ -1764,8 +1769,12 @@ object CallOverlay {
             val bottom = labelsBottomForTest ?: pl.motak.zamowienia.data.Prefs(ctx).labelsBottom
             val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(ctx, 8) } }
             if (bottom) {
-                if (vipNow) addChip(vipView().also { it.layoutParams = lp() })
-                if (vipDescNow != null) addChip(vipDescView())
+                if (vipNow) addChip(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(vipView())
+                    if (vipDescNow != null) addView(vipDescView(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 3) })
+                    layoutParams = lp()
+                })
                 if (docNow != null) addChip(docView())
                 if (priceNow != null) addChip(priceView())
                 if (delNow != null) addChip(delView())
@@ -1773,7 +1782,8 @@ object CallOverlay {
                 // kolejno: VIP, dokument, cena + dostawa – każda grupa w osobnej linii, nic nie jest ucinane
                 val rowTop = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(ctx, 4)) }
                 fun line() = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(ctx, 4)) }
-                if (vipNow) rowTop.addView(line().also { it.addView(vipView(), lp()); if (vipDescNow != null) it.addView(vipDescView(), lp()) })
+                if (vipNow) rowTop.addView(line().also { it.addView(vipView(), lp()) })
+                if (vipDescNow != null) rowTop.addView(line().also { it.addView(vipDescView(), lp()) })
                 if (docNow != null) rowTop.addView(line().also { it.addView(docView(), lp()) })
                 if (priceNow != null || delNow != null) rowTop.addView(line().also { l -> if (priceNow != null) l.addView(priceView(), lp()); if (delNow != null) l.addView(delView(), lp()) })
                 box.addView(rowTop, 0)
