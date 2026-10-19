@@ -366,11 +366,12 @@ fun OrderListContent(
         },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // jeden przycisk: strzałka w dół (na koniec listy) → przy końcu zmienia się w strzałkę w górę (na początek)
-            val atEnd = !curList.canScrollForward
+            // v1.62: dwa małe przyciski jeden nad drugim: ⬆ na początek, ⬇ na koniec; widoczny tylko ten, który ma sens
             if (curList.canScrollForward || curList.canScrollBackward) {
-                if (atEnd) JumpFab(Icons.Default.KeyboardArrowUp, "Na początek listy") { scope.launch { curList.animateScrollToItem(0) } }
-                else JumpFab(Icons.Default.KeyboardArrowDown, "Na koniec listy") { scope.launch { curList.animateScrollToItem((curList.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) } }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (curList.canScrollBackward) JumpFab(Icons.Default.KeyboardArrowUp, "Na początek listy") { scope.launch { curList.animateScrollToItem(0) } }
+                    if (curList.canScrollForward) JumpFab(Icons.Default.KeyboardArrowDown, "Na koniec listy") { scope.launch { curList.animateScrollToItem((curList.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) } }
+                }
             }
             ExtendedFloatingActionButton(
                 onClick = { onAdd(currentId) },
