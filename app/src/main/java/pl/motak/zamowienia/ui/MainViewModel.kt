@@ -351,8 +351,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleDone(order: Order) {
         viewModelScope.launch {
-            repo.setCompleted(order, !order.isCompleted)
-            if (!order.isCompleted) askInvoice(order.copy(status = Order.STATUS_DONE))
+            val completing = !order.isCompleted
+            try { repo.setCompleted(order, completing) } catch (e: Exception) { message("Nie udało się zapisać"); return@launch }
+            if (completing) {
+                askInvoice(order.copy(status = Order.STATUS_DONE))
+                if (prefs.mapAfterDone) pl.motak.zamowienia.call.Actions.showOnMap(getApplication(), pl.motak.zamowienia.data.NotesFields.address(order.notes))
+            }
         }
     }
 

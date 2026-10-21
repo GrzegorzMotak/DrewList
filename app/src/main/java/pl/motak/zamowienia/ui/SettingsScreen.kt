@@ -281,6 +281,8 @@ fun SettingsScreen(vm: MainViewModel) {
                 doneModeLabel(p.doneMode) + " • " + (if (p.haptics) "wibracje" else "bez wibracji"),
                 Icons.Default.CheckCircle, iconColor = SectionColors.Green) {
                 ListBehaviorOptions(p.doneMode, p.haptics, onMode = { vm.prefs.doneMode = it }, onHaptics = { vm.prefs.haptics = it })
+                var mapDone by remember { mutableStateOf(vm.prefs.mapAfterDone) }
+                SwitchRow("Otwieraj mapę po oznaczeniu jako zrealizowane", mapDone) { mapDone = it; vm.prefs.mapAfterDone = it }
             }
 
             // ---- połączenia

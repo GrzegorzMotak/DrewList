@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.64 (versionCode 65)
+- Ustawienia → Lista zamówień: nowa opcja „Otwieraj mapę po oznaczeniu jako zrealizowane” (domyślnie wyłączona). Po oznaczeniu kafelka jako zrealizowany (i udanym zapisie) automatycznie otwiera się aplikacja map z adresem zamówienia (geo:), a gdy jej brak – Google Maps w przeglądarce. Zamówienie bez adresu – nic się nie otwiera. Cofnięcie realizacji nie otwiera mapy.
+
 v1.63 (versionCode 64)
 - Kalendarz: obciążenie dnia (mp, kolory, przeważająca długość, liczba zamówień) liczone tylko z niezrealizowanych zamówień. Zrealizowane (także przed terminem) i rezygnacje się nie liczą – dzień zwalnia się od razu. Dni tylko ze zrealizowanymi zachowują przyciemniony wygląd, bez obciążenia.
 - Lista pod kalendarzem dla wybranego dnia: otwarte zamówienia normalnie, zrealizowane w zwijanej sekcji „Zrealizowane (N)” (domyślnie zwinięta).

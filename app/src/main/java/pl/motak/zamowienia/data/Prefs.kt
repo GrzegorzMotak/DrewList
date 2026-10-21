@@ -180,6 +180,10 @@ class Prefs(context: Context) {
     var labelsBottom: Boolean
         get() = sp.getString("labels_pos", "top") == "bottom"
         set(v) = sp.edit().putString("labels_pos", if (v) "bottom" else "top").apply()
+    /** v1.64: po oznaczeniu kafelka jako zrealizowany otwórz mapę z adresem (domyślnie wyłączone). */
+    var mapAfterDone: Boolean
+        get() = sp.getBoolean("mapAfterDone", false)
+        set(v) = sp.edit().putBoolean("mapAfterDone", v).apply()
     var showKm: Boolean
         get() = sp.getBoolean("showKm", true)
         set(v) = sp.edit().putBoolean("showKm", v).apply()
