@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.63 (versionCode 64)
+- Kalendarz: obciążenie dnia (mp, kolory, przeważająca długość, liczba zamówień) liczone tylko z niezrealizowanych zamówień. Zrealizowane (także przed terminem) i rezygnacje się nie liczą – dzień zwalnia się od razu. Dni tylko ze zrealizowanymi zachowują przyciemniony wygląd, bez obciążenia.
+- Lista pod kalendarzem dla wybranego dnia: otwarte zamówienia normalnie, zrealizowane w zwijanej sekcji „Zrealizowane (N)” (domyślnie zwinięta).
+
 v1.62 (versionCode 63)
 - VIP: nagłówek „★ VIP” (pogrubiony, w kolorze VIP), a pod nim w osobnej linii opis VIP (np. „teść”) w tym samym stylu co dane faktury („FV: Firma • NIP”) – na kafelkach, w oknie połączenia, na ekranie blokady, w historii klienta oraz w pasku przy połączeniu / pływającej ikonce (tam także linia z danymi faktury).
 - Formularz zamówienia (nowe i edycja): pod polem adresu podpowiedzi poprzednich adresów klienta dla wpisanego numeru (z historii zamówień, najnowsze pierwsze, bez powtórzeń). Dotknięcie wpisuje adres w pierwsze wolne miejsce (puste pole → adres podstawowy, inaczej kolejny adres); lista odświeża się po zmianie numeru. Wpisane adresy nigdy nie są nadpisywane.

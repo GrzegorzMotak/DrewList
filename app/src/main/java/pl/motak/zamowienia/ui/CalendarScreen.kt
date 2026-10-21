@@ -56,7 +56,7 @@ class CalData(val dayLoad: Map<LocalDate, Double>, val openByDay: Map<LocalDate,
             val doneBy = done.filter { it.isCompleted && !it.deleted && !it.isCancelled }
                 .mapNotNull { o -> OrderGroups.completedAt(o)?.let { it to o } }.groupBy({ it.first }, { it.second })
             val load = HashMap<LocalDate, Double>(Capacity.loadByDay(open))
-            doneBy.forEach { (d, l) -> load[d] = (load[d] ?: 0.0) + l.sumOf { Capacity.mpOf(it.title) } }
+            // v1.63: obciążenie tylko z otwartych zamówień – zrealizowane (także przed terminem) zwalniają dzień
             return CalData(load, openBy, doneBy, Capacity.lengthsByDay(open))
         }
     }
@@ -121,7 +121,9 @@ fun CalendarContent(
     // podsumowanie miesiąca: zaplanowane (otwarte z terminem w miesiącu) i zrealizowane (wg daty realizacji)
     val planned = remember(data, month) { data.openByDay.filterKeys { YearMonth.from(it) == month }.values.flatten() }
     val delivered = remember(data, month) { data.doneByDay.filterKeys { YearMonth.from(it) == month }.values.flatten() }
-    val dayOrders = day?.let { (data.openByDay[it] ?: emptyList()) + (data.doneByDay[it] ?: emptyList()) } ?: emptyList()
+    val dayOrders = day?.let { data.openByDay[it] ?: emptyList() } ?: emptyList()
+    val dayDone = day?.let { data.doneByDay[it] ?: emptyList() } ?: emptyList()
+    var doneOpen by remember(day) { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -138,7 +140,7 @@ fun CalendarContent(
                         onTap = { day = it }, onLong = onToggleWorking, loadOverride = data.dayLoad, holiday = { prefs.holidayName(it) }, lengthsOverride = data.dayLengths, doneDays = remember(data) { data.doneByDay.keys - data.openByDay.keys })
                     Spacer(Modifier.height(12.dp))
                     LoadLegend()
-                    Text("Liczba w kratce = mp zaplanowane + zrealizowane tego dnia (limit ${Stats.fmtNum(prefs.limit)}) • przytrzymaj dzień = praca / wolne",
+                    Text("Liczba w kratce = mp zaplanowane (tylko niezrealizowane) (limit ${Stats.fmtNum(prefs.limit)}) • przytrzymaj dzień = praca / wolne",
                         Modifier.padding(top = 6.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // podsumowanie miesiąca
                     Surface(Modifier.fillMaxWidth().padding(top = 12.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -154,7 +156,7 @@ fun CalendarContent(
                         Text(OrderGroups.dayLabel(d) + " • " + qtyText(Stats.qtySum(dayOrders)) + " (${dayOrders.size})",
                             Modifier.padding(top = 16.dp, bottom = 6.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Capacity.lengthBreakdown(data.dayLengths[d])?.let { Text("Długości: $it", Modifier.padding(bottom = 6.dp), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        if (dayOrders.isEmpty()) Text("Brak zamówień tego dnia.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (dayOrders.isEmpty()) Text(if (dayDone.isEmpty()) "Brak zamówień tego dnia." else "Brak zamówień do realizacji.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         dayOrders.forEachIndexed { i, o ->
                             androidx.compose.runtime.key(o.localId) {
                                 SwipeableOrderCard(
@@ -163,6 +165,22 @@ fun CalendarContent(
                                     onCancel = { c -> if (c) cancelTarget = o else onCancel(o, false) },
                                     onDelete = { deleteTarget = o }, onStar = { onStar(o) },
                                 )
+                            }
+                        }
+                        // v1.63: zrealizowane w zwijanej sekcji (domyślnie zwinięta)
+                        if (dayDone.isNotEmpty()) {
+                            androidx.compose.material3.TextButton(onClick = { doneOpen = !doneOpen }, modifier = Modifier.padding(top = 8.dp)) {
+                                Text((if (doneOpen) "▾ " else "▸ ") + "Zrealizowane (${dayDone.size})", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (doneOpen) dayDone.forEachIndexed { i, o ->
+                                androidx.compose.runtime.key("done", o.localId) {
+                                    SwipeableOrderCard(
+                                        o, first = i == 0, last = i == dayDone.lastIndex, listName = null,
+                                        onClick = { onOpen(o) }, onToggle = { onToggleDone(o) }, onCall = onCall,
+                                        onCancel = { c -> if (c) cancelTarget = o else onCancel(o, false) },
+                                        onDelete = { deleteTarget = o }, onStar = { onStar(o) },
+                                    )
+                                }
                             }
                         }
                     }
