@@ -108,6 +108,7 @@ object Bubble {
     private var content: FrameLayout? = null
     private var lp: WindowManager.LayoutParams? = null
     private var trash: View? = null
+    @Volatile private var dragging = false
     @Volatile private var hidden = false
     @Volatile var isExpanded = false; private set
     private var right = true
@@ -193,7 +194,7 @@ object Bubble {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { dx = e.rawX; dy = e.rawY; sx = l.x; sy = l.y; moved = false; longDone = false; main.postDelayed(longPress, 650) }
                 MotionEvent.ACTION_MOVE -> {
-                    if (!moved && (abs(e.rawX - dx) > slop || abs(e.rawY - dy) > slop)) { moved = true; main.removeCallbacks(longPress); if (!isExpanded) showTrash(app) }
+                    if (!moved && (abs(e.rawX - dx) > slop || abs(e.rawY - dy) > slop)) { moved = true; main.removeCallbacks(longPress); if (!isExpanded) main.post { if (dragging) showTrash(app) }; dragging = true }
                     if (moved) {
                         val w = r.width.takeIf { it > 0 } ?: s
                         l.x = pl.motak.zamowienia.data.BubbleGeom.clamp(sx + (e.rawX - dx), w, screenW(app))
@@ -204,9 +205,10 @@ object Bubble {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     main.removeCallbacks(longPress)
+                    dragging = false
                     if (moved) {
                         val drop = !isExpanded && overTrash(app, e.rawX, e.rawY)
-                        hideTrash(app)
+                        main.post { hideTrash(app) }
                         if (drop) hide(app, toast = true)
                         else {
                             // strona wg położenia ikonki (palca); ikonka zostaje przy krawędzi
@@ -239,6 +241,7 @@ object Bubble {
     fun hide(ctx: Context, toast: Boolean = false) = main.post {
         val app = ctx.applicationContext
         if (isExpanded) collapse(app)
+        dragging = false; hideTrash(app)
         root?.visibility = View.GONE; hidden = true
         if (toast) android.widget.Toast.makeText(app, "Ikonka ukryta do następnego połączenia", android.widget.Toast.LENGTH_SHORT).show()
     }
@@ -247,7 +250,7 @@ object Bubble {
 
     // ---- kosz „X” na dole podczas przeciągania
     private fun showTrash(ctx: Context) {
-        if (trash != null) return
+        if (trash != null || !dragging || isExpanded) return
         val s = dp(ctx, 56)
         val t = TextView(ctx).apply {
             text = "✕"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
@@ -264,7 +267,12 @@ object Bubble {
         return abs(x - cx) < dp(ctx, 60) && abs(y - cy) < dp(ctx, 60)
     }
     private fun highlightTrash(on: Boolean) { ((trash?.background) as? GradientDrawable)?.setColor(if (on) 0xEED32F2F.toInt() else 0xCC444444.toInt()) }
-    private fun hideTrash(ctx: Context) { val t = trash; trash = null; if (t != null && t.isAttachedToWindow) runCatching { wm(ctx).removeView(t) } }
+    // v1.65: usuwaj zawsze (także gdy okno jeszcze się nie podpięło) – wcześniej przezroczysty „X” potrafił zostać na stałe
+    private fun hideTrash(ctx: Context) {
+        val t = trash ?: return; trash = null
+        t.visibility = View.GONE
+        runCatching { wm(ctx).removeViewImmediate(t) }.onFailure { runCatching { wm(ctx).removeView(t) } }
+    }
 
     // ---- rozwinięcie w pasek (ten sam co styl „mały pasek u góry”)
     private val host = object : CallOverlay.BannerHost {

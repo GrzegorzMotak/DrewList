@@ -722,7 +722,7 @@ private fun ClassicOrderRow(o: Order, onClick: () -> Unit, onToggle: () -> Unit,
                     color = if (o.isCompleted) sub else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                 )
-                val second = listOfNotNull(Format.due(o.due), info.address, info.numbers.firstOrNull()?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }, info.doc?.takeIf { it.kind == pl.motak.zamowienia.data.DocKind.INVOICE }?.label).joinToString(" • ")
+                val second = listOfNotNull(Format.due(o.due)?.let { d -> Format.dueDate(o.due)?.takeIf { !o.isCompleted }?.let { d + overdueSuffix(it) } ?: d }, info.address, info.numbers.firstOrNull()?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }, info.doc?.takeIf { it.kind == pl.motak.zamowienia.data.DocKind.INVOICE }?.label).joinToString(" • ")
                 if (second.isNotEmpty()) Text(second, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             StarButton(o.starred, onStar)
@@ -884,7 +884,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                 val partial = pl.motak.zamowienia.data.PartialDelivery.isMarked(o.notes)
                 if (partial || payLater || (labelsBottom && (blEntry != null || vipOrder || ownPrice != null || info.doc != null || info.delivery != null)) || office || o.isCancelled || o.dirty || overdue || doneAt != null || listName != null) {
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (overdue) TonalChip(Format.due(o.due)!!, pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
+                        if (overdue) TonalChip(Format.due(o.due)!! + overdueSuffix(due!!), pc(pal.error), pc(pal.errorBg), Icons.Default.DateRange)
                         if (o.isCancelled) StatusBadge(true, cancelled = true)
                         else doneAt?.let { TonalChip(pl.motak.zamowienia.data.NotesFields.formatStamp(it), pc(pal.okFg), pc(pal.okBg), Icons.Default.Check) }
                         if (labelsBottom) { blEntry?.let { WarningLabel(it.reason) }; if (vipOrder) VipBadge(desc = info.vipDesc, color = info.vipColor); info.doc?.let { DocChip(it) }; ownPrice?.let { PriceChip(it) }; info.delivery?.let { d -> TonalChip(pl.motak.zamowienia.data.NotesFields.deliveryLabel(d), VipOrange, VipOrange.copy(alpha = 0.18f), null, Modifier, compact = true) } }
@@ -905,7 +905,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         address?.let { DetailLine("Adres", it) }
                         phone?.let { DetailLine("Telefon", pl.motak.zamowienia.data.PhoneUtils.pretty(it)) }
                         created?.let { DetailLine("Dodano", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
-                        DetailLine("Termin", Format.due(o.due) ?: "brak")
+                        DetailLine("Termin", (Format.due(o.due) ?: "brak") + if (overdue) overdueSuffix(due!!) else "")
                         doneAt?.let { DetailLine(if (o.isCancelled) "Rezygnacja" else "Zrealizowano", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
                         if (o.isPayLater) DetailLine("Płatność", "zapłaci później")
                         else pl.motak.zamowienia.data.NotesFields.paidAt(o.notes)?.let { DetailLine("Zapłacono", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
@@ -1255,4 +1255,10 @@ class TileInfo(
             )
         }
     }
+}
+
+/** v1.65: „ (zaległe 3 dni)” / „ (zaległe 1 dzień)” dla terminu w przeszłości. */
+internal fun overdueSuffix(due: LocalDate): String {
+    val n = java.time.temporal.ChronoUnit.DAYS.between(due, LocalDate.now()).toInt()
+    return if (n <= 0) "" else " (zaległe $n ${if (n == 1) "dzień" else "dni"})"
 }
