@@ -1,6 +1,11 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.66 (versionCode 67)
+- Usunięto ponawianie zamówień: przycisk „Uzupełnij” / auto-wypełnianie asortymentu, ilości, adresu itd. z ostatniego zamówienia klienta (formularz w aplikacji i okno połączenia). Została karta historii / ostrzeżenie oraz VIP/dokument do pustych pól.
+- Podpowiedzi w formularzu (nowe i edycja): po części numeru telefonu – adresy klientów pod polem adresu; po imieniu/nazwisku w uwagach / opisie / notatce / tytule – numery pod telefonem i adresy pod adresem. Chipy pod polami, bez powtórzeń, maks. 3, ukrywane gdy pole już równa się podpowiedzi.
+- Kasa → Rozliczenie: po „Saszetka rozliczona” otwiera się aplikacja SMS (ten sam numer co SMS rozliczeniowy) z podsumowaniem: dni, wydatki, suma / oddano oraz (gdy dostępne) kursy, mp, palety i dostawy – przed wyzerowaniem licznika.
+
 v1.65 (versionCode 66)
 - Lista zamówień: przy przeterminowanej dacie na kafelku (czerwony znaczek terminu, linia „Termin” po rozwinięciu oraz widok kompaktowy) dopisana liczba dni po terminie, np. „11.10 (zaległe 3 dni)”, „(zaległe 1 dzień)”. Zrealizowane bez dopisku.
 - Pływająca ikonka: przezroczysty „✕” do zamykania pojawia się wyłącznie podczas przeciągania ikonki i znika od razu po puszczeniu (okno jest usuwane, nie przechwytuje dotyku). Naprawiono sytuację, w której „✕” zostawał na stałe na dole ekranu i przeszkadzał w innych aplikacjach. Okna nadal są zmieniane poza zdarzeniem dotyku (poprawka z 1.60).

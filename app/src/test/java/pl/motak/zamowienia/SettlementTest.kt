@@ -89,4 +89,15 @@ class SettlementTest {
         assertEquals(4, t.count); assertEquals(17.0, t.mp, 1e-9)
         assertTrue(Settlement.workText(a).startsWith("3 kursy • 15 mp • 3 pal • dostawy"))
     }
+
+    @Test fun settledSmsText_includesWorkSummary() {
+        val d = java.time.LocalDate.of(2026, 10, 12)
+        val lines = listOf(Settlement.Line(d, 1500.0, 2))
+        val work = listOf(Settlement.Work(d, 3, 15.0, 2.0, 80.0, 2))
+        val t = Settlement.settledSmsText(lines, 1500.0, 1500.0, emptyList(), work)
+        assertTrue(t.startsWith("Saszetka rozliczona"))
+        assertTrue(t.contains("3 kursy"))
+        assertTrue(t.contains("15 mp"))
+        assertTrue(t.contains("dostawy"))
+    }
 }

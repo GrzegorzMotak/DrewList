@@ -32,4 +32,12 @@ class MultiPhoneTest {
         assertEquals("Zapisano: 5mp 25cm, Leśna 5, na 10.10", Format.savedText("5mp 25cm", "Leśna 5", "2026-10-10T00:00:00.000Z"))
         assertEquals("Zapisano: 10mp", Format.savedText("10mp", null, null))
     }
+
+    @Test fun queryDigitsStripsCountryAndPartial() {
+        assertEquals("600100200", PhoneUtils.queryDigits("+48 600 100 200"))
+        assertEquals("600", PhoneUtils.queryDigits("600"))
+        assertEquals(listOf("600", "700111"), PhoneUtils.queryDigitParts("600, 700111"))
+        assertTrue(PhoneUtils.digitsMatch("600100200", "600"))
+        assertFalse(PhoneUtils.digitsMatch("600100200", "60"))
+    }
 }

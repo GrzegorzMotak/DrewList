@@ -68,6 +68,7 @@ fun SettlementScreen(vm: MainViewModel) {
     val prices = Prices.from(vm.prefs)
     val effSince = if (since == 0L) System.currentTimeMillis() - 7 * 86_400_000L else since
     val lines = remember(all, effSince, p) { Settlement.cashLines(all, effSince, prices) }
+    val work = remember(all, effSince) { Settlement.workLines(all, effSince) }
     // zaległości: kto jest winien (nazwa z kontaktów, a gdy brak – numer / adres)
     val names = remember { mutableStateMapOf<Long, String>() }
     val debtOrders = remember(all) { all.filter { it.isCompleted && !it.deleted && !it.isCancelled && it.isPayLater } }
@@ -142,7 +143,20 @@ fun SettlementScreen(vm: MainViewModel) {
         title = { Text("Saszetka rozliczona?") },
         text = { Text("Oddano gotówkę: " + Settlement.fmtZl(if (anyCounted) counted else expected) + (if (anyCounted) " (oczekiwano " + Settlement.fmtZl(expected) + ")" else "") +
             ".\nZapiszę rozliczenie w historii, a „Razem między rozliczeniami” zacznie liczyć od zera.") },
-        confirmButton = { TextButton(onClick = { confirmSettled = false; finish(if (anyCounted) counted else null); Toast.makeText(ctx, "Saszetka rozliczona", Toast.LENGTH_LONG).show() }) { Text("Rozliczona") } },
+        confirmButton = { TextButton(onClick = {
+            confirmSettled = false
+            val handed = if (anyCounted) counted else null
+            // v1.66: otwórz SMS z podsumowaniem rozliczenia (ten sam numer co SMS rozliczeniowy), potem wyzeruj
+            val body = Settlement.settledSmsText(lines, expected, handed, ex, work)
+            val num = number.trim().ifBlank { vm.prefs.settlementNumber.trim() }
+            if (num.isNotBlank()) {
+                runCatching {
+                    ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$num")).putExtra("sms_body", body))
+                }
+            }
+            finish(handed)
+            Toast.makeText(ctx, "Saszetka rozliczona", Toast.LENGTH_LONG).show()
+        }) { Text("Rozliczona") } },
         dismissButton = { TextButton(onClick = { confirmSettled = false }) { Text("Anuluj") } },
     )
 
@@ -281,7 +295,7 @@ fun SettlementContent(
                 OutlinedButton(onClick = onOpenSms, Modifier.fillMaxWidth()) { Text("Otwórz w aplikacji SMS") }
             }
             Button(onClick = onReset, Modifier.fillMaxWidth()) { Text("Saszetka rozliczona") }
-            Text("SMS nie zeruje licznika. Gdy oddasz gotówkę, kliknij „Saszetka rozliczona” – kolejne dni liczą się od zera.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("SMS nie zeruje licznika. Gdy oddasz gotówkę, kliknij „Saszetka rozliczona” – otworzy się SMS z podsumowaniem rozliczenia (ten sam numer), a kolejne dni liczą się od zera.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (history.isNotEmpty()) {
                 Text("Historia rozliczeń (30 dni)", style = MaterialTheme.typography.titleSmall)
                 history.forEach { e ->

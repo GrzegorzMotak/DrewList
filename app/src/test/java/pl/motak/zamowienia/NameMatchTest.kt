@@ -33,4 +33,16 @@ class NameMatchTest {
         assertTrue(NameMatch.match("wis", docs, excludeLocalId = 3).isEmpty)
         assertTrue(NameMatch.match("ko", docs).isEmpty)
     }
+
+    @Test fun addressesForPartialPhone() {
+        val docs = listOf(
+            Doc(1, "a", listOf("600100200"), listOf("Lipowa 5"), 100, "a"),
+            Doc(2, "b", listOf("600999888"), listOf("Długa 1"), 200, "b"),
+            Doc(3, "c", listOf("700111222"), listOf("Leśna 3"), 300, "c"),
+        )
+        assertEquals(listOf("Długa 1", "Lipowa 5"), NameMatch.addressesForPhone("600", docs))
+        assertEquals(listOf("Lipowa 5"), NameMatch.addressesForPhone("600100", docs))
+        assertEquals(emptyList<String>(), NameMatch.addressesForPhone("60", docs))
+        assertEquals(listOf("Leśna 3"), NameMatch.addressesForPhone("+48 700", docs))
+    }
 }

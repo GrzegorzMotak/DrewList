@@ -152,6 +152,22 @@ object Settlement {
         return sb.toString()
     }
 
+    /**
+     * v1.66: treść SMS po „Saszetka rozliczona” – dni, wydatki, suma / oddano,
+     * plus podsumowanie pracy (kursy, mp, palety, dostawy), gdy dostępne.
+     */
+    fun settledSmsText(
+        lines: List<Line>,
+        expected: Double,
+        handed: Double?,
+        expenses: List<Expense> = emptyList(),
+        work: List<Work> = emptyList(),
+    ): String {
+        val sb = StringBuilder(settledText(lines, expected, handed, expenses))
+        sumWork(work)?.let { sb.append('\n').append(workText(it)) }
+        return sb.toString()
+    }
+
     /** Suma policzona z liczby sztuk (nominał → liczba). */
     fun countedTotal(counts: Map<Int, Int>): Double = counts.entries.sumOf { it.key.toLong() * it.value }.toDouble()
 

@@ -734,48 +734,21 @@ object CallOverlay {
         val vehiclePill = TextView(ctx)
         var payMode = PayMode.CASH
 
-        // „Powtórz” / bieżące zamówienia klienta: tylko WYPEŁNIAJĄ formularz (asortyment, ilość, długość, adres, uwagi, cena, VIP) – nic nie zapisują
+        // v1.66: usunięto „Uzupełnij” / auto-wypełnianie z ostatniego zamówienia
         val addressFieldRef = arrayOfNulls<EditText>(1)
         val phoneFieldRef = arrayOfNulls<EditText>(1)
         val notesFieldRef = arrayOfNulls<EditText>(1)
-        fun fillForm(title: String, a: Assortment, address: String?, notes: String?, isVip: Boolean, price: Double?, vipDesc: String? = null, color: pl.motak.zamowienia.data.VipColor? = null) {
-            assortment = a; refreshAssortment()
-            val ot = OrderTitle.parse(title, a)
-            when (a) {
-                Assortment.DREWNO -> { amountSet(ot.amount); lengthSet(ot.length); fine = ot.fine; coarse = ot.coarse; refreshFine() }
-                Assortment.PALETY -> { palField.setText(ot.palQty); length2Set(ot.length); dry = ot.dry.ifBlank { "suche" }; refreshDry() }
-                Assortment.SCINKI -> amount2Set(ot.amount)
-                Assortment.INNE -> { descField.setText(ot.desc); iqtyField.setText(ot.qty); iunitField.setText(ot.unit) }
-            }
-            vip = isVip; refreshVip(); if (isVip && !vipDesc.isNullOrBlank()) vipDescField.setText(vipDesc); if (isVip && color != null) { vipColorSel = color; refreshColors() }; vipDescField.visibility = if (vip) View.VISIBLE else View.GONE; vipColorRowRef?.visibility = vipDescField.visibility
-            priceField.setText(price?.let { Stats.fmtNum(it).replace(" ", "") } ?: "")
-            address?.takeIf { it.isNotBlank() }?.let { addressFieldRef[0]?.setText(it) }
-            notes?.takeIf { it.isNotBlank() }?.let { notesFieldRef[0]?.setText(it) }
-            formScroll.smoothScrollTo(0, 0)
-        }
-        fun suggestPill(text: String, onClick: () -> Unit) {
-            val rep = pill(ctx, text, pal.surface, pal.primary).apply {
-                gravity = Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(ctx, 8), 0, dp(ctx, 4), 0)
-                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-                background = rounded(ctx, pal.surface, 8, pal.outline)
-            }
-            rep.setOnClickListener { onClick() }
-            quick.addView(rep, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 6) })
-        }
         if (orders.isNotEmpty()) {
-            quick.addView(label("Bieżące zamówienia klienta – dotknij, by wypełnić"))
+            quick.addView(label("Bieżące zamówienia klienta"))
             orders.take(3).forEach { o ->
                 val addr = NotesFields.address(o.notes)
-                suggestPill("● ${o.title.ifBlank { "(bez tytułu)" }}" + (addr?.let { " • $it" } ?: "")) {
-                    fillForm(o.title, Assortment.of(o.title, o.notes), addr, NotesFields.preview(o.notes).ifBlank { null }, NotesFields.isVip(o.notes), NotesFields.price(o.notes), NotesFields.vipDesc(o.notes), NotesFields.vipColor(o.notes))
+                val info = pill(ctx, "● ${o.title.ifBlank { "(bez tytułu)" }}" + (addr?.let { " • $it" } ?: ""), pal.surface, pal.primary).apply {
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(ctx, 8), 0, dp(ctx, 4), 0)
+                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                    background = rounded(ctx, pal.surface, 8, pal.outline)
+                    isClickable = false; isFocusable = false
                 }
-            }
-        }
-        history?.last?.takeIf { it.title.isNotBlank() && (it.orderLocalId == null || orders.none { o -> o.localId == it.orderLocalId }) }?.let { e ->
-            suggestPill("↻ Uzupełnij: ${e.title}" + (e.address?.let { " • $it" } ?: "")) { 
-                fillForm(e.title, e.assortment, e.address ?: history.lastAddress, e.notes, e.vip, e.ownPrice, e.vipDesc, e.vipColor)
-                val all = (PhoneUtils.splitNumbers(phoneFieldRef[0]?.text?.toString()) + e.phones).distinct()
-                if (all.size > 1) phoneFieldRef[0]?.setText(all.joinToString(", ") { PhoneUtils.pretty(it) })
+                quick.addView(info, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 6) })
             }
         }
 
@@ -811,30 +784,26 @@ object CallOverlay {
             refreshPlus()
             return Triple(box, { fields.map { it.text.toString().trim() }.filter { it.isNotEmpty() } }, { t: String -> addRow(t, focus = false) })
         }
-        val (phoneBox, extraPhones, addPhoneRow) = multiRows(phoneField, "Telefon", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 4)
+        val (phoneBox, extraPhones, _) = multiRows(phoneField, "Telefon", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 4)
         quick.addView(label("Telefon")); quick.addView(phoneBox, fieldLp())
         val addressField = input("Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)
         val addressHint = TextView(ctx).apply { textSize = 12f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 4), 0, 0, dp(ctx, 6)) }
-        var autoAddress: String? = null
-        fun suggestAddress(h: ClientHistory?) {
-            val a = h?.lastAddress ?: return
-            if (addressField.text.isNullOrBlank() || addressField.text.toString() == autoAddress) {
-                addressField.setText(a); autoAddress = a
-                addressHint.text = "Stały klient – adres z poprzedniego zamówienia"; addressHint.visibility = View.VISIBLE
-            }
+        // v1.66: bez auto-wypełniania adresu – tylko podpowiedź tekstowa
+        history?.lastAddress?.takeIf { addressField.text.isNullOrBlank() }?.let { a ->
+            addressHint.text = "Ostatni adres: $a"; addressHint.visibility = View.VISIBLE
         }
-        suggestAddress(history)
-        val autoFillRef = arrayOfNulls<(ClientHistory?) -> Unit>(1)
         phoneField.setOnFocusChangeListener { _, has ->
             if (!has) scope.launch {
                 val h = withContext(Dispatchers.IO) { ClientHistoryRepo(ctx.applicationContext).forPhone(phoneField.text.toString()) }
-                suggestAddress(h)
-                autoFillRef[0]?.invoke(h)
+                val a = h?.lastAddress
+                if (!a.isNullOrBlank() && addressField.text.isNullOrBlank()) {
+                    addressHint.text = "Ostatni adres: $a"; addressHint.visibility = View.VISIBLE
+                }
             }
         }
         addressFieldRef[0] = addressField
         phoneFieldRef[0] = phoneField
-        val (addressBox, extraAddresses, addAddressRow) = multiRows(addressField, "Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS, 4)
+        val (addressBox, extraAddresses, _) = multiRows(addressField, "Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS, 4)
         quick.addView(label("Adres")); quick.addView(addressBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         quick.addView(addressHint)
         // ---- dojazd: odległość od bazy i dopłata (wyszukiwanie z opóźnieniem, w tle; błędy po cichu)
@@ -1196,27 +1165,7 @@ object CallOverlay {
         nipRow.addView(nipBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 48)).apply { leftMargin = dp(ctx, 6) })
         quick.addView(nipRow, fieldLp()); quick.addView(firmaField, fieldLp())
         refreshDoc()
-        // v1.46: auto-uzupełnianie z ostatniego zamówienia klienta (raz na numer, tylko gdy formularz jest pusty)
-        var autoFilledFor: String? = null
-        autoFillRef[0] = fill@{ h ->
-            val e = h?.last ?: return@fill
-            val key = pl.motak.zamowienia.data.PhoneUtils.normalize(h.phone) ?: h.phone
-            if (autoFilledFor == key) return@fill
-            if (titleNow[0]().isNotBlank()) return@fill // formularz już wypełniony ręcznie – nie nadpisuj
-            autoFilledFor = key
-            val addrs = e.addresses.ifEmpty { listOfNotNull(e.address ?: h.lastAddress) }
-            val vipE = h.entries.firstOrNull { it.vip }
-            fillForm(e.title, e.assortment, addrs.firstOrNull(), e.notes, e.vip, null, vipE?.vipDesc, vipE?.vipColor)
-            if (warningField.text.isNullOrBlank()) (pl.motak.zamowienia.data.Blacklist.get(ctx, h.phone)?.reason ?: h.entries.firstNotNullOfOrNull { it.warning })?.let { warningField.setText(it) }
-            if (extraAddresses().isEmpty()) addrs.drop(1).take(3).forEach { addAddressRow(it) }
-            val have = (listOf(phoneField.text.toString()) + extraPhones()).mapNotNull { pl.motak.zamowienia.data.PhoneUtils.normalize(it) }.toSet()
-            e.phones.filter { (pl.motak.zamowienia.data.PhoneUtils.normalize(it) ?: it) !in have }.take(3).forEach { addPhoneRow(PhoneUtils.pretty(it)) }
-            h.entries.firstOrNull { it.doc != null }?.doc?.let { d ->
-                if (docKind == null) { docKind = d.kind; nipField.setText(d.nip?.let { pl.motak.zamowienia.data.Nip.format(it) }.orEmpty()); firmaField.setText(d.firma.orEmpty()); refreshDoc() }
-            }
-            if (deliveryField.text.isNullOrBlank()) e.delivery?.let { deliveryField.setText(Stats.fmtNum(it).replace(Regex("[\\s\\u00a0\\u202f]"), "")) }
-        }
-        if (orders.none { !it.isCompleted && !it.isCancelled }) autoFillRef[0]?.invoke(history)
+        // v1.66: usunięto auto-uzupełnianie formularza z ostatniego zamówienia
         // forma płatności (na dole): rozwijana lista – gotówka przy odbiorze / zapłaci później / zapłacone w biurze
         quick.addView(label("Forma płatności"))
         val payHead = TextView(ctx).apply {

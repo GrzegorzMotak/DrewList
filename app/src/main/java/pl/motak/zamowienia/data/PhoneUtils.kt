@@ -66,4 +66,32 @@ object PhoneUtils {
 
     fun phonesColumn(title: String?, notes: String?): String =
         encode((extractAll(notes) + extractAll(title)).distinct())
+
+    /**
+     * Cyfry numeru do podpowiedzi (v1.66): ignoruje spacje i myślniki; zdejmuje +48 / 0048 / 48
+     * gdy wygląda na prefiks kraju, żeby „600” i „+48 600” dawały to samo.
+     */
+    fun queryDigits(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        var d = raw.filter { it.isDigit() }
+        when {
+            d.startsWith("0048") -> d = d.drop(4)
+            d.startsWith("48") && d.length > 9 -> d = d.drop(2)
+        }
+        if (d.length > 9) d = d.takeLast(9)
+        return d
+    }
+
+    /** Fragmenty numerów z pola Telefon (także niepełne) – do częściowego dopasowania, min. 3 cyfry. */
+    fun queryDigitParts(raw: String?, minLen: Int = 3): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(',', ';', '/', '\n').map { queryDigits(it) }.filter { it.length >= minLen }.distinct()
+    }
+
+    /** Czy zapisany numer (9 cyfr) pasuje do wpisanego fragmentu. */
+    fun digitsMatch(stored9: String, query: String): Boolean {
+        if (query.length < 3) return false
+        val s = stored9.filter { it.isDigit() }.let { if (it.length > 9) it.takeLast(9) else it }
+        return s.startsWith(query) || (query.length >= 9 && s == query.takeLast(9)) || (query.length in 3..8 && s.contains(query))
+    }
 }

@@ -3,8 +3,8 @@ package pl.motak.zamowienia.data
 import java.text.Normalizer
 
 /**
- * v1.62: podpowiedzi klienta po imieniu / nazwisku wpisanym w formularzu (uwagi, opis „inne”).
- * Dopasowanie bez wielkości liter i polskich znaków, słowa min. 3 litery, dopasowanie prefiksem („kowal” → „Kowalski”).
+ * v1.62 / v1.66: podpowiedzi klienta po imieniu / nazwisku oraz adresów po częściowym numerze.
+ * Dopasowanie bez wielkości liter i polskich znaków, słowa min. 3 litery, prefiks („kowal” → „Kowalski”).
  */
 object NameMatch {
     data class Phone(val phone: String, val label: String)
@@ -32,7 +32,7 @@ object NameMatch {
         return query.count { q -> words.any { it.startsWith(q) } }
     }
 
-    fun match(query: String?, docs: List<Doc>, excludeLocalId: Long? = null, max: Int = 5): Result {
+    fun match(query: String?, docs: List<Doc>, excludeLocalId: Long? = null, max: Int = 3): Result {
         val q = tokens(query)
         if (q.isEmpty()) return Result(emptyList(), emptyList())
         val need = minOf(2, q.size)
@@ -47,12 +47,34 @@ object NameMatch {
         return Result(phones, addrs)
     }
 
+    /**
+     * v1.66: adresy klientów pasujących do wpisanego (także niepełnego) numeru.
+     * Częściowe cyfry, bez spacji/+48; najnowsze pierwsze, bez powtórzeń.
+     */
+    fun addressesForPhone(phoneRaw: String?, docs: List<Doc>, excludeLocalId: Long? = null, max: Int = 3): List<String> {
+        val parts = PhoneUtils.queryDigitParts(phoneRaw)
+        if (parts.isEmpty()) return emptyList()
+        val hits = docs.asSequence().filter { it.localId != excludeLocalId }
+            .filter { d -> d.phones.any { ph -> parts.any { q -> PhoneUtils.digitsMatch(ph, q) } } }
+            .sortedByDescending { it.at }
+            .toList()
+        return hits.flatMap { it.addresses }.map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }
+            .distinctBy { fold(it) }.take(max)
+    }
+
     private fun ms(s: String?): Long? = s?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
 
     fun docOf(o: Order): Doc {
         val preview = NotesFields.preview(o.notes)
         val label = preview.lineSequence().firstOrNull { it.isNotBlank() }?.take(40)?.trim() ?: o.title
-        return Doc(o.localId, o.title + "\n" + preview, PhoneUtils.fromColumn(o.phones),
-            NotesFields.splitAddresses(NotesFields.address(o.notes)), maxOf(ms(o.completedAt) ?: 0L, ms(o.createdAt) ?: 0L, o.localUpdatedAt), label)
+        val addrs = NotesFields.addresses(o.notes).ifEmpty { NotesFields.splitAddresses(NotesFields.address(o.notes)) }
+        return Doc(
+            o.localId,
+            o.title + "\n" + preview,
+            PhoneUtils.fromColumn(o.phones).ifEmpty { PhoneUtils.extractAll(o.notes) + PhoneUtils.extractAll(o.title) },
+            addrs,
+            maxOf(ms(o.completedAt) ?: 0L, ms(o.createdAt) ?: 0L, o.localUpdatedAt),
+            label,
+        )
     }
 }
