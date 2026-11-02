@@ -73,8 +73,11 @@ object PhoneUtils {
      */
     fun queryDigits(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        var d = raw.filter { it.isDigit() }
+        val trimmed = raw.trim()
+        var d = trimmed.filter { it.isDigit() }
         when {
+            // Jawny +48 / 0048 — zdejmij nawet przy niepełnym numerze („+48 700” → „700”)
+            trimmed.startsWith("+") && d.startsWith("48") -> d = d.drop(2)
             d.startsWith("0048") -> d = d.drop(4)
             d.startsWith("48") && d.length > 9 -> d = d.drop(2)
         }
