@@ -123,7 +123,7 @@ fun OrderListScreen(vm: MainViewModel) {
     var historyFor by remember { mutableStateOf<Order?>(null) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnNote provides { o, n -> vm.setNote(o, n) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }, LocalOnPartial provides { o, q, m -> vm.partialDelivery(o, q, m) }) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnNote provides { o, n -> vm.setNote(o, n) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }, LocalOnPartial provides { o, q, m -> vm.partialDelivery(o, q, m) }, LocalOnInstallment provides { o, a, c, n -> vm.addInstallment(o, a, c, n) }, LocalPrices provides pl.motak.zamowienia.data.Prices.from(vm.prefs)) {
     OrderListContent(
         orders = orders, query = query, showDone = showDone, syncing = syncing, prefs = p, snack = snack,
         onQuery = { vm.query.value = it },
@@ -753,6 +753,43 @@ internal fun NoteDialog(initial: String, onSave: (String?) -> Unit, onDismiss: (
     )
 }
 
+/** v1.67: „Wpłata / rata” – kwota (klawiatura numeryczna), data = teraz, gotówka/inne, notatka. */
+@Composable
+internal fun InstallmentDialog(total: Double, notes: String, onSave: (Double, Boolean, String) -> Unit, onDismiss: () -> Unit) {
+    val rest = pl.motak.zamowienia.data.Installments.remaining(total, notes)
+    var amt by remember { mutableStateOf("") }
+    var cash by remember { mutableStateOf(true) }
+    var note by remember { mutableStateOf("") }
+    val v = amt.replace(Regex("[\\s\\u00a0]"), "").replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
+    val hist = pl.motak.zamowienia.data.Installments.list(notes)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Wpłata / rata") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (total > 0) "Do zapłaty: " + pl.motak.zamowienia.data.Settlement.fmtZl(total) + ", zostało " + pl.motak.zamowienia.data.Settlement.fmtZl(rest)
+                    else "Brak kwoty zamówienia (ustaw cenę) – wpłaty będą tylko zapisane.", style = MaterialTheme.typography.bodyMedium)
+                androidx.compose.material3.OutlinedTextField(amt, { amt = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
+                    label = { Text("Kwota (zł)") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                if (rest > 0) androidx.compose.material3.TextButton(onClick = { amt = pl.motak.zamowienia.data.Stats.fmtNum(rest).replace(Regex("[\\s\\u00a0\\u202f]"), "") }) { Text("Całość: " + pl.motak.zamowienia.data.Settlement.fmtZl(rest)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilterChip(selected = cash, onClick = { cash = true }, label = { Text("Gotówka") })
+                    androidx.compose.material3.FilterChip(selected = !cash, onClick = { cash = false }, label = { Text("Przelew / inne") })
+                }
+                androidx.compose.material3.OutlinedTextField(note, { note = it.replace('\n', ' ') }, Modifier.fillMaxWidth(),
+                    label = { Text("Notatka (opcjonalnie)") }, singleLine = true)
+                if (hist.isNotEmpty()) {
+                    Text("Historia wpłat:", style = MaterialTheme.typography.labelLarge)
+                    hist.forEach { Text(pl.motak.zamowienia.data.Installments.historyLine(it), style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(enabled = v != null, onClick = { v?.let { onSave(it, cash, note) } }) { Text("Zapisz") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
+}
+
 /** Próg przesunięcia karty (część szerokości). */
 const val SWIPE_THRESHOLD = 0.6f
 
@@ -847,6 +884,8 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                     NoteLabel(nt, Modifier.padding(bottom = 4.dp, end = 4.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled = onNoteT != null) { nd = true })
                 }
                 pl.motak.zamowienia.data.PartialDelivery.label(o.notes, o.title)?.let { DeliveryLogLabel(it, Modifier.padding(bottom = 4.dp, end = 4.dp)) }
+                LocalPrices.current?.let { pr -> pl.motak.zamowienia.data.Installments.summary(pl.motak.zamowienia.data.Stats.amount(o, pr), o.notes) }
+                    ?.let { DeliveryLogLabel("💰 $it", Modifier.padding(bottom = 4.dp, end = 4.dp)) }
                 if (!labelsBottom) VipPriceRow(vipOrder, ownPrice, Modifier.padding(bottom = 4.dp, end = 4.dp), info.doc, info.delivery, blEntry, info.vipDesc, info.vipColor)
                 Text(
                     inline, style = titleStyle,
@@ -909,6 +948,7 @@ fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> 
                         doneAt?.let { DetailLine(if (o.isCancelled) "Rezygnacja" else "Zrealizowano", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
                         if (o.isPayLater) DetailLine("Płatność", "zapłaci później")
                         else pl.motak.zamowienia.data.NotesFields.paidAt(o.notes)?.let { DetailLine("Zapłacono", pl.motak.zamowienia.data.NotesFields.formatStamp(it)) }
+                        pl.motak.zamowienia.data.Installments.list(o.notes).forEachIndexed { i, p -> DetailLine("Wpłata ${i + 1}", pl.motak.zamowienia.data.Installments.historyLine(p)) }
                     }
                     val onPartialX = LocalOnPartial.current
                     if (onPartialX != null && !o.isCompleted && pl.motak.zamowienia.data.PartialDelivery.supported(o)) {
@@ -939,6 +979,10 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
     var noteDialog by remember { mutableStateOf(false) }
     val curNote = pl.motak.zamowienia.data.NotesFields.note(o.notes)
     if (noteDialog && onNote != null) NoteDialog(curNote.orEmpty(), { n -> noteDialog = false; onNote(o, n) }, { noteDialog = false })
+    var instDialog by remember { mutableStateOf(false) }
+    val onInstD = LocalOnInstallment.current; val pricesD = LocalPrices.current
+    if (instDialog && onInstD != null && pricesD != null) InstallmentDialog(pl.motak.zamowienia.data.Stats.amount(o, pricesD), o.notes,
+        { a, c, n -> instDialog = false; onInstD(o, a, c, n) }, { instDialog = false })
     if (partialDialog && onPartial != null) PartialDeliveryDialog(o, { q, m -> partialDialog = false; onPartial(o, q, m) }, { partialDialog = false })
     if (blDialog) BlacklistReasonDialog("Dodaj ostrzeżenie", bl?.reason.orEmpty(),
         { r -> numbers.forEach { n -> Blacklist.put(bctx, n, r) }; blDialog = false }, { blDialog = false })
@@ -974,6 +1018,11 @@ private fun OrderMenu(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCan
                 text = { Text(if (o.isPayLater) "Zapłacono" else "Zapłaci później") },
                 leadingIcon = { Icon(if (o.isPayLater) Icons.Default.Check else Icons.Default.DateRange, null) },
                 onClick = { menu = false; onPay(o) })
+            val onInst = LocalOnInstallment.current
+            val instPrices = LocalPrices.current
+            if (onInst != null && instPrices != null && !o.isCancelled && (o.isPayLater || pl.motak.zamowienia.data.Installments.list(o.notes).isNotEmpty())) androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Wpłata / rata") }, leadingIcon = { Text("💰") },
+                onClick = { menu = false; instDialog = true })
             val onOffice = LocalOnOffice.current
             if (onOffice != null && !o.isCancelled) androidx.compose.material3.DropdownMenuItem(
                 text = { Text(if (pl.motak.zamowienia.data.NotesFields.isOffice(o.notes)) "Cofnij: zapłacone w biurze" else "Zapłacone w biurze") },

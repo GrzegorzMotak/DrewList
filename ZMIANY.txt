@@ -3,6 +3,9 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 
 v1.67 (versionCode 68)
 - Naprawa: po „Saszetka rozliczona” nie otwierał się SMS z podsumowaniem. Gdy numer do rozliczeń był pusty (wpisany tylko w polu, nie zapisany), SMS był po cichu pomijany, a błędy uruchamiania połykane. Teraz numer brany z pola lub Ustawień (i zapamiętywany); bez numeru aplikacja SMS otwiera się z treścią bez odbiorcy. Zapasowe otwarcie (sms:), błąd zapisywany w „Ostatni błąd” i komunikat. Licznik zerowany dopiero po uruchomieniu SMS.
+- Statystyki: nowa karta „Sprzedaż i płatności w okresie” (dzień / tydzień / miesiąc / rok, strzałki = poprzedni okres): drewno mp i wartość, palety szt. i wartość, ścinki mp i wartość, inne, płatne dostawy (liczba i kwota), gotówka przy odbiorze, zapłacone w biurze, płatność odroczona (w tym nadal niezapłacone), wpłaty/raty (gotówka / inne), razem oraz łączne zaległości.
+- Spłata zaległości w ratach: w menu ⋮ kafelka (zamówienia „Zapłaci później” lub z wpłatami) i w edycji zamówienia – „Wpłata / rata”: kwota z klawiatury numerycznej, data = teraz, gotówka albo przelew/inne, notatka. Wpłaty zapisywane w notatkach zadania Google (ukryte linie „Wpłata: dd.MM.yyyy HH:mm | kwota zł | gotówka|inne | notatka”). Kafelek: „Zapłacono X z Y zł, zostało Z zł”; historia wpłat w szczegółach. Po spłacie całości zamówienie automatycznie oznaczane jako zapłacone.
+- Raty gotówką wchodzą do saszetki/Kasy w dniu wpłaty (bez podwójnego liczenia po pełnej spłacie); zaległości, lista „Niezapłacone” i SMS pokazują kwotę pozostałą do zapłaty.
 
 v1.66 (versionCode 67)
 - Usunięto ponawianie zamówień: przycisk „Uzupełnij” / auto-wypełnianie asortymentu, ilości, adresu itd. z ostatniego zamówienia klienta (formularz w aplikacji i okno połączenia). Została karta historii / ostrzeżenie oraz VIP/dokument do pustych pól.

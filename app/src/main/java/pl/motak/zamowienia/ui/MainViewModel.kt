@@ -372,6 +372,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.setNote(order, note); message(if (note.isNullOrBlank()) "Usunięto notatkę" else "Zapisano notatkę") }
     }
 
+    /** v1.67: wpłata / rata zaległości. */
+    fun addInstallment(order: Order, amount: Double, cash: Boolean, note: String, onDone: (Order) -> Unit = {}) {
+        val total = pl.motak.zamowienia.data.Stats.amount(order, pl.motak.zamowienia.data.Prices.from(prefs))
+        viewModelScope.launch {
+            runCatching {
+                val upd = repo.addInstallment(order, total, pl.motak.zamowienia.data.Installments.Payment(java.time.Instant.now(), amount, cash, note.trim()))
+                onDone(upd)
+                val rest = pl.motak.zamowienia.data.Installments.remaining(total, upd.notes)
+                message(if (!pl.motak.zamowienia.data.NotesFields.isPayLater(upd.notes) && rest <= 0.0) "Wpłata zapisana – zamówienie w pełni zapłacone"
+                    else "Wpłata zapisana: " + pl.motak.zamowienia.data.Settlement.fmtZl(amount) + ", zostało " + pl.motak.zamowienia.data.Settlement.fmtZl(rest))
+            }.onFailure { e ->
+                pl.motak.zamowienia.diag.DiagLog.error("Installment", "Zapis wpłaty", e)
+                message("Nie udało się zapisać wpłaty: ${e.message}")
+            }
+        }
+    }
+
     fun togglePayLater(order: Order) {
         val later = !pl.motak.zamowienia.data.NotesFields.isPayLater(order.notes)
         viewModelScope.launch { repo.setPayLater(order, later); message(if (later) "Oznaczono: zapłaci później" else "Zapłacono") }

@@ -57,9 +57,13 @@ object Settlement {
 
     /** Gotówka po dniach od [sinceMs] (wyłącznie później niż moment ostatniego rozliczenia). */
     fun cashLines(orders: List<Order>, sinceMs: Long, prices: Prices, zone: ZoneId = ZoneId.systemDefault()): List<Line> =
-        orders.filter { isCash(it) }
+        (orders.filter { isCash(it) }
             .distinctBy { it.remoteId ?: "local:${it.localId}" }
-            .mapNotNull { o -> paidInstant(o, zone)?.takeIf { it.toEpochMilli() > sinceMs }?.let { i -> i.atZone(zone).toLocalDate() to Stats.amount(o, prices) } }
+            .mapNotNull { o -> paidInstant(o, zone)?.takeIf { it.toEpochMilli() > sinceMs }?.let { i -> i.atZone(zone).toLocalDate() to Math.max(0.0, Stats.amount(o, prices) - Installments.paid(o.notes)) } } +
+            // v1.67: raty zapłacone gotówką – w dniu wpłaty
+            orders.filter { it.isCompleted && !it.deleted && !it.isCancelled }
+                .distinctBy { it.remoteId ?: "local:${it.localId}" }
+                .flatMap { o -> Installments.list(o.notes, zone).filter { it.cash && it.at.toEpochMilli() > sinceMs }.map { it.at.atZone(zone).toLocalDate() to it.amount } })
             .groupBy({ it.first }, { it.second })
             .map { (d, l) -> Line(d, l.sum(), l.size) }
             .sortedBy { it.date }
@@ -98,7 +102,8 @@ object Settlement {
     fun arrears(orders: List<Order>, prices: Prices, nameOf: (Order) -> String): List<Debtor> =
         orders.filter { it.isCompleted && !it.deleted && !it.isCancelled && it.isPayLater }
             .distinctBy { it.remoteId ?: "local:${it.localId}" }
-            .map { Debtor(nameOf(it), Stats.amount(it, prices)) }
+            .map { Debtor(nameOf(it), Installments.remaining(Stats.amount(it, prices), it.notes)) }
+            .filter { it.amount > 0.0 }
 
     /** "4 250 zł" (bez groszy, gdy kwota jest całkowita). */
     fun fmtZl(v: Double): String {

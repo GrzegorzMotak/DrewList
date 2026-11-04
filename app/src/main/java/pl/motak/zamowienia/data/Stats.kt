@@ -122,8 +122,8 @@ object Stats {
         // zarobek: w dniu zapłaty (linia "Zapłacono:"), inaczej w dniu realizacji
         val paid = done.filter { !it.isPayLater }.mapNotNull { o ->
             val d = NotesFields.paidAt(o.notes, zone)?.atZone(zone)?.toLocalDate() ?: completionDateOrNull(o, zone) ?: return@mapNotNull null
-            Triple(d, amount(o, prices), NotesFields.isOffice(o.notes))
-        }
+            Triple(d, Math.max(0.0, amount(o, prices) - Installments.paid(o.notes)), NotesFields.isOffice(o.notes))
+        } + done.flatMap { o -> Installments.list(o.notes, zone).map { Triple(it.at.atZone(zone).toLocalDate(), it.amount, !it.cash) } }
         val money = paid.filter { !it.third }.map { it.first to it.second }
         val officeMoney = paid.filter { it.third }.map { it.first to it.second }
         fun moneyIn(pred: (LocalDate) -> Boolean) = money.filter { pred(it.first) }.sumOf { it.second }
@@ -136,7 +136,7 @@ object Stats {
             week = base.week.copy(unpaidMp = unpaidIn(inWeek), money = moneyIn(inWeek), office = officeIn(inWeek)),
             month = base.month.copy(unpaidMp = unpaidIn(inMonth), money = moneyIn(inMonth), office = officeIn(inMonth)),
             year = base.year.copy(unpaidMp = unpaidIn(inYear), money = moneyIn(inYear), office = officeIn(inYear)),
-            unpaid = Period(unpaidOrders.sumOf { mp(it.title) }, unpaidOrders.sumOf { amount(it, prices) }, unpaidOrders.size,
+            unpaid = Period(unpaidOrders.sumOf { mp(it.title) }, unpaidOrders.sumOf { Installments.remaining(amount(it, prices), it.notes) }, unpaidOrders.size,
                 pal = unpaidOrders.sumOf { Assortment.pallets(it.title) }, scinki = unpaidOrders.sumOf { Assortment.scinkiMp(it.title) }),
             unpaidOrders = unpaidOrders,
         )
@@ -206,4 +206,58 @@ object Stats {
 
     fun fmtMp(v: Double): String = DecimalFormat("#,##0.##", pl).format(v) + " mp"
     fun fmtMoney(v: Double): String = DecimalFormat("#,##0.00", pl).format(v) + " zł"
+}
+
+/**
+ * v1.67: rozbicie statystyk na okres [from..to] (data realizacji; raty – data wpłaty).
+ * Kwoty liczone jak w Kasie: cena własna albo ilość × cena z Ustawień (+ dostawa).
+ */
+data class Breakdown(
+    val count: Int = 0,
+    val drewnoMp: Double = 0.0, val drewnoZl: Double = 0.0, val drewnoN: Int = 0,
+    val pal: Double = 0.0, val palZl: Double = 0.0, val palN: Int = 0,
+    val scinkiMp: Double = 0.0, val scinkiZl: Double = 0.0, val scinkiN: Int = 0,
+    val inneN: Int = 0, val inneZl: Double = 0.0,
+    val cashN: Int = 0, val cashZl: Double = 0.0,
+    val officeN: Int = 0, val officeZl: Double = 0.0,
+    val laterN: Int = 0, val laterZl: Double = 0.0,
+    val stillUnpaidN: Int = 0, val stillUnpaidZl: Double = 0.0,
+    val instN: Int = 0, val instZl: Double = 0.0, val instCashZl: Double = 0.0, val instOtherZl: Double = 0.0,
+    val deliveryN: Int = 0, val deliveryZl: Double = 0.0,
+    val totalZl: Double = 0.0,
+    val debtN: Int = 0, val debtZl: Double = 0.0,
+)
+
+object StatsBreakdown {
+    fun compute(orders: List<Order>, prices: Prices, from: java.time.LocalDate, to: java.time.LocalDate,
+                zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Breakdown {
+        val done = orders.filter { it.isCompleted && !it.deleted && !it.isCancelled }
+            .groupBy { it.remoteId ?: "local:${it.localId}" }.map { (_, d) -> d.maxBy { it.localUpdatedAt } }
+        val inRange = done.filter { o -> Stats.completionDateOrNull(o, zone)?.let { !it.isBefore(from) && !it.isAfter(to) } == true }
+        var b = Breakdown(count = inRange.size)
+        for (o in inRange) {
+            val goods = Stats.goodsAmount(o, prices); val total = Stats.amount(o, prices)
+            b = when (Assortment.of(o.title, o.notes)) {
+                Assortment.DREWNO -> b.copy(drewnoMp = b.drewnoMp + Assortment.drewnoMp(o.title), drewnoZl = b.drewnoZl + goods, drewnoN = b.drewnoN + 1)
+                Assortment.PALETY -> b.copy(pal = b.pal + Assortment.pallets(o.title), palZl = b.palZl + goods, palN = b.palN + 1)
+                Assortment.SCINKI -> b.copy(scinkiMp = b.scinkiMp + Assortment.scinkiMp(o.title), scinkiZl = b.scinkiZl + goods, scinkiN = b.scinkiN + 1)
+                Assortment.INNE -> b.copy(inneN = b.inneN + 1, inneZl = b.inneZl + goods)
+            }
+            val deferred = o.isPayLater || NotesFields.paidAt(o.notes) != null || Installments.list(o.notes, zone).isNotEmpty()
+            b = when {
+                NotesFields.isOffice(o.notes) -> b.copy(officeN = b.officeN + 1, officeZl = b.officeZl + total)
+                deferred -> b.copy(laterN = b.laterN + 1, laterZl = b.laterZl + total)
+                else -> b.copy(cashN = b.cashN + 1, cashZl = b.cashZl + total)
+            }
+            if (o.isPayLater) b = b.copy(stillUnpaidN = b.stillUnpaidN + 1, stillUnpaidZl = b.stillUnpaidZl + Installments.remaining(total, o.notes))
+            NotesFields.delivery(o.notes)?.let { b = b.copy(deliveryN = b.deliveryN + 1, deliveryZl = b.deliveryZl + it) }
+            b = b.copy(totalZl = b.totalZl + total)
+        }
+        val inst = done.flatMap { Installments.list(it.notes, zone) }
+            .filter { val d = it.at.atZone(zone).toLocalDate(); !d.isBefore(from) && !d.isAfter(to) }
+        b = b.copy(instN = inst.size, instZl = inst.sumOf { it.amount }, instCashZl = inst.filter { it.cash }.sumOf { it.amount },
+            instOtherZl = inst.filterNot { it.cash }.sumOf { it.amount })
+        val debt = done.filter { it.isPayLater }.map { Installments.remaining(Stats.amount(it, prices), it.notes) }.filter { it > 0 }
+        return b.copy(debtN = debt.size, debtZl = debt.sum())
+    }
 }

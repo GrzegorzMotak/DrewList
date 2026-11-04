@@ -44,6 +44,10 @@ val LocalOnOffice = staticCompositionLocalOf<((Order) -> Unit)?> { null }
 val LocalOnPayLater = staticCompositionLocalOf<((Order) -> Unit)?> { null }
 /** Szybka notatka z kafelka: (zamówienie, tekst albo null = usuń). */
 val LocalOnNote = staticCompositionLocalOf<((Order, String?) -> Unit)?> { null }
+/** v1.67: „Wpłata / rata”: (zamówienie, kwota, gotówka?, notatka). */
+val LocalOnInstallment = staticCompositionLocalOf<((Order, Double, Boolean, String) -> Unit)?> { null }
+/** v1.67: ceny z Ustawień (kwota zamówienia na kafelku). */
+val LocalPrices = staticCompositionLocalOf<pl.motak.zamowienia.data.Prices?> { null }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

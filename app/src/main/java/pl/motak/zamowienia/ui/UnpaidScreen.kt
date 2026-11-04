@@ -55,7 +55,7 @@ fun UnpaidScreen(vm: MainViewModel) {
     }
     cancelTarget?.let { t -> CancelDialog(t.title, onConfirm = { cancelTarget = null; vm.setCancelled(t, true) }, onDismiss = { cancelTarget = null }) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
-    CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }) {
+    CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }, LocalOnInstallment provides { o, a, c, n -> vm.addInstallment(o, a, c, n) }, LocalPrices provides pl.motak.zamowienia.data.Prices.from(vm.prefs)) {
         UnpaidContent(
             unpaid, p, Prices.from(vm.prefs),
             onBack = { vm.screen.value = Screen.List },
@@ -81,7 +81,7 @@ fun UnpaidContent(
 ) {
     val groups = remember(unpaid) { OrderGroups.group(unpaid) }
     val qty = remember(unpaid) { Stats.qtySum(unpaid) }
-    val amount = remember(unpaid, prices) { unpaid.sumOf { Stats.amount(it, prices) } }
+    val amount = remember(unpaid, prices) { unpaid.sumOf { pl.motak.zamowienia.data.Installments.remaining(Stats.amount(it, prices), it.notes) } }
     androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView) {
     val buzzUndo = rememberBuzz(undo = true)
     val snack = remember { androidx.compose.material3.SnackbarHostState() }

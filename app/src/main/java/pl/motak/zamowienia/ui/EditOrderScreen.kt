@@ -86,6 +86,8 @@ import pl.motak.zamowienia.data.Capacity
 import pl.motak.zamowienia.data.OrderTitle
 import pl.motak.zamowienia.data.PayMode
 import pl.motak.zamowienia.data.Stats
+import pl.motak.zamowienia.data.isPayLater
+import pl.motak.zamowienia.data.isCancelled
 import androidx.compose.material.icons.filled.Star
 import java.time.Instant
 import java.time.ZoneOffset
@@ -191,6 +193,17 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         }
     )) {
         EditFormState(phone = initialPhone?.let { PhoneUtils.pretty(it) } ?: "", listId = initialList ?: p.defaultList ?: "")
+    }
+
+    var instDialog by remember { mutableStateOf(false) }
+    loaded?.let { o ->
+        if (instDialog) InstallmentDialog(Stats.amount(o, pl.motak.zamowienia.data.Prices.from(vm.prefs)), o.notes, { a, c, n ->
+            instDialog = false
+            vm.addInstallment(o, a, c, n) { upd ->
+                loaded = upd
+                if (!NotesFields.isPayLater(upd.notes) && form.payMode == PayMode.LATER) form.payMode = PayMode.CASH
+            }
+        }, { instDialog = false })
     }
 
     LaunchedEffect(id) {
@@ -346,6 +359,9 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         completedText = loaded?.takeIf { it.isCompleted && form.done }?.let { o ->
             (NotesFields.completed(o.notes) ?: o.completedAt?.let { runCatching { Instant.parse(it) }.getOrNull() })?.let { NotesFields.formatStamp(it) }
         },
+        installmentSummary = loaded?.let { o -> pl.motak.zamowienia.data.Installments.summary(Stats.amount(o, pl.motak.zamowienia.data.Prices.from(vm.prefs)), o.notes) },
+        installmentHistory = loaded?.let { o -> pl.motak.zamowienia.data.Installments.list(o.notes).map { pl.motak.zamowienia.data.Installments.historyLine(it) } }.orEmpty(),
+        onInstallment = loaded?.takeIf { o -> o.isCompleted && !o.isCancelled && (o.isPayLater || form.payMode == PayMode.LATER || pl.motak.zamowienia.data.Installments.list(o.notes).isNotEmpty()) }?.let { { instDialog = true } },
         onBack = { vm.closeEdit() },
         onDelete = { loaded?.let { vm.delete(it) } },
         onCancelOrder = { c ->
@@ -396,6 +412,7 @@ fun EditOrderContent(
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
     addressSuggestions: List<String> = emptyList(),
     phoneSuggestions: List<pl.motak.zamowienia.data.NameMatch.Phone> = emptyList(),
+    installmentSummary: String? = null, installmentHistory: List<String> = emptyList(), onInstallment: (() -> Unit)? = null,
 ) {
     var offDayWarning by remember { mutableStateOf<String?>(null) }
     var showDate by remember { mutableStateOf(false) }
@@ -770,6 +787,15 @@ fun EditOrderContent(
                         DropdownMenuItem(text = { Text(m.label) }, onClick = { form.payMode = m; payOpen = false },
                             leadingIcon = if (form.payMode == m) { { Icon(Icons.Default.Check, null) } } else null)
                     }
+                }
+            }
+
+            // v1.67: spłata zaległości w ratach
+            if (onInstallment != null || installmentHistory.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    installmentSummary?.let { Text("💰 $it", style = MaterialTheme.typography.bodyMedium) }
+                    installmentHistory.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (onInstallment != null) androidx.compose.material3.OutlinedButton(onClick = onInstallment) { Text("💰 Wpłata / rata") }
                 }
             }
 

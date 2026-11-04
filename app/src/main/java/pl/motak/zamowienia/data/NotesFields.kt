@@ -63,7 +63,7 @@ object NotesFields {
         } else applyPay(base, notes, mode == PayMode.LATER)
 
     // ---- VIP, cena własna, asortyment „Inne” (ukryte linie)
-    private val extraLine = Regex("""^\s*(?:(?:vip|vip\s+opis|vip\s+kolor|notatka|cena|asortyment|km|dokument|nip|firma|ostrzeżenie)\s*:.*|dostawa\s*:\s*[\d\s.,]+(?:zł)?\s*|auto\s*:\s*(?:małe|duże|male|duze)\s*)$""", RegexOption.IGNORE_CASE)
+    private val extraLine = Regex("""^\s*(?:(?:vip|vip\s+opis|vip\s+kolor|notatka|cena|asortyment|km|dokument|nip|firma|ostrzeżenie|wpłata)\s*:.*|dostawa\s*:\s*[\d\s.,]+(?:zł)?\s*|auto\s*:\s*(?:małe|duże|male|duze)\s*)$""", RegexOption.IGNORE_CASE)
     private val deliveryLine = Regex("""^\s*dostawa\s*:\s*([\d\s.,]+?)\s*(?:zł)?\s*$""", RegexOption.IGNORE_CASE)
     private val vehicleLine = Regex("""^\s*auto\s*:\s*(małe|duże|male|duze)\s*$""", RegexOption.IGNORE_CASE)
     private val vipLine = Regex("""^\s*vip\s*:\s*tak\s*$""", RegexOption.IGNORE_CASE)
@@ -186,8 +186,8 @@ object NotesFields {
 
     /** Przenosi linie dat ze starej wersji notatek do nowej (edycja formularza). */
     fun copyMeta(from: String, to: String): String {
-        val keep = from.lineSequence().filter { createdLine.matches(it) || doneLine.matches(it) || PartialDelivery.isHidden(it) }.toList()
-        val rest = withoutMeta(to)
+        val keep = from.lineSequence().filter { createdLine.matches(it) || doneLine.matches(it) || PartialDelivery.isHidden(it) || Installments.isLine(it) }.toList()
+        val rest = withoutMeta(to).lineSequence().filterNot { Installments.isLine(it) }.joinToString("\n").trim()
         return (listOf(rest).filter { it.isNotEmpty() } + keep).joinToString("\n")
     }
 

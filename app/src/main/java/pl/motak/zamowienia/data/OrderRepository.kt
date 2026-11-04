@@ -128,6 +128,14 @@ class OrderRepository(private val context: Context) {
         save(order.copy(notes = NotesFields.applyPayMode(order.notes, order.notes, mode)))
     }
 
+    /** v1.67: dopisuje ratę do aktualnej wersji zamówienia (świeżo z bazy); zwraca zapisane zamówienie. */
+    suspend fun addInstallment(order: Order, total: Double, p: Installments.Payment): Order {
+        val cur = (if (order.localId != 0L) dao.byId(order.localId) else null) ?: order
+        val upd = cur.copy(notes = Installments.add(cur.notes, total, p))
+        save(upd)
+        return upd
+    }
+
     suspend fun setNote(order: Order, note: String?) {
         save(order.copy(notes = NotesFields.withNote(order.notes, note)))
     }

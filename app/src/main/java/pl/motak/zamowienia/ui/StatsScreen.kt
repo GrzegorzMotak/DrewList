@@ -66,7 +66,9 @@ fun StatsScreen(vm: MainViewModel) {
     val all by vm.repo.observeAll().collectAsStateWithLifecycle(emptyList())
     val items = remember(all) { QtyStats.items(all) }
     val cancelled = remember(all) { all.count { it.isCompleted && !it.deleted && it.isCancelled && Stats.completionDateOrNull(it)?.let { d -> d.month == LocalDate.now().month && d.year == LocalDate.now().year } == true } }
-    StatsContent(items, cancelled, onBack = { vm.screen.value = Screen.List })
+    val prices = remember(all) { pl.motak.zamowienia.data.Prices.from(vm.prefs) }
+    StatsContent(items, cancelled, onBack = { vm.screen.value = Screen.List },
+        breakdown = { f, t -> pl.motak.zamowienia.data.StatsBreakdown.compute(all, prices, f, t) })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,6 +76,7 @@ fun StatsScreen(vm: MainViewModel) {
 fun StatsContent(
     items: List<QtyStats.Item>, cancelledMonth: Int, onBack: () -> Unit, today: LocalDate = LocalDate.now(),
     initialMode: QtyStats.Mode = QtyStats.Mode.WEEK, initialShowList: Boolean = false,
+    breakdown: ((LocalDate, LocalDate) -> pl.motak.zamowienia.data.Breakdown)? = null,
 ) {
     var mode by remember { mutableStateOf(initialMode) }
     var anchor by remember { mutableStateOf(today) }
@@ -121,6 +124,7 @@ fun StatsContent(
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (breakdown != null) BreakdownCard(remember(from, to, breakdown) { breakdown(from, to) })
             FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -213,3 +217,39 @@ fun dostawy(n: Int): String {
     return "$n $word"
 }
 
+
+
+/** v1.67: sprzedaż i płatności w wybranym okresie. */
+@Composable
+private fun BreakdownCard(b: pl.motak.zamowienia.data.Breakdown) {
+    val z = { v: Double -> pl.motak.zamowienia.data.Settlement.fmtZl(v) }
+    FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Sprzedaż i płatności w okresie", style = MaterialTheme.typography.titleMedium)
+            BRow("Drewno", "${Stats.fmtNum(b.drewnoMp)} mp (${b.drewnoN})", z(b.drewnoZl))
+            BRow("Palety", "${Stats.fmtNum(b.pal)} szt. (${b.palN})", z(b.palZl))
+            BRow("Ścinki", "${Stats.fmtNum(b.scinkiMp)} mp (${b.scinkiN})", z(b.scinkiZl))
+            if (b.inneN > 0) BRow("Inne", "${b.inneN}", z(b.inneZl))
+            BRow("Dostawy płatne", "${b.deliveryN}", z(b.deliveryZl))
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            BRow("Gotówka przy odbiorze", "${b.cashN}", z(b.cashZl))
+            BRow("Zapłacone w biurze", "${b.officeN}", z(b.officeZl))
+            BRow("Płatność odroczona", "${b.laterN}", z(b.laterZl))
+            BRow("  w tym nadal niezapłacone", "${b.stillUnpaidN}", z(b.stillUnpaidZl))
+            BRow("Wpłaty / raty", "${b.instN}", z(b.instZl))
+            if (b.instN > 0) BRow("  gotówka / inne", "", z(b.instCashZl) + " / " + z(b.instOtherZl))
+            BRow("Razem (${b.count} zam.)", "", z(b.totalZl))
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            BRow("Zaległości łącznie (wszystkie)", "${b.debtN}", z(b.debtZl))
+        }
+    }
+}
+
+@Composable
+private fun BRow(label: String, qty: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        if (qty.isNotEmpty()) Text(qty, Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    }
+}
