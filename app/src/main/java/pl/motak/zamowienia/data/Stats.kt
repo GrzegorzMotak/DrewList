@@ -209,7 +209,7 @@ object Stats {
 }
 
 /**
- * v1.67: rozbicie statystyk na okres [from..to] (data realizacji; raty – data wpłaty).
+ * v1.67: rozbicie statystyk na okres od from do to (data realizacji; raty – data wpłaty).
  * Kwoty liczone jak w Kasie: cena własna albo ilość × cena z Ustawień (+ dostawa).
  */
 data class Breakdown(
