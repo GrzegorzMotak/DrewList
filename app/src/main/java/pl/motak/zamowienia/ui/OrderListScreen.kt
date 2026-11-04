@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Close
@@ -133,6 +134,7 @@ fun OrderListScreen(vm: MainViewModel) {
         onCalls = { vm.screen.value = Screen.Calls },
         onVehicles = { vm.screen.value = Screen.Vehicles },
         onBlacklist = { vm.screen.value = Screen.Blacklist },
+        onWarehouse = { vm.screen.value = Screen.Warehouse },
         onCalendar = { vm.screen.value = Screen.Calendar },
         alerts = alerts,
         onAlertDismiss = { vm.dismissReminder(it.key) },
@@ -176,6 +178,7 @@ fun OrderListContent(
     onCalls: () -> Unit = {},
     onVehicles: () -> Unit = {},
     onBlacklist: () -> Unit = {},
+    onWarehouse: () -> Unit = {},
     onCalendar: () -> Unit = {},
     menuInitiallyOpen: Boolean = false,
     alerts: List<pl.motak.zamowienia.data.Reminders.Item> = emptyList(),
@@ -304,6 +307,7 @@ fun OrderListContent(
                                     item("Dzisiejsze połączenia", { Icon(Icons.Default.Phone, null) }, onCalls)
                                     item("Kasa", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_coin), null) }, onSettlement)
                                     item("Statystyki", { Icon(androidx.compose.ui.res.painterResource(pl.motak.zamowienia.R.drawable.ic_stats), null) }, onStats)
+                                    item("Magazyn", { Icon(Icons.Default.Home, null) }, { onWarehouse() })
                                     item("Samochody", { Icon(Icons.Default.Build, null) }, onVehicles)
                                     item("Ostrzeżenia", { Icon(Icons.Default.Warning, null, tint = BlacklistRed) }, { onBlacklist() })
                                     item("Ustawienia", { Icon(Icons.Default.Settings, null) }, onSettings)

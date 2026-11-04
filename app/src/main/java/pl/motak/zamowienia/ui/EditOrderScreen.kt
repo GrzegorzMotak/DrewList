@@ -106,6 +106,7 @@ class EditFormState(
     var coarse by mutableStateOf(false)
     /** Palety: "suche" / "mokre". */
     var dry by mutableStateOf("suche")
+    var palScinki by mutableStateOf(false)
     var innerDesc by mutableStateOf("")
     var innerQty by mutableStateOf("")
     var innerUnit by mutableStateOf("")
@@ -153,7 +154,7 @@ class EditFormState(
     fun setTitle(t: String, a: Assortment = assortment) {
         assortment = a
         val ot = OrderTitle.parse(t, a)
-        palQty = ot.palQty; fine = ot.fine; coarse = ot.coarse; dry = ot.dry.ifBlank { "suche" }; innerDesc = ot.desc; innerQty = ot.qty; innerUnit = ot.unit
+        palQty = ot.palQty; fine = ot.fine; coarse = ot.coarse; dry = ot.dry.ifBlank { "suche" }; palScinki = ot.palScinki; innerDesc = ot.desc; innerQty = ot.qty; innerUnit = ot.unit
         val p = TitleParts(ot.amount, ot.length)
         when {
             p.amount in TitleParts.AMOUNTS -> { amountChoice = p.amount; amountCustom = "" }
@@ -176,7 +177,7 @@ class EditFormState(
 
     val amount: String get() = if (amountChoice == TitleParts.OTHER) TitleParts.normalizeAmount(amountCustom) else amountChoice
     val length: String get() = if (lengthChoice == TitleParts.OTHER) TitleParts.normalizeLength(lengthCustom) else lengthChoice
-    val title: String get() = OrderTitle(assortment, amount, length, palQty, innerDesc, innerQty, innerUnit, fine, dry, coarse = coarse).title
+    val title: String get() = OrderTitle(assortment, amount, length, palQty, innerDesc, innerQty, innerUnit, fine, dry, coarse = coarse, palScinki = palScinki).title
 }
 
 @Composable
@@ -204,6 +205,20 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 if (!NotesFields.isPayLater(upd.notes) && form.payMode == PayMode.LATER) form.payMode = PayMode.CASH
             }
         }, { instDialog = false })
+    }
+
+    // v1.68: magazyn palet – ostrzeżenie (nie blokuje), gdy po tym zamówieniu stan spadnie poniżej zera
+    val whCtx = androidx.compose.ui.platform.LocalContext.current
+    val whOpen by vm.allOpen.collectAsStateWithLifecycle()
+    val whDone by vm.allDone.collectAsStateWithLifecycle()
+    val whStock = remember { pl.motak.zamowienia.data.Warehouse.load(whCtx) }
+    val whTitle = form.title
+    val warehouseHint = remember(whOpen, whDone, whStock, whTitle, loaded) {
+        if (form.assortment != Assortment.PALETY) null
+        else pl.motak.zamowienia.data.Warehouse.preview(whOpen + whDone, whStock, loaded, whTitle)?.let { (t, left) ->
+            if (left < 0) "⚠ Magazyn: brak palet ${t.short} – po tym zamówieniu stan ${pl.motak.zamowienia.data.Warehouse.fmt(left)} pal"
+            else "Magazyn: po tym zamówieniu zostanie ${pl.motak.zamowienia.data.Warehouse.fmt(left)} pal ${t.short}"
+        }
     }
 
     LaunchedEffect(id) {
@@ -359,6 +374,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         completedText = loaded?.takeIf { it.isCompleted && form.done }?.let { o ->
             (NotesFields.completed(o.notes) ?: o.completedAt?.let { runCatching { Instant.parse(it) }.getOrNull() })?.let { NotesFields.formatStamp(it) }
         },
+        warehouseHint = warehouseHint,
         installmentSummary = loaded?.let { o -> pl.motak.zamowienia.data.Installments.summary(Stats.amount(o, pl.motak.zamowienia.data.Prices.from(vm.prefs)), o.notes) },
         installmentHistory = loaded?.let { o -> pl.motak.zamowienia.data.Installments.list(o.notes).map { pl.motak.zamowienia.data.Installments.historyLine(it) } }.orEmpty(),
         onInstallment = loaded?.takeIf { o -> o.isCompleted && !o.isCancelled && (o.isPayLater || form.payMode == PayMode.LATER || pl.motak.zamowienia.data.Installments.list(o.notes).isNotEmpty()) }?.let { { instDialog = true } },
@@ -412,6 +428,7 @@ fun EditOrderContent(
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
     addressSuggestions: List<String> = emptyList(),
     phoneSuggestions: List<pl.motak.zamowienia.data.NameMatch.Phone> = emptyList(),
+    warehouseHint: String? = null,
     installmentSummary: String? = null, installmentHistory: List<String> = emptyList(), onInstallment: (() -> Unit)? = null,
 ) {
     var offDayWarning by remember { mutableStateOf<String?>(null) }
@@ -552,6 +569,15 @@ fun EditOrderContent(
                         modifier = Modifier.weight(1f).height(48.dp),
                     )
                 }
+            }
+            if (form.assortment == Assortment.PALETY) androidx.compose.material3.FilterChip(
+                selected = form.palScinki, onClick = { form.palScinki = !form.palScinki },
+                label = { Text("Ze ścinkami") }, modifier = Modifier.fillMaxWidth().height(48.dp),
+                leadingIcon = if (form.palScinki) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
+            )
+            if (form.assortment == Assortment.PALETY) warehouseHint?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                    color = if (it.startsWith("⚠")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(2.dp))
             MultiRowField(

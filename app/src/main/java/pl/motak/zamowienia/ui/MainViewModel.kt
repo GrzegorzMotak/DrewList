@@ -39,6 +39,7 @@ sealed interface Screen {
     data object Vehicles : Screen
     data object Calendar : Screen
     data object Blacklist : Screen
+    data object Warehouse : Screen
 }
 
 data class PrefsState(

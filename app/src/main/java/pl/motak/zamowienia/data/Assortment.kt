@@ -47,11 +47,12 @@ data class OrderTitle(
     val fine: Boolean = false,    // Drewno: „drobno rąbane”
     val dry: String = "",         // Palety: "suche" / "mokre" / ""
     val coarse: Boolean = false,  // Drewno: „grubo rąbane” (wyklucza „drobno rąbane”)
+    val palScinki: Boolean = false, // Palety: „ze ścinkami” (v1.68, magazyn)
 ) {
     val title: String get() = when (assortment) {
         Assortment.DREWNO -> TitleParts(amount, length).title.let { val flag = if (fine) TitleParts.FINE else if (coarse) TitleParts.COARSE else null
             if (flag != null) listOf(it, flag).filter { x -> x.isNotBlank() }.joinToString(" ") else it }
-        Assortment.PALETY -> listOf(palQty.trim().takeIf { it.isNotEmpty() }?.let { it.replace(',', '.').trimEnd('.') + "pal" }, length.takeIf { it.isNotBlank() })
+        Assortment.PALETY -> listOf(palQty.trim().takeIf { it.isNotEmpty() }?.let { it.replace(',', '.').trimEnd('.') + "pal" }, length.takeIf { it.isNotBlank() }, "ścinki".takeIf { palScinki })
             .filterNotNull().let { if (it.isNotEmpty() && dry.isNotBlank()) it + dry else it }.joinToString(" ")
         Assortment.SCINKI -> amount.takeIf { it.isNotBlank() }?.let { "$it ścinki" }.orEmpty()
         Assortment.INNE -> {
@@ -69,8 +70,10 @@ data class OrderTitle(
                 Assortment.DREWNO -> TitleParts.parse(t).let { OrderTitle(assortment, it.amount, it.length, fine = TitleParts.isFine(t), coarse = !TitleParts.isFine(t) && TitleParts.isCoarse(t)) }
                 Assortment.PALETY -> {
                     val m = palQtyRe.find(t)
-                    val rest = TitleParts.stripFlags(if (m != null) t.removeRange(m.range) else t)
-                    OrderTitle(assortment, length = TitleParts.parse(rest).length, palQty = m?.groupValues?.get(1).orEmpty(), dry = TitleParts.dryness(t))
+                    val sc = Regex("""ścink\S*|scink\S*""", RegexOption.IGNORE_CASE)
+                    val rest = TitleParts.stripFlags(if (m != null) t.removeRange(m.range) else t).replace(sc, " ").trim()
+                    OrderTitle(assortment, length = TitleParts.parse(rest).length, palQty = m?.groupValues?.get(1).orEmpty(), dry = TitleParts.dryness(t),
+                        palScinki = sc.containsMatchIn(t))
                 }
                 Assortment.SCINKI -> {
                     val rest = t.replace(Regex("""ścinki|scinki""", RegexOption.IGNORE_CASE), "").trim()
