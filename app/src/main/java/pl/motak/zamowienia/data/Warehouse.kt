@@ -5,6 +5,15 @@ import android.content.Context
 /** v1.68: rodzaj palety w magazynie. */
 enum class PalType(val label: String, val short: String) {
     P25("Palety 25 cm", "25 cm"), P33("Palety 33 cm", "33 cm"), SCINKI("Palety ze ścinkami", "ścinki");
+
+    companion object {
+        /** Kafelek długości → rodzaj w magazynie (20 cm i inne nie są śledzone). */
+        fun forLength(len: String): PalType? = when (len.replace(" ", "").lowercase()) {
+            "25cm" -> P25
+            "33cm" -> P33
+            else -> null
+        }
+    }
 }
 
 /** Wpisany stan jednego rodzaju: [base] sztuk w chwili [since] (ms). */
@@ -98,6 +107,22 @@ object Warehouse {
         val add = if (created >= e.since) qty(newTitle) else 0.0
         return t to (row.available - add)
     }
+
+    /**
+     * v1.69: wolne palety na kafelkach formularza – stan po zamówieniach, bez edytowanego zamówienia ([editing]).
+     * null dla rodzaju = stan nie był wpisany.
+     */
+    fun availableForForm(orders: List<Order>, stock: Map<PalType, StockEntry>, editing: Order?): Map<PalType, Double?> {
+        val others = orders.filter { editing == null || (it.localId != editing.localId && (editing.remoteId == null || it.remoteId != editing.remoteId)) }
+        return rows(others, stock).associate { it.type to (if (it.since > 0) it.available else null) }
+    }
+
+    /** Poziom ostrzeżenia dla liczby wolnych palet: 2 = brak (≤ 0), 1 = mało (≤ 5), 0 = ok. */
+    fun level(available: Double): Int = when { available <= 0.0 -> 2; available <= LOW -> 1; else -> 0 }
+    const val LOW = 5.0
+
+    /** Tekst pod długością: "18 szt." / "— szt." (rodzaj nieśledzony lub stan nie wpisany). */
+    fun tileLabel(available: Double?): String = available?.let { "${fmt(it)} szt." } ?: "— szt."
 
     fun fmt(v: Double): String = Stats.fmtNum(v)
 

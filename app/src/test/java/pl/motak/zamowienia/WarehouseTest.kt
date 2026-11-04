@@ -131,4 +131,23 @@ class WarehouseTest {
         assertTrue(Warehouse.isStockList(Warehouse.LIST_TITLE))
         assertFalse(Warehouse.isStockTask("3pal 25cm Kowalski"))
     }
+
+    @Test fun formTilesAvailabilityExcludesEditedOrder() {
+        val since = Instant.parse("2026-11-01T10:00:00Z").toEpochMilli()
+        val stock = mapOf(PalType.P25 to StockEntry(20.0, since), PalType.SCINKI to StockEntry(2.0, since))
+        val o1 = Order(localId = 1, remoteId = "a", title = "6pal 25cm suche", createdAt = "2026-11-02T10:00:00Z")
+        val o2 = Order(localId = 2, remoteId = "b", title = "3pal 25cm ścinki", createdAt = "2026-11-02T11:00:00Z")
+        val all = listOf(o1, o2)
+        val fresh = Warehouse.availableForForm(all, stock, null)
+        assertEquals(14.0, fresh[PalType.P25]!!, 1e-9)
+        assertEquals(-1.0, fresh[PalType.SCINKI]!!, 1e-9)
+        assertNull(fresh[PalType.P33])
+        val editing = Warehouse.availableForForm(all, stock, o1)
+        assertEquals(20.0, editing[PalType.P25]!!, 1e-9)
+        assertEquals("— szt.", Warehouse.tileLabel(null))
+        assertEquals(PalType.P33, PalType.forLength("33cm"))
+        assertNull(PalType.forLength("20cm"))
+        assertEquals(2, Warehouse.level(0.0)); assertEquals(2, Warehouse.level(-1.0))
+        assertEquals(1, Warehouse.level(5.0)); assertEquals(0, Warehouse.level(6.0))
+    }
 }

@@ -211,7 +211,12 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     val whCtx = androidx.compose.ui.platform.LocalContext.current
     val whOpen by vm.allOpen.collectAsStateWithLifecycle()
     val whDone by vm.allDone.collectAsStateWithLifecycle()
-    val whStock = remember { pl.motak.zamowienia.data.Warehouse.load(whCtx) }
+    val whVer by pl.motak.zamowienia.data.Warehouse.version.collectAsStateWithLifecycle()
+    val whStock = remember(whVer) { pl.motak.zamowienia.data.Warehouse.load(whCtx) }
+    // v1.69: wolne palety na kafelkach długości (bez tego zamówienia przy edycji)
+    val warehouseAvail = remember(whOpen, whDone, whStock, loaded) {
+        pl.motak.zamowienia.data.Warehouse.availableForForm(whOpen + whDone, whStock, loaded)
+    }
     val whTitle = form.title
     val warehouseHint = remember(whOpen, whDone, whStock, whTitle, loaded) {
         if (form.assortment != Assortment.PALETY) null
@@ -375,6 +380,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
             (NotesFields.completed(o.notes) ?: o.completedAt?.let { runCatching { Instant.parse(it) }.getOrNull() })?.let { NotesFields.formatStamp(it) }
         },
         warehouseHint = warehouseHint,
+        warehouseAvail = warehouseAvail,
         installmentSummary = loaded?.let { o -> pl.motak.zamowienia.data.Installments.summary(Stats.amount(o, pl.motak.zamowienia.data.Prices.from(vm.prefs)), o.notes) },
         installmentHistory = loaded?.let { o -> pl.motak.zamowienia.data.Installments.list(o.notes).map { pl.motak.zamowienia.data.Installments.historyLine(it) } }.orEmpty(),
         onInstallment = loaded?.takeIf { o -> o.isCompleted && !o.isCancelled && (o.isPayLater || form.payMode == PayMode.LATER || pl.motak.zamowienia.data.Installments.list(o.notes).isNotEmpty()) }?.let { { instDialog = true } },
@@ -429,6 +435,7 @@ fun EditOrderContent(
     addressSuggestions: List<String> = emptyList(),
     phoneSuggestions: List<pl.motak.zamowienia.data.NameMatch.Phone> = emptyList(),
     warehouseHint: String? = null,
+    warehouseAvail: Map<pl.motak.zamowienia.data.PalType, Double?>? = null,
     installmentSummary: String? = null, installmentHistory: List<String> = emptyList(), onInstallment: (() -> Unit)? = null,
 ) {
     var offDayWarning by remember { mutableStateOf<String?>(null) }
@@ -543,11 +550,24 @@ fun EditOrderContent(
                         singleLine = true, shape = MaterialTheme.shapes.small)
                 }
             }
+            val palTiles = form.assortment == Assortment.PALETY && warehouseAvail != null
+            val whRed = MaterialTheme.colorScheme.error
+            val whColor: (Double?) -> androidx.compose.ui.graphics.Color? = { a ->
+                when (a?.let { pl.motak.zamowienia.data.Warehouse.level(it) }) {
+                    2 -> whRed
+                    1 -> VipOrange
+                    else -> null
+                }
+            }
             if (form.assortment == Assortment.DREWNO || form.assortment == Assortment.PALETY) ChoiceRowWithField(
                 TitleParts.LENGTHS, form.lengthChoice, if (form.lengthChoice == TitleParts.OTHER) form.lengthCustom else "", "cm",
                 onSelect = { form.lengthChoice = it; form.lengthCustom = "" },
                 onCustom = { v -> form.lengthCustom = v; form.lengthChoice = if (v.isBlank()) "" else TitleParts.OTHER },
-                height = 48.dp,
+                height = if (palTiles) 60.dp else 48.dp,
+                subLabels = if (!palTiles) null else TitleParts.LENGTHS.associateWith { len ->
+                    val a = pl.motak.zamowienia.data.PalType.forLength(len)?.let { warehouseAvail!![it] }
+                    pl.motak.zamowienia.data.Warehouse.tileLabel(a) to whColor(a)
+                },
             )
             if (form.assortment == Assortment.DREWNO) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.FilterChip(
@@ -574,6 +594,14 @@ fun EditOrderContent(
                 selected = form.palScinki, onClick = { form.palScinki = !form.palScinki },
                 label = { Text("Ze ścinkami") }, modifier = Modifier.fillMaxWidth().height(48.dp),
                 leadingIcon = if (form.palScinki) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
+                trailingIcon = if (palTiles) { {
+                    val a = warehouseAvail!![pl.motak.zamowienia.data.PalType.SCINKI]
+                    val c = whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant
+                    Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
+                        Text(pl.motak.zamowienia.data.Warehouse.tileLabel(a), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c)
+                    }
+                } } else null,
             )
             if (form.assortment == Assortment.PALETY) warehouseHint?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,

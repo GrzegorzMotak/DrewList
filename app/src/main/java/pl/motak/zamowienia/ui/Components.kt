@@ -493,6 +493,8 @@ fun ChoiceRowWithField(
     options: List<String>, selected: String?, custom: String, unit: String,
     onSelect: (String) -> Unit, onCustom: (String) -> Unit, modifier: Modifier = Modifier,
     height: androidx.compose.ui.unit.Dp = 48.dp,
+    /** v1.69: druga linia pod opcją (np. wolne palety z magazynu) i jej kolor (null = zwykły). */
+    subLabels: Map<String, Pair<String, Color?>>? = null,
 ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { opt ->
@@ -506,9 +508,16 @@ fun ChoiceRowWithField(
                 modifier = Modifier.weight(1f).height(height),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (sel) { Icon(Icons.Default.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)) }
-                        Text(opt, style = MaterialTheme.typography.titleSmall)
+                    androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (sel) { Icon(Icons.Default.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)) }
+                            Text(opt, style = MaterialTheme.typography.titleSmall)
+                        }
+                        subLabels?.get(opt)?.let { (txt, c) ->
+                            Text(txt, style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (c != null || sel) androidx.compose.ui.text.font.FontWeight.Bold else null,
+                                color = if (sel) fg else c ?: MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

@@ -2,6 +2,7 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
 v1.69 (versionCode 70)
+- Formularz palet: na kafelkach długości pod 25 cm / 33 cm liczba wolnych palet z Magazynu (stan po zamówieniach, np. „18 szt.”), na przełączniku „Ze ścinkami” plakietka z liczbą palet ze ścinkami. Pomarańczowo ≤ 5 szt., czerwono 0 lub mniej; „— szt.” = długość nieśledzona (20 cm) albo stan nie wpisany. Przy edycji zamówienia jego własne palety nie są odejmowane.
 - Ustawienia → Ceny (pod ceną ścinek luzem): nowe pole „Paleta ze ścinkami – cena za 1 paletę (zł)”. Zamówienia na palety ze ścinkami (np. „3pal 25cm ścinki”) liczą się po tej cenie w szacunku kwoty w formularzu, statystykach, rozliczeniu i nieopłaconych. Gdy pole jest puste – brak automatycznej kwoty (nie jest brana cena palety z drewnem); można wpisać cenę w zamówieniu.
 
 v1.68 (versionCode 69)
