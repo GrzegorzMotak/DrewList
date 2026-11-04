@@ -2,7 +2,7 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
 v1.70 (versionCode 71)
-- Lista zamówień: zamiast trzech pigułek pod wyszukiwarką (Zrealizowane / Bez terminu / Niezapłacone) jeden przycisk dzielony. Lewa część „✓ Zrealizowane (N)” (zielona) od razu otwiera ekran zrealizowanych, jak dotąd. Strzałka „▾” po prawej rozwija menu:
+- Lista zamówień: zamiast trzech pigułek pod wyszukiwarką (Zrealizowane / Bez terminu / Niezapłacone) jeden przycisk dzielony na całą szerokość (wysoki, wygodny do klikania). Większa część część „✓ Zrealizowane (N)” (zielona) od razu otwiera ekran zrealizowanych, jak dotąd. Strzałka „▾” w osobnym polu po prawej rozwija menu:
   • „Bez terminu (N)” – przewija listę do grupy bez terminu (nieaktywne, gdy takich zamówień nie ma),
   • „Niezapłacone (N) • X zł” (żółte) – otwiera ekran nieopłaconych; kwota = pozostało do zapłaty (z uwzględnieniem wpłat/rat).
 

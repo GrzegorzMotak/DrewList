@@ -371,11 +371,8 @@ fun OrderListContent(
                         unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 )
-                if (!collapsed) Row(
-                    Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                // v1.70: przycisk na całą szerokość (te same marginesy co wyszukiwarka)
+                if (!collapsed) Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp)) {
                     val noDueN = remember(pageSplit, pager.currentPage) { OrderGroups.noDueCount(pageSplit.getOrElse(pager.currentPage.coerceIn(0, pageCount - 1)) { emptyList() }) }
                     DoneSplitButton(
                         doneCount = doneCount, noDueCount = noDueN, unpaidCount = unpaidCount, unpaidAmount = unpaidAmount,
@@ -591,29 +588,31 @@ internal fun DoneSplitButton(
 ) {
     val p = LocalAppPalette.current
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     val okC = pc(p.okFg); val payC = pc(p.payFg)
     val subC = MaterialTheme.colorScheme.onSurfaceVariant
-    Box {
+    Box(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.clip(shape).background(pc(p.glass)).border(1.dp, if (open) pc(p.accent) else pc(p.glassBorder), shape)
-                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+            Modifier.fillMaxWidth().height(56.dp).clip(shape).background(pc(p.glass))
+                .border(1.dp, if (open) pc(p.accent) else pc(p.glassBorder), shape),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // duże pole dotyku: cała szerokość poza strzałką
             Row(
-                Modifier.clickable(onClick = onDone).padding(start = 12.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                Modifier.weight(1f).fillMaxHeight().clickable(onClick = onDone).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Default.Check, null, Modifier.size(15.dp), tint = okC); Spacer(Modifier.width(5.dp))
-                Text("Zrealizowane ($doneCount)", style = MaterialTheme.typography.labelLarge, color = okC)
+                Icon(Icons.Default.Check, null, Modifier.size(22.dp), tint = okC); Spacer(Modifier.width(10.dp))
+                Text("Zrealizowane ($doneCount)", style = MaterialTheme.typography.titleMedium, color = okC,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 6.dp).background(pc(p.glassBorder)))
+            Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 12.dp).background(pc(p.glassBorder)))
             Box(
-                Modifier.clickable { open = true }.padding(horizontal = 8.dp, vertical = 5.dp),
+                Modifier.width(56.dp).fillMaxHeight().clickable { open = true },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, "Więcej: bez terminu, niezapłacone",
-                    Modifier.size(20.dp), tint = pc(p.accentText))
+                    Modifier.size(28.dp), tint = pc(p.accentText))
             }
         }
         androidx.compose.material3.DropdownMenu(
