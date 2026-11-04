@@ -282,7 +282,7 @@ class Prefs(context: Context) {
     var pricePallet: String
         get() = sp.getString("pricePallet", "") ?: ""
         set(v) = sp.edit().putString("pricePallet", v).apply()
-    /** v1.69: cena za 1 paletę ze ścinkami (puste = zwykła cena palety). */
+    /** v1.69: cena za 1 paletę ze ścinkami (puste = brak automatycznej ceny). */
     var pricePalletScinki: String
         get() = sp.getString("pricePalletScinki", "") ?: ""
         set(v) = sp.edit().putString("pricePalletScinki", v).apply()

@@ -40,8 +40,8 @@ data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pal
     /** Domyślna cena jednostkowa wg asortymentu (drewno: mp, palety: szt., ścinki: mp). */
     fun forTitle(title: String): Double? {
         when (Assortment.ofTitle(title)) {
-            // v1.69: paleta ze ścinkami ma własną cenę (jeśli ustawiona)
-            Assortment.PALETY -> return if (Warehouse.type(title) == PalType.SCINKI) palletScinki ?: pallet else pallet
+            // v1.69: paleta ze ścinkami ma własną cenę; brak ceny = brak automatycznej kwoty (nie cena palety drewna)
+            Assortment.PALETY -> return if (Warehouse.type(title) == PalType.SCINKI) palletScinki else pallet
             Assortment.SCINKI -> return scinki
             else -> {}
         }
