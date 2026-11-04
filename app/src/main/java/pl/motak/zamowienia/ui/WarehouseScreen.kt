@@ -41,7 +41,8 @@ fun WarehouseScreen(vm: MainViewModel) {
     val open by vm.allOpen.collectAsStateWithLifecycle()
     val done by vm.allDone.collectAsStateWithLifecycle()
     var ver by remember { mutableIntStateOf(0) }
-    val stock = remember(ver) { Warehouse.load(ctx) }
+    val synced by Warehouse.version.collectAsStateWithLifecycle()
+    val stock = remember(ver, synced) { Warehouse.load(ctx) }
     val rows = remember(open, done, stock) { Warehouse.rows(open + done, stock) }
     val other = remember(open, done) { Warehouse.otherOpen(open + done) }
     var dialog by remember { mutableStateOf<Pair<StockRow, Boolean>?>(null) } // (wiersz, true = ustaw stan / false = dostawa)

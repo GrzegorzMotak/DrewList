@@ -21,6 +21,9 @@ import pl.motak.zamowienia.remote.TasksApi
 import retrofit2.HttpException
 import kotlinx.coroutines.sync.withLock
 
+import pl.motak.zamowienia.data.StockDoc
+import pl.motak.zamowienia.data.Warehouse
+
 /** Dwukierunkowa synchronizacja Room <-> Google Tasks. Lokalne zmiany (dirty) wygrywają. */
 class SyncRepository(private val context: Context) {
     private val db = AppDatabase.get(context)
@@ -42,6 +45,9 @@ class SyncRepository(private val context: Context) {
             out += r.items.orEmpty()
             page = r.nextPageToken
         } while (page != null)
+        // v1.68: lista „DrewList – Magazyn” nie jest listą zamówień – nie pokazuj jej do wyboru
+        out.firstOrNull { Warehouse.isStockList(it.title) }?.let { Warehouse.setListId(context, it.id) }
+        out.removeAll { Warehouse.isStockList(it.title) }
         prefs.listNames = out.associate { it.id to (it.title ?: it.id) }
         return out
     }
@@ -95,6 +101,9 @@ class SyncRepository(private val context: Context) {
         val windowStart = java.time.Instant.now().minus(java.time.Duration.ofDays(COMPLETED_WINDOW_DAYS))
         val api = api()
         var selected = prefs.selectedLists
+        Warehouse.listId(context)?.let { wl ->
+            if (wl in selected) { selected = selected - wl; prefs.selectedLists = selected }
+        }
         if (selected.isEmpty()) {
             val lists = fetchLists()
             val first = lists.firstOrNull() ?: return
@@ -174,6 +183,11 @@ class SyncRepository(private val context: Context) {
                     if (newest.let { n -> n == null || u.isAfter(n) }) newest = u
                 }
                 val local = dao.byRemoteId(t.id)
+                // v1.68: zadanie magazynu nigdy nie jest zamówieniem (gdyby trafiło na listę zamówień)
+                if (Warehouse.isStockTask(t.title)) {
+                    if (local != null && !local.dirty) dao.delete(local)
+                    continue
+                }
                 if (t.deleted == true) {
                     // usunięte w Google – usuń lokalnie (statystyki zostają), chyba że są lokalne zmiany
                     if (local != null && !local.dirty) dao.delete(local)
@@ -219,6 +233,59 @@ class SyncRepository(private val context: Context) {
         }
         if (fullRun) state.lastFull = System.currentTimeMillis()
         dao.deleteNotInLists(selected.toList())
+
+        // 3) v1.68: magazyn palet ↔ zadanie w osobnej liście Google Tasks (błąd nie psuje synchronizacji zamówień)
+        if (!quick) try { syncWarehouse(api) } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            pl.motak.zamowienia.diag.DiagLog.warn("sync", "Magazyn: błąd synchronizacji", e)
+        }
+    }
+
+    /**
+     * Stan magazynu: lista „DrewList – Magazyn” → zadanie „📦 Magazyn palet (DrewList)”, linie w notatkach.
+     * Scalanie z lokalną kopią wg znaczników czasu (StockDoc.merge); wynik zapisany w obu miejscach.
+     */
+    private suspend fun syncWarehouse(api: TasksApi) {
+        val local = Warehouse.loadDoc(context)
+        var listId = Warehouse.listId(context)
+        if (listId == null) {
+            var page: String? = null
+            do {
+                val r = api.lists(pageToken = page)
+                listId = r.items.orEmpty().firstOrNull { Warehouse.isStockList(it.title) }?.id ?: listId
+                page = r.nextPageToken
+            } while (page != null && listId == null)
+            if (listId == null) {
+                if (local.isEmpty) return // nic do zapisania – nie twórz pustej listy
+                listId = api.createList(JsonObject().apply { addProperty("title", Warehouse.LIST_TITLE) }).id
+            }
+            Warehouse.setListId(context, listId)
+        }
+        val lid: String = listId ?: return
+        val tasks = mutableListOf<TaskDto>()
+        try {
+            var page: String? = null
+            do {
+                val r = api.tasks(lid, pageToken = page)
+                tasks += r.items.orEmpty()
+                page = r.nextPageToken
+            } while (page != null)
+        } catch (e: HttpException) {
+            if (e.code() == 404) { Warehouse.setListId(context, null); return } // lista usunięta – następnym razem od nowa
+            throw e
+        }
+        val task = tasks.filter { it.deleted != true && Warehouse.isStockTask(it.title) }.maxByOrNull { it.updated.orEmpty() }
+        val remote = StockDoc.parse(task?.notes)
+        val merged = StockDoc.merge(local, remote)
+        val text = merged.serialize()
+        if (!merged.isEmpty && (task == null || task.notes.orEmpty().trim() != text.trim())) {
+            val body = JsonObject().apply {
+                addProperty("title", Warehouse.TASK_TITLE)
+                addProperty("notes", text)
+            }
+            if (task == null) api.insert(lid, body) else api.patch(lid, task.id, body)
+        }
+        if (merged != local) Warehouse.saveDoc(context, merged)
     }
 
     private fun toJson(o: Order) = JsonObject().apply {

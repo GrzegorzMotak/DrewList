@@ -43,6 +43,9 @@ interface TasksApi {
     @GET("tasks/v1/users/@me/lists")
     suspend fun lists(@Query("maxResults") max: Int = 100, @Query("pageToken") pageToken: String? = null): TaskListsResponse
 
+    @POST("tasks/v1/users/@me/lists")
+    suspend fun createList(@Body body: JsonObject): TaskListDto
+
     @GET("tasks/v1/lists/{list}/tasks")
     suspend fun tasks(
         @Path("list") listId: String,

@@ -9,6 +9,7 @@ import pl.motak.zamowienia.data.Assortment
 import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.OrderTitle
 import pl.motak.zamowienia.data.PalType
+import pl.motak.zamowienia.data.StockDoc
 import pl.motak.zamowienia.data.StockEntry
 import pl.motak.zamowienia.data.Warehouse
 import java.time.Instant
@@ -92,5 +93,42 @@ class WarehouseTest {
         val o3 = orders.first { it.localId == 3L }
         assertEquals(PalType.P25 to 10.0, Warehouse.preview(orders, stock, o3, "9pal 25cm"))
         assertNull(Warehouse.preview(orders, stock, null, "10mp 25cm"))
+    }
+
+    private fun ms(s: String) = java.time.Instant.parse(s).toEpochMilli()
+
+    @Test fun stockDocRoundTrip() {
+        val d = StockDoc().withSet(PalType.P25, 20.0, ms("2026-11-01T10:00:00Z"))
+            .withDelivery(PalType.P25, 5.0, ms("2026-11-02T08:00:00Z"))
+            .withSet(PalType.SCINKI, 3.5, ms("2026-11-01T11:00:00Z"))
+        val txt = d.serialize()
+        assertTrue(txt.contains("Stan 25 cm: 20 | 2026-11-01T10:00:00Z"))
+        assertTrue(txt.contains("Dostawa 25 cm: +5 | 2026-11-02T08:00:00Z"))
+        assertEquals(d, StockDoc.parse(txt))
+        val e = d.entries()
+        assertEquals(25.0, e[PalType.P25]!!.base, 0.0)
+        assertEquals(ms("2026-11-01T10:00:00Z"), e[PalType.P25]!!.since)
+        assertEquals(0L, e[PalType.P33]!!.since)
+        assertTrue(StockDoc.parse("zwykła notatka\nStan 33cm: abc | x").isEmpty)
+    }
+
+    @Test fun stockDocMergeNewestSetWinsDeliveriesSummed() {
+        val base = StockDoc().withSet(PalType.P33, 10.0, ms("2026-11-01T10:00:00Z"))
+        val phone = base.withDelivery(PalType.P33, 4.0, ms("2026-11-02T10:00:00Z"))
+        val tablet = base.withDelivery(PalType.P33, 6.0, ms("2026-11-02T11:00:00Z"))
+        val m = StockDoc.merge(phone, tablet)
+        assertEquals(20.0, m.entries()[PalType.P33]!!.base, 0.0)
+        assertEquals(m, StockDoc.merge(m, phone)) // bez duplikatów
+        // nowszy stan (inwentaryzacja) zeruje starsze dostawy
+        val counted = tablet.withSet(PalType.P33, 7.0, ms("2026-11-03T09:00:00Z"))
+        val m2 = StockDoc.merge(phone, counted)
+        assertEquals(7.0, m2.entries()[PalType.P33]!!.base, 0.0)
+        assertTrue(m2.deliveries.isEmpty())
+    }
+
+    @Test fun stockTaskIsNeverAnOrder() {
+        assertTrue(Warehouse.isStockTask(Warehouse.TASK_TITLE))
+        assertTrue(Warehouse.isStockList(Warehouse.LIST_TITLE))
+        assertFalse(Warehouse.isStockTask("3pal 25cm Kowalski"))
     }
 }

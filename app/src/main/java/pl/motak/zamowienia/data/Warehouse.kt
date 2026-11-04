@@ -101,23 +101,112 @@ object Warehouse {
 
     fun fmt(v: Double): String = Stats.fmtNum(v)
 
-    // --- zapis (SharedPreferences) ---
+    // --- zapis: lokalna kopia (SharedPreferences) + zadanie Google Tasks (v1.68) ---
     private fun sp(ctx: Context) = ctx.applicationContext.getSharedPreferences("warehouse", Context.MODE_PRIVATE)
 
-    fun load(ctx: Context): Map<PalType, StockEntry> = sp(ctx).let { s ->
-        PalType.values().toList().associateWith { t ->
-            StockEntry(s.getString("base_${t.name}", null)?.toDoubleOrNull() ?: 0.0, s.getLong("since_${t.name}", 0L))
-        }
-    }
+    fun loadDoc(ctx: Context): StockDoc = StockDoc.parse(sp(ctx).getString("doc", null))
+    fun saveDoc(ctx: Context, d: StockDoc) { sp(ctx).edit().putString("doc", d.serialize()).apply(); version.value++ }
+
+    /** Zmienia się po każdym zapisie (także po pobraniu z Google) – ekran Magazyn odświeża stan. */
+    val version = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    fun load(ctx: Context): Map<PalType, StockEntry> = loadDoc(ctx).entries()
 
     /** Nowy stan (inwentaryzacja): od teraz odejmowane są tylko nowe zamówienia. */
     fun setStock(ctx: Context, t: PalType, value: Double, now: Long = System.currentTimeMillis()) {
-        sp(ctx).edit().putString("base_${t.name}", value.toString()).putLong("since_${t.name}", now).apply()
+        saveDoc(ctx, loadDoc(ctx).withSet(t, value, now)); pushSoon(ctx)
     }
 
     /** Dostawa do magazynu: +n sztuk (bez zmiany chwili liczenia). */
-    fun addDelivery(ctx: Context, t: PalType, n: Double) {
-        val cur = load(ctx)[t] ?: StockEntry()
-        if (cur.since <= 0) setStock(ctx, t, n) else sp(ctx).edit().putString("base_${t.name}", (cur.base + n).toString()).apply()
+    fun addDelivery(ctx: Context, t: PalType, n: Double, now: Long = System.currentTimeMillis()) {
+        saveDoc(ctx, loadDoc(ctx).withDelivery(t, n, now)); pushSoon(ctx)
+    }
+
+    private fun pushSoon(ctx: Context) {
+        if (Prefs(ctx).signedIn) pl.motak.zamowienia.sync.SyncWorker.syncNow(ctx)
+    }
+
+    /** Id osobnej listy Google Tasks z magazynem (nie jest listą zamówień). */
+    fun listId(ctx: Context): String? = sp(ctx).getString("list_id", null)
+    fun setListId(ctx: Context, id: String?) { sp(ctx).edit().putString("list_id", id).apply() }
+
+    /** Osobna lista w Google Tasks – nigdy nie jest listą zamówień. */
+    const val LIST_TITLE = "DrewList – Magazyn"
+    /** Zadanie z liniami stanu w notatkach. */
+    const val TASK_TITLE = "📦 Magazyn palet (DrewList)"
+    fun isStockList(title: String?): Boolean = title?.trim() == LIST_TITLE
+    fun isStockTask(title: String?): Boolean = title.orEmpty().contains("Magazyn palet (DrewList)")
+}
+
+/** Wpisanie stanu (inwentaryzacja) jednego rodzaju. */
+data class StockSet(val value: Double, val at: Long)
+/** Dostawa +amount palet danego rodzaju. */
+data class StockDelivery(val type: PalType, val amount: Double, val at: Long)
+
+/**
+ * v1.68: zapis magazynu w notatkach zadania Google Tasks (i lokalnie), np.:
+ *   Stan 25 cm: 20 | 2026-11-01T10:00:00Z
+ *   Dostawa 25 cm: +5 | 2026-11-02T08:00:00Z
+ * Scalanie urządzeń: dla każdego rodzaju wygrywa najnowszy „Stan”; dostawy są sumowane (bez duplikatów)
+ * i liczą się tylko te po tym stanie.
+ */
+data class StockDoc(val sets: Map<PalType, StockSet> = emptyMap(), val deliveries: List<StockDelivery> = emptyList()) {
+    val isEmpty: Boolean get() = sets.isEmpty() && deliveries.isEmpty()
+
+    fun entries(): Map<PalType, StockEntry> = PalType.values().associateWith { t ->
+        val s = sets[t] ?: return@associateWith StockEntry()
+        StockEntry(s.value + deliveries.filter { it.type == t && it.at >= s.at }.sumOf { it.amount }, s.at)
+    }
+
+    fun withSet(t: PalType, value: Double, now: Long) = StockDoc(sets + (t to StockSet(value, now)), deliveries).normalized()
+    fun withDelivery(t: PalType, n: Double, now: Long) =
+        if (sets[t] == null) withSet(t, n, now) else StockDoc(sets, deliveries + StockDelivery(t, n, now)).normalized()
+
+    /** Bez dostaw sprzed bieżącego stanu, bez duplikatów, w stałej kolejności. */
+    fun normalized(): StockDoc = StockDoc(sets,
+        deliveries.filter { d -> sets[d.type]?.let { d.at >= it.at } ?: false }.distinct().sortedWith(compareBy({ it.type.ordinal }, { it.at }, { it.amount })))
+
+    fun serialize(): String = buildString {
+        append("DrewList – stan magazynu palet. Linie zapisuje aplikacja (nie zmieniaj ręcznie).")
+        for (t in PalType.values()) {
+            val s = sets[t] ?: continue
+            append("\nStan ").append(t.short).append(": ").append(num(s.value)).append(" | ").append(java.time.Instant.ofEpochMilli(s.at))
+            deliveries.filter { it.type == t }.forEach { d ->
+                append("\nDostawa ").append(t.short).append(": +").append(num(d.amount)).append(" | ").append(java.time.Instant.ofEpochMilli(d.at))
+            }
+        }
+    }
+
+    companion object {
+        private val lineRe = Regex("""^\s*(stan|dostawa)\s+(25\s*cm|33\s*cm|ścinki|scinki)\s*:\s*\+?\s*([\d.,]+)\s*\|\s*(\S+)\s*$""", RegexOption.IGNORE_CASE)
+        private fun num(v: Double) = if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
+        private fun typeOf(s: String): PalType = when {
+            s.startsWith("25") -> PalType.P25
+            s.startsWith("33") -> PalType.P33
+            else -> PalType.SCINKI
+        }
+
+        fun parse(notes: String?): StockDoc {
+            val sets = HashMap<PalType, StockSet>()
+            val dels = ArrayList<StockDelivery>()
+            for (l in notes.orEmpty().lines()) {
+                val m = lineRe.find(l) ?: continue
+                val v = m.groupValues[3].replace(',', '.').toDoubleOrNull() ?: continue
+                val at = runCatching { java.time.Instant.parse(m.groupValues[4]).toEpochMilli() }.getOrNull() ?: continue
+                val t = typeOf(m.groupValues[2].lowercase())
+                if (m.groupValues[1].equals("stan", ignoreCase = true)) {
+                    if (v >= 0 && (sets[t]?.at ?: Long.MIN_VALUE) < at) sets[t] = StockSet(v, at)
+                } else if (v > 0) dels += StockDelivery(t, v, at)
+            }
+            return StockDoc(sets, dels).normalized()
+        }
+
+        /** Scalenie lokalnej kopii i zadania z Google: najnowszy stan na rodzaj + suma dostaw. */
+        fun merge(a: StockDoc, b: StockDoc): StockDoc {
+            val sets = PalType.values().mapNotNull { t ->
+                listOfNotNull(a.sets[t], b.sets[t]).maxWithOrNull(compareBy<StockSet>({ it.at }, { it.value }))?.let { t to it }
+            }.toMap()
+            return StockDoc(sets, a.deliveries + b.deliveries).normalized()
+        }
     }
 }
