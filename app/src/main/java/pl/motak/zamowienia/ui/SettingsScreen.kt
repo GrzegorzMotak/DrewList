@@ -487,7 +487,7 @@ fun SettingsScreen(vm: MainViewModel) {
             // ---- ceny
             CollapsibleSectionCard("Ceny (statystyki)",
                 listOfNotNull(p.price.takeIf { it.isNotBlank() }?.let { "drewno $it zł/mp" },
-                    p.pricePallet.takeIf { it.isNotBlank() }?.let { "paleta $it zł" }, p.priceScinki.takeIf { it.isNotBlank() }?.let { "ścinki $it zł/mp" },
+                    p.pricePallet.takeIf { it.isNotBlank() }?.let { "paleta $it zł" }, p.pricePalletScinki.takeIf { it.isNotBlank() }?.let { "paleta ze ścinkami $it zł" }, p.priceScinki.takeIf { it.isNotBlank() }?.let { "ścinki $it zł/mp" },
                     p.price20.takeIf { it.isNotBlank() }?.let { "20cm: $it" }, p.price25.takeIf { it.isNotBlank() }?.let { "25cm: $it" }, p.price33.takeIf { it.isNotBlank() }?.let { "33cm: $it" })
                     .joinToString(" • ").ifBlank { "Brak ceny" },
                 androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_money), iconColor = SectionColors.Yellow) {
@@ -500,6 +500,7 @@ fun SettingsScreen(vm: MainViewModel) {
                     PriceField("33cm (opcj.)", p.price33, Modifier.weight(1f)) { vm.prefs.price33 = it }
                 }
                 PriceField("Palety – cena za 1 paletę (zł)", p.pricePallet) { vm.prefs.pricePallet = it }
+                PriceField("Paleta ze ścinkami – cena za 1 paletę (zł, puste = jak paleta)", p.pricePalletScinki) { vm.prefs.pricePalletScinki = it }
                 PriceField("Ścinki – cena za 1 mp (zł)", p.priceScinki) { vm.prefs.priceScinki = it }
             }
 

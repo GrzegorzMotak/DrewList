@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.69 (versionCode 70)
+- Ustawienia → Ceny: nowe pole „Paleta ze ścinkami – cena za 1 paletę”. Zamówienia na palety ze ścinkami (np. „3pal 25cm ścinki”) liczą się po tej cenie w szacunku kwoty w formularzu, statystykach, rozliczeniu i nieopłaconych; gdy pole jest puste – jak zwykła paleta.
+
 v1.68 (versionCode 69)
 - Magazyn palet (menu ⋮ → „Magazyn”): stan palet 25 cm, 33 cm i palet ze ścinkami. „Ustaw stan” = ile jest teraz na placu, „+ Dostawa” = dojechały nowe palety.
 - Palety odejmują się od stanu przy dodawaniu zamówienia na palety danego rodzaju. Stan jest liczony (wpisany stan − palety z zamówień dodanych od chwili wpisania stanu), więc usunięcie zamówienia, rezygnacja albo zmiana ilości od razu poprawia stan, a dostawa częściowa nie odejmuje drugi raz.

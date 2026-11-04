@@ -36,11 +36,12 @@ data class StatsResult(
     val unpaidOrders: List<Order> = emptyList(),
 )
 
-data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pallet: Double? = null, val scinki: Double? = null, val p20: Double? = null) {
+data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pallet: Double? = null, val scinki: Double? = null, val p20: Double? = null, val palletScinki: Double? = null) {
     /** Domyślna cena jednostkowa wg asortymentu (drewno: mp, palety: szt., ścinki: mp). */
     fun forTitle(title: String): Double? {
         when (Assortment.ofTitle(title)) {
-            Assortment.PALETY -> return pallet
+            // v1.69: paleta ze ścinkami ma własną cenę (jeśli ustawiona)
+            Assortment.PALETY -> return if (Warehouse.type(title) == PalType.SCINKI) palletScinki ?: pallet else pallet
             Assortment.SCINKI -> return scinki
             else -> {}
         }
@@ -55,8 +56,8 @@ data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pal
 
     companion object {
         fun parse(s: String): Double? = s.trim().replace(Regex("[\\s\\u00a0\\u202f]"), "").replace(',', '.').toDoubleOrNull()
-        fun from(prefs: Prefs) = Prices(parse(prefs.price), parse(prefs.price25), parse(prefs.price33), parse(prefs.pricePallet), parse(prefs.priceScinki), parse(prefs.price20))
-        fun from(p: pl.motak.zamowienia.ui.PrefsState) = Prices(parse(p.price), parse(p.price25), parse(p.price33), parse(p.pricePallet), parse(p.priceScinki), parse(p.price20))
+        fun from(prefs: Prefs) = Prices(parse(prefs.price), parse(prefs.price25), parse(prefs.price33), parse(prefs.pricePallet), parse(prefs.priceScinki), parse(prefs.price20), parse(prefs.pricePalletScinki))
+        fun from(p: pl.motak.zamowienia.ui.PrefsState) = Prices(parse(p.price), parse(p.price25), parse(p.price33), parse(p.pricePallet), parse(p.priceScinki), parse(p.price20), parse(p.pricePalletScinki))
     }
 }
 

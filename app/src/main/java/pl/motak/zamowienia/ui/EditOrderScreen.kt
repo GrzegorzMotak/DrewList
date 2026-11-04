@@ -653,7 +653,7 @@ fun EditOrderContent(
                     leadingIcon = { LoadDot(LoadColors.of(f.used + newMp, prefs.limit, true)) },
                 )
             }
-            val est = remember(form.title, prefs.price, prefs.price20, prefs.price25, prefs.price33, prefs.pricePallet, prefs.priceScinki) { Stats.estimate(form.title, pl.motak.zamowienia.data.Prices.from(prefs)) }
+            val est = remember(form.title, prefs.price, prefs.price20, prefs.price25, prefs.price33, prefs.pricePallet, prefs.pricePalletScinki, prefs.priceScinki) { Stats.estimate(form.title, pl.motak.zamowienia.data.Prices.from(prefs)) }
             est?.let { (txt, total) ->
                 val totalTxt = Stats.fmtNum(total).replace(Regex("[\\s\\u00a0\\u202f]"), "")
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
