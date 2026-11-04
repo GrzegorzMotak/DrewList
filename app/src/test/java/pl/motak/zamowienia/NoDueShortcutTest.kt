@@ -24,4 +24,10 @@ class NoDueShortcutTest {
         assertEquals(-1, OrderGroups.headerIndex(g, "zzz", 0))
         assertFalse(OrderGroups.hasNoDue(os.filter { it.due != null }))
     }
+
+    @Test fun noDueCountMatchesGroup() {
+        val os = listOf(o(1, "2026-10-12T00:00:00.000Z"), o(2, null), o(3, null), o(4, null, star = true))
+        assertEquals(2, OrderGroups.noDueCount(os))
+        assertEquals(0, OrderGroups.noDueCount(os.filter { it.due != null }))
+    }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -112,6 +113,12 @@ fun OrderListScreen(vm: MainViewModel) {
     val query by vm.query.collectAsStateWithLifecycle()
     val showDone = false
     val hasDone by vm.hasDone.collectAsStateWithLifecycle()
+    val doneCount by vm.doneCount.collectAsStateWithLifecycle()
+    val unpaidList by vm.unpaidOrders.collectAsStateWithLifecycle()
+    val unpaidAmount = remember(unpaidList, p) {
+        val pr = pl.motak.zamowienia.data.Prices.from(vm.prefs)
+        unpaidList.sumOf { pl.motak.zamowienia.data.Installments.remaining(pl.motak.zamowienia.data.Stats.amount(it, pr), it.notes) }
+    }
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val p by vm.prefsState.collectAsStateWithLifecycle()
     val msg by vm.message.collectAsStateWithLifecycle()
@@ -140,6 +147,9 @@ fun OrderListScreen(vm: MainViewModel) {
         onAlertDismiss = { vm.dismissReminder(it.key) },
         onUndo = { vm.undo(it) },
         hasDone = hasDone,
+        doneCount = doneCount,
+        unpaidCount = unpaidList.size,
+        unpaidAmount = unpaidAmount,
         onSync = { vm.syncNow() },
         onSettings = { vm.screen.value = Screen.Settings },
         onAdd = { l -> vm.openEdit(null, listId = l) },
@@ -174,6 +184,10 @@ fun OrderListContent(
     doneOrders: List<Order> = emptyList(),
     hasDone: Boolean = doneOrders.isNotEmpty(),
     onUnpaid: () -> Unit = {},
+    /** v1.70: liczniki na przycisku dzielonym „Zrealizowane (N) | ▾”. */
+    doneCount: Int = doneOrders.size,
+    unpaidCount: Int = 0,
+    unpaidAmount: Double = 0.0,
     onSettlement: () -> Unit = {},
     onCalls: () -> Unit = {},
     onVehicles: () -> Unit = {},
@@ -362,9 +376,11 @@ fun OrderListContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlassPill("Zrealizowane ›", pc(pal.okFg), Icons.Default.Check, onToggleShowDone)
-                    if (hasNoDue) GlassPill("Bez terminu ↓", MaterialTheme.colorScheme.onSurfaceVariant, Icons.Default.KeyboardArrowDown) { jumpNoDue++ }
-                    GlassPill("Niezapłacone ›", pc(pal.payFg), androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), onUnpaid)
+                    val noDueN = remember(pageSplit, pager.currentPage) { OrderGroups.noDueCount(pageSplit.getOrElse(pager.currentPage.coerceIn(0, pageCount - 1)) { emptyList() }) }
+                    DoneSplitButton(
+                        doneCount = doneCount, noDueCount = noDueN, unpaidCount = unpaidCount, unpaidAmount = unpaidAmount,
+                        onDone = onToggleShowDone, onNoDue = { jumpNoDue++ }, onUnpaid = onUnpaid,
+                    )
                 }
             }
         },
@@ -560,6 +576,82 @@ internal fun ListTab(name: String, count: Int, selected: Boolean, onClick: () ->
         Spacer(Modifier.width(6.dp))
         Text("$count", style = MaterialTheme.typography.labelMedium,
             color = if (selected) pc(p.accentText) else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * v1.70: przycisk dzielony pod wyszukiwarką (zamiast trzech pigułek).
+ * Lewa część „✓ Zrealizowane (N)” – od razu otwiera ekran zrealizowanych;
+ * prawa „▾” – menu: „Bez terminu (N)” (przewija do grupy) i „Niezapłacone (N) • X zł” (ekran nieopłaconych).
+ */
+@Composable
+internal fun DoneSplitButton(
+    doneCount: Int, noDueCount: Int, unpaidCount: Int, unpaidAmount: Double,
+    onDone: () -> Unit, onNoDue: () -> Unit, onUnpaid: () -> Unit,
+) {
+    val p = LocalAppPalette.current
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    val okC = pc(p.okFg); val payC = pc(p.payFg)
+    val subC = MaterialTheme.colorScheme.onSurfaceVariant
+    Box {
+        Row(
+            Modifier.clip(shape).background(pc(p.glass)).border(1.dp, if (open) pc(p.accent) else pc(p.glassBorder), shape)
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.clickable(onClick = onDone).padding(start = 12.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.Check, null, Modifier.size(15.dp), tint = okC); Spacer(Modifier.width(5.dp))
+                Text("Zrealizowane ($doneCount)", style = MaterialTheme.typography.labelLarge, color = okC)
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 6.dp).background(pc(p.glassBorder)))
+            Box(
+                Modifier.clickable { open = true }.padding(horizontal = 8.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, "Więcej: bez terminu, niezapłacone",
+                    Modifier.size(20.dp), tint = pc(p.accentText))
+            }
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = androidx.compose.foundation.BorderStroke(1.dp, pc(p.glassBorder)),
+        ) {
+            androidx.compose.material3.DropdownMenuItem(
+                leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurface) },
+                text = {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Bez terminu", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            Text(" ($noDueCount)", style = MaterialTheme.typography.titleSmall, color = subC)
+                        }
+                        Text(if (noDueCount > 0) "przewija do grupy na dole" else "brak zamówień bez terminu", style = MaterialTheme.typography.bodySmall, color = subC)
+                    }
+                },
+                enabled = noDueCount > 0,
+                onClick = { open = false; onNoDue() },
+            )
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = pc(p.glassBorder))
+            androidx.compose.material3.DropdownMenuItem(
+                leadingIcon = { Icon(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_coin), null, tint = payC) },
+                text = {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Niezapłacone", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = payC)
+                            Text(" ($unpaidCount)", style = MaterialTheme.typography.titleSmall, color = subC)
+                            if (unpaidAmount > 0) Text(" • " + pl.motak.zamowienia.data.Stats.fmtMoney(unpaidAmount), style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = payC)
+                        }
+                        Text("otwiera ekran ›", style = MaterialTheme.typography.bodySmall, color = subC)
+                    }
+                },
+                onClick = { open = false; onUnpaid() },
+            )
+        }
     }
 }
 

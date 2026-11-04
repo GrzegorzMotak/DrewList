@@ -33,6 +33,8 @@ object OrderGroups {
     const val NODUE_KEY = "nodue"
 
     /** Czy istnieje grupa „Bez terminu” (otwarte, bez gwiazdki, bez daty) – tak samo jak w [group]. */
+    /** v1.70: liczba otwartych zamówień w grupie „Bez terminu” (te same warunki co [hasNoDue]). */
+    fun noDueCount(orders: List<Order>): Int = orders.count { !it.isCompleted && !it.starred && due(it) == null }
     fun hasNoDue(orders: List<Order>): Boolean = orders.any { !it.isCompleted && !it.starred && due(it) == null }
 
     /** Indeks pozycji nagłówka grupy [key] w LazyColumn: [leading] pozycji przed grupami + (nagłówek + zamówienia) wcześniejszych grup. -1 gdy brak. */

@@ -156,6 +156,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Czy są jakiekolwiek zrealizowane (dla wiersza na głównej liście). */
+    /** v1.70: liczba zrealizowanych (wszystkie listy) – licznik na przycisku „Zrealizowane (N)”. */
+    val doneCount: StateFlow<Int> = AppDatabase.get(app).orders().countDone(null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     val hasDone: StateFlow<Boolean> = AppDatabase.get(app).orders().countDone(null).map { it > 0 }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
