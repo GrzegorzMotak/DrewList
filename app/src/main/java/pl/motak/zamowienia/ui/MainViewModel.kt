@@ -156,8 +156,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Czy są jakiekolwiek zrealizowane (dla wiersza na głównej liście). */
-    /** v1.70: liczba zrealizowanych (wszystkie listy) – licznik na przycisku „Zrealizowane (N)”. */
-    val doneCount: StateFlow<Int> = AppDatabase.get(app).orders().countDone(null)
+    /** v1.70: liczba zrealizowanych DZIŚ (data realizacji, czas lokalny, wszystkie listy) – licznik „Zrealizowane (N)”. Po północy zeruje się sam. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val doneCount: StateFlow<Int> = kotlinx.coroutines.flow.flow {
+            while (true) { emit(java.time.LocalDate.now()); kotlinx.coroutines.delay(60_000) }
+        }.distinctUntilChanged()
+        .flatMapLatest { AppDatabase.get(app).orders().countDone(sinceIso(1)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val hasDone: StateFlow<Boolean> = AppDatabase.get(app).orders().countDone(null).map { it > 0 }
