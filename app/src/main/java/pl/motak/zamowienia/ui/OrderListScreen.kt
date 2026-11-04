@@ -115,12 +115,12 @@ fun OrderListScreen(vm: MainViewModel) {
     val hasDone by vm.hasDone.collectAsStateWithLifecycle()
     val doneCount by vm.doneCount.collectAsStateWithLifecycle()
     val unpaidList by vm.unpaidOrders.collectAsStateWithLifecycle()
+    val syncing by vm.syncing.collectAsStateWithLifecycle()
+    val p by vm.prefsState.collectAsStateWithLifecycle()
     val unpaidAmount = remember(unpaidList, p) {
         val pr = pl.motak.zamowienia.data.Prices.from(vm.prefs)
         unpaidList.sumOf { pl.motak.zamowienia.data.Installments.remaining(pl.motak.zamowienia.data.Stats.amount(it, pr), it.notes) }
     }
-    val syncing by vm.syncing.collectAsStateWithLifecycle()
-    val p by vm.prefsState.collectAsStateWithLifecycle()
     val msg by vm.message.collectAsStateWithLifecycle()
     val vehicles by vm.vehicles.collectAsStateWithLifecycle()
     val dismissed by vm.dismissedReminders.collectAsStateWithLifecycle()
