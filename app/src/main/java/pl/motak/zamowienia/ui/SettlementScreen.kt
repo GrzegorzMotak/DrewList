@@ -146,13 +146,26 @@ fun SettlementScreen(vm: MainViewModel) {
         confirmButton = { TextButton(onClick = {
             confirmSettled = false
             val handed = if (anyCounted) counted else null
-            // v1.66: otwórz SMS z podsumowaniem rozliczenia (ten sam numer co SMS rozliczeniowy), potem wyzeruj
+            // v1.67: najpierw uruchom aplikację SMS (numer z pola / Ustawień; brak → bez odbiorcy), dopiero potem zeruj
             val body = Settlement.settledSmsText(lines, expected, handed, ex, work)
-            val num = number.trim().ifBlank { vm.prefs.settlementNumber.trim() }
-            if (num.isNotBlank()) {
-                runCatching {
-                    ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$num")).putExtra("sms_body", body))
-                }
+            val num = pl.motak.zamowienia.data.SmsUri.recipient(number, vm.prefs.settlementNumber)
+            if (num.isNotBlank()) vm.prefs.settlementNumber = num
+            val uri = Uri.parse(pl.motak.zamowienia.data.SmsUri.smstoPlain(num))
+            val intents = listOf(
+                Intent(Intent.ACTION_SENDTO, uri),
+                Intent(Intent.ACTION_VIEW, Uri.parse("sms:$num")),
+            ).map { it.putExtra("sms_body", body).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            var lastErr: Throwable? = null
+            val launched = intents.any { i ->
+                runCatching { ctx.startActivity(i) }.onFailure { lastErr = it }.isSuccess
+            }
+            if (!launched) {
+                val e = lastErr ?: IllegalStateException("brak aplikacji SMS")
+                pl.motak.zamowienia.diag.DiagLog.error("Settlement", "SMS po rozliczeniu", e)
+                pl.motak.zamowienia.diag.DiagLog.saveLastError(ctx, "SMS po rozliczeniu saszetki nie otworzył się", e)
+                Toast.makeText(ctx, "Nie udało się otworzyć SMS: ${e.message}", Toast.LENGTH_LONG).show()
+            } else if (num.isBlank()) {
+                Toast.makeText(ctx, "Brak numeru do rozliczeń – wybierz odbiorcę w aplikacji SMS", Toast.LENGTH_LONG).show()
             }
             finish(handed)
             Toast.makeText(ctx, "Saszetka rozliczona", Toast.LENGTH_LONG).show()

@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.67 (versionCode 68)
+- Naprawa: po „Saszetka rozliczona” nie otwierał się SMS z podsumowaniem. Gdy numer do rozliczeń był pusty (wpisany tylko w polu, nie zapisany), SMS był po cichu pomijany, a błędy uruchamiania połykane. Teraz numer brany z pola lub Ustawień (i zapamiętywany); bez numeru aplikacja SMS otwiera się z treścią bez odbiorcy. Zapasowe otwarcie (sms:), błąd zapisywany w „Ostatni błąd” i komunikat. Licznik zerowany dopiero po uruchomieniu SMS.
+
 v1.66 (versionCode 67)
 - Usunięto ponawianie zamówień: przycisk „Uzupełnij” / auto-wypełnianie asortymentu, ilości, adresu itd. z ostatniego zamówienia klienta (formularz w aplikacji i okno połączenia). Została karta historii / ostrzeżenie oraz VIP/dokument do pustych pól.
 - Podpowiedzi w formularzu (nowe i edycja): po części numeru telefonu – adresy klientów pod polem adresu; po imieniu/nazwisku w uwagach / opisie / notatce / tytule – numery pod telefonem i adresy pod adresem. Chipy pod polami, bez powtórzeń, maks. 3, ukrywane gdy pole już równa się podpowiedzi.
