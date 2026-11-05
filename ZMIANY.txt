@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.77 (versionCode 78)
+• Magazyn – wiersz „Inne palety (nierozpoznane) – zamówione”: rozwijany; po rozwinięciu lista otwartych zamówień (tytuł, termin, ilość pal), tap otwiera edycję (powrót do Magazynu). Żeby poprawić źle wpisane długości/gatunki (np. 40 cm).
+
 v1.76 (versionCode 77)
 • Magazyn – podsumowanie u góry: tylko dostępne palety (stan po zamówieniach > 0); obok ile już zamówionych (niezrealizowanych). Zerowe / niewpisane asortymenty nie wchodzą do podsumowania. Karty Suche/Mokre: suma nadal ze wszystkich wpisanych pul.
 • Formularz zamówienia: liczniki Magazynu (chipy gatunków / szt.) tylko przy asortymencie Palety – ukryte w formularzu Drewna.

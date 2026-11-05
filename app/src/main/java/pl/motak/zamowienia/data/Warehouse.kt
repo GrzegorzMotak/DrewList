@@ -204,12 +204,16 @@ object Warehouse {
 
     private fun sameId(a: StockId?, b: StockId): Boolean = a != null && a.key == b.key
 
-    fun otherOpen(orders: List<Order>, stock: Map<StockId, StockEntry> = emptyMap()): Double {
+    /** Otwarte zamówienia Palety bez rozpoznanego stockId (np. 40cm) – do listy w podsumowaniu Magazynu. */
+    fun otherOpenOrders(orders: List<Order>, stock: Map<StockId, StockEntry> = emptyMap()): List<Order> {
         val known = knownWoodNorms(stock)
         return live(orders).filter {
             !it.isCompleted && Assortment.ofTitle(it.title) == Assortment.PALETY && stockId(it.title, known) == null
-        }.sumOf { qty(it.title) }
+        }.sortedWith(compareBy<Order> { it.due ?: "￿" }.thenBy { it.title.lowercase() })
     }
+
+    fun otherOpen(orders: List<Order>, stock: Map<StockId, StockEntry> = emptyMap()): Double =
+        otherOpenOrders(orders, stock).sumOf { qty(it.title) }
 
     fun preview(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?, newTitle: String, now: Long = System.currentTimeMillis()): Pair<StockId, Double>? {
         val known = knownWoodNorms(stock)

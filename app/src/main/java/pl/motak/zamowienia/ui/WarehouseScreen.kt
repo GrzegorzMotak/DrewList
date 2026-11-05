@@ -42,12 +42,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import pl.motak.zamowienia.call.Format
+import pl.motak.zamowienia.data.Order
 import pl.motak.zamowienia.data.PalType
 import pl.motak.zamowienia.data.StockId
 import pl.motak.zamowienia.data.StockRow
 import pl.motak.zamowienia.data.Warehouse
 
-/** v1.68–1.76: Magazyn – podsumowanie tylko dostępne + zamówione; Usuń osobno; etykiety. */
+/** v1.68–1.77: Magazyn – podsumowanie; nierozpoznane palety rozwijalne + otwórz edycję. */
 @Composable
 fun WarehouseScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -57,7 +59,8 @@ fun WarehouseScreen(vm: MainViewModel) {
     val synced by Warehouse.version.collectAsStateWithLifecycle()
     val stock = remember(ver, synced) { Warehouse.load(ctx) }
     val rows = remember(open, done, stock) { Warehouse.rows(open + done, stock) }
-    val other = remember(open, done, stock) { Warehouse.otherOpen(open + done, stock) }
+    val otherOrders = remember(open, done, stock) { Warehouse.otherOpenOrders(open + done, stock) }
+    val other = remember(otherOrders) { otherOrders.sumOf { Warehouse.qty(it.title) } }
     var dialog by remember { mutableStateOf<Pair<StockRow, Boolean>?>(null) }
     var addWood by remember { mutableStateOf(false) }
     var transferFrom by remember { mutableStateOf<StockRow?>(null) }
@@ -151,7 +154,9 @@ fun WarehouseScreen(vm: MainViewModel) {
         )
     }
     WarehouseContent(
-        rows, other, onBack = { vm.screen.value = Screen.List },
+        rows, other, otherOrders,
+        onBack = { vm.screen.value = Screen.List },
+        onOpenOther = { vm.openEdit(it.localId, from = Screen.Warehouse) },
         onSet = { dialog = it to true }, onAdd = { dialog = it to false },
         onAddWood = { addWood = true },
         onTransferWet = { transferFrom = it },
@@ -316,7 +321,8 @@ private fun enteredTotal(rows: List<StockRow>): Double? = Warehouse.cardTotal(ro
 
 @Composable
 fun WarehouseContent(
-    rows: List<StockRow>, otherOpen: Double, onBack: () -> Unit,
+    rows: List<StockRow>, otherOpen: Double, otherOrders: List<Order> = emptyList(), onBack: () -> Unit,
+    onOpenOther: (Order) -> Unit = {},
     onSet: (StockRow) -> Unit, onAdd: (StockRow) -> Unit, onAddWood: () -> Unit = {},
     onTransferWet: (StockRow) -> Unit = {},
     onRename: (StockRow) -> Unit = {},
@@ -329,12 +335,13 @@ fun WarehouseContent(
     val wetTotal = remember(wetRows) { enteredTotal(wetRows) }
     var dryOpen by remember { mutableStateOf(true) }
     var wetOpen by remember { mutableStateOf(true) }
+    var otherExpanded by remember { mutableStateOf(false) }
     Scaffold(topBar = { GlassTopBar("Magazyn", onBack, "Suche / mokre 25 i 33 cm, ścinki, inne drewno") }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp, 6.dp, 12.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 val summary = remember(rows) { Warehouse.summaryAvailable(rows) }
                 GlassPanel(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.padding(14.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Dostępne palety", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         if (summary.isEmpty() && otherOpen <= 0) {
                             Text(
@@ -344,7 +351,63 @@ fun WarehouseContent(
                             )
                         } else {
                             summary.forEach { r -> SRow(r.id.label, Warehouse.summaryLine(r)) }
-                            if (otherOpen > 0) SRow("Inne palety (nierozpoznane) – zamówione", "${Warehouse.fmt(otherOpen)} pal")
+                            if (otherOpen > 0) {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { otherExpanded = !otherExpanded }
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "Inne palety (nierozpoznane) – zamówione",
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        "${Warehouse.fmt(otherOpen)} pal",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Icon(
+                                        if (otherExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = if (otherExpanded) "Zwiń" else "Rozwiń",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (otherExpanded) {
+                                    otherOrders.forEach { o ->
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onOpenOther(o) }
+                                                .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(o.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    Format.due(o.due) ?: "bez terminu",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Text(
+                                                "${Warehouse.fmt(Warehouse.qty(o.title))} pal",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                        }
+                                    }
+                                    if (otherOrders.isEmpty()) {
+                                        Text(
+                                            "Brak pozycji (odśwież sync).",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(start = 8.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -385,6 +448,7 @@ fun WarehouseContent(
             item {
                 Text(
                     "U góry: tylko dostępne palety (stan po zamówieniach > 0) i obok ile już zamówionych. " +
+                        "„Inne palety (nierozpoznane)” – rozwiń, żeby zobaczyć tytuł/termin i otworzyć zamówienie do poprawy. " +
                         "Karty Suche / Mokre: suma = stan po zamówieniach (tylko wpisane pule). " +
                         "Pełne nazwy: np. Palety Buk 25 cm, Palety Ścinki, Palety Olcha (suche/mokre). " +
                         "Przy wierszu „⋮” i przy własnym gatunku „Usuń” – usuwa tylko ten asortyment (mokre ≠ suche). " +

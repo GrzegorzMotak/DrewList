@@ -19,8 +19,8 @@ class WarehouseTest {
     private val since = Instant.parse("2026-11-01T10:00:00Z").toEpochMilli()
     private val before = "2026-10-30T10:00:00Z"
     private val after = "2026-11-02T10:00:00Z"
-    private fun o(id: Long, title: String, created: String?, done: Boolean = false, notes: String = "", deleted: Boolean = false, upd: Long = 1L) =
-        Order(localId = id, remoteId = "r$id", title = title, notes = notes, createdAt = created,
+    private fun o(id: Long, title: String, created: String?, done: Boolean = false, notes: String = "", deleted: Boolean = false, upd: Long = 1L, due: String? = null) =
+        Order(localId = id, remoteId = "r$id", title = title, notes = notes, due = due, createdAt = created,
             status = if (done) Order.STATUS_DONE else Order.STATUS_OPEN, deleted = deleted, localUpdatedAt = upd)
     private fun b(t: PalType) = StockId.builtin(t)
     private fun w(name: String, wet: Boolean = false) = StockId.wood(name, wet)
@@ -132,6 +132,30 @@ class WarehouseTest {
         assertEquals(16.0, Warehouse.rows(withoutO1, stock).first { it.id == b(PalType.P25) }.available, 0.001)
         val edited = orders.map { if (it.localId == 1L && it.localUpdatedAt == 5L) it.copy(title = "2pal 25cm", localUpdatedAt = 9) else it }
         assertEquals(14.0, Warehouse.rows(edited, stock).first { it.id == b(PalType.P25) }.available, 0.001)
+    }
+
+    /** v1.77: nierozpoznane palety – lista zamówień (tytuł/termin/qty) do rozwinięcia w Magazynie. */
+    @Test fun otherOpenOrdersListsUnrecognized() {
+        val list = Warehouse.otherOpenOrders(orders, stock)
+        assertEquals(1, list.size)
+        assertEquals(9L, list[0].localId)
+        assertEquals("2pal 40cm", list[0].title)
+        assertEquals(2.0, Warehouse.otherOpen(orders, stock), 0.001)
+
+        val multi = listOf(
+            o(20, "1pal 40cm", after, due = "2026-11-10T00:00:00.000Z"),
+            o(21, "3pal 50cm", after, due = "2026-11-05T00:00:00.000Z"),
+            o(22, "2pal 40cm", after, due = null),
+            o(23, "6pal 25cm", after, due = "2026-11-01T00:00:00.000Z"), // rozpoznane – poza listą
+            o(24, "4pal 40cm", after, done = true, due = "2026-11-02T00:00:00.000Z"), // zrealizowane
+            o(25, "1pal 40cm", after, done = true, notes = "Status: Rezygnacja", due = "2026-11-03T00:00:00.000Z"),
+        )
+        val got = Warehouse.otherOpenOrders(multi, stock)
+        assertEquals(listOf(21L, 20L, 22L), got.map { it.localId })
+        assertEquals(1 + 3 + 2, Warehouse.otherOpen(multi, stock).toInt())
+        assertEquals("3pal 50cm", got[0].title)
+        assertEquals("1pal 40cm", got[1].title)
+        assertNull(got[2].due)
     }
 
     @Test fun noStockEnteredMeansNoDeduction() {
