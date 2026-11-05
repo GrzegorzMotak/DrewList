@@ -204,4 +204,46 @@ class WarehouseTest {
         assertEquals(2, Warehouse.level(0.0)); assertEquals(2, Warehouse.level(-1.0))
         assertEquals(1, Warehouse.level(5.0)); assertEquals(0, Warehouse.level(6.0))
     }
+
+    @Test fun wetToDryTransfer() {
+        val t0 = ms("2026-11-01T10:00:00Z")
+        val t1 = ms("2026-11-05T12:00:00Z")
+        val base = StockDoc()
+            .withSet(PalType.MOKRE, 10.0, t0)
+            .withSet(PalType.P25, 5.0, t0)
+            .withSet(w("olcha"), 2.0, t0)
+        val d = base.withWetToDry(3.0, b(PalType.P25), t1)
+        val e = d.entries()
+        assertEquals(7.0, e[b(PalType.MOKRE)]!!.base, 1e-9)
+        assertEquals(8.0, e[b(PalType.P25)]!!.base, 1e-9)
+        assertEquals(t0, e[b(PalType.MOKRE)]!!.since) // data inwentaryzacji bez zmian
+        val txt = d.serialize()
+        assertTrue(txt.contains("Dostawa mokre: -3 |"))
+        assertTrue(txt.contains("Dostawa 25 cm: +3 |"))
+        assertEquals(d, StockDoc.parse(txt))
+        // do własnego gatunku
+        val d2 = base.withWetToDry(2.0, w("olcha"), t1)
+        assertEquals(8.0, d2.entries()[b(PalType.MOKRE)]!!.base, 1e-9)
+        assertEquals(4.0, d2.entries()[w("olcha")]!!.base, 1e-9)
+        // odrzucone cele
+        assertFalse(Warehouse.isDryTransferTarget(b(PalType.MOKRE)))
+        assertFalse(Warehouse.isDryTransferTarget(b(PalType.SCINKI)))
+        assertTrue(Warehouse.isDryTransferTarget(b(PalType.P33)))
+        assertTrue(Warehouse.isDryTransferTarget(w("czereśnia")))
+        val targets = Warehouse.dryTransferTargets(mapOf(w("olcha") to StockEntry(1.0, t0)))
+        assertEquals(listOf(b(PalType.P25), b(PalType.P33), w("olcha")), targets)
+    }
+
+    @Test fun wetToDryRespectsOrderDeductionsInRows() {
+        val t0 = ms("2026-11-01T10:00:00Z")
+        val t1 = ms("2026-11-05T12:00:00Z")
+        // 10 mokrych, zamówienie 4 mokre po stanie → available 6; przeniesienie 3 → mokre 3, 33cm +3
+        val stockDoc = StockDoc().withSet(PalType.MOKRE, 10.0, t0).withSet(PalType.P33, 1.0, t0)
+            .withWetToDry(3.0, b(PalType.P33), t1)
+        val stock = stockDoc.entries()
+        val orders = listOf(o(1, "4pal mokre", "2026-11-02T10:00:00Z"))
+        val r = Warehouse.rows(orders, stock).associateBy { it.id }
+        assertEquals(3.0, r.getValue(b(PalType.MOKRE)).available, 1e-9) // 10 - 3(transfer) - 4(zam) = 3
+        assertEquals(4.0, r.getValue(b(PalType.P33)).available, 1e-9) // 1 + 3
+    }
 }

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package pl.motak.zamowienia.ui
 
 import androidx.compose.foundation.layout.Arrangement
@@ -32,11 +34,12 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import pl.motak.zamowienia.data.PalType
 import pl.motak.zamowienia.data.StockId
 import pl.motak.zamowienia.data.StockRow
 import pl.motak.zamowienia.data.Warehouse
 
-/** v1.68–1.71: Magazyn palet – 25/33/ścinki/mokre + własne gatunki drewna. */
+/** v1.68–1.71: Magazyn palet – 25/33/ścinki/mokre + własne gatunki + przeniesienie mokre→suche. */
 @Composable
 fun WarehouseScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -49,6 +52,7 @@ fun WarehouseScreen(vm: MainViewModel) {
     val other = remember(open, done, stock) { Warehouse.otherOpen(open + done, stock) }
     var dialog by remember { mutableStateOf<Pair<StockRow, Boolean>?>(null) }
     var addWood by remember { mutableStateOf(false) }
+    var transferFrom by remember { mutableStateOf<StockRow?>(null) }
     dialog?.let { (r, set) ->
         StockDialog(r, set, onSave = { v ->
             if (set) Warehouse.setStock(ctx, r.id, v) else Warehouse.addDelivery(ctx, r.id, v)
@@ -60,8 +64,88 @@ fun WarehouseScreen(vm: MainViewModel) {
         onSave = { name, qty -> Warehouse.addWoodType(ctx, name, qty); addWood = false; ver++ },
         onDismiss = { addWood = false },
     )
-    WarehouseContent(rows, other, onBack = { vm.screen.value = Screen.List },
-        onSet = { dialog = it to true }, onAdd = { dialog = it to false }, onAddWood = { addWood = true })
+    transferFrom?.let { mokreRow ->
+        TransferWetDialog(
+            available = mokreRow.available,
+            targets = Warehouse.dryTransferTargets(stock),
+            onSave = { qty, to ->
+                val err = Warehouse.transferWetToDry(ctx, qty, to, mokreRow.available)
+                if (err == null) { transferFrom = null; ver++ }
+                err
+            },
+            onDismiss = { transferFrom = null },
+        )
+    }
+    WarehouseContent(
+        rows, other, onBack = { vm.screen.value = Screen.List },
+        onSet = { dialog = it to true }, onAdd = { dialog = it to false },
+        onAddWood = { addWood = true },
+        onTransferWet = { transferFrom = it },
+    )
+}
+
+@Composable
+private fun TransferWetDialog(
+    available: Double,
+    targets: List<StockId>,
+    onSave: (Double, StockId) -> String?,
+    onDismiss: () -> Unit,
+) {
+    var qty by remember { mutableStateOf("") }
+    var to by remember { mutableStateOf(targets.firstOrNull() ?: StockId.builtin(PalType.P25)) }
+    var err by remember { mutableStateOf<String?>(null) }
+    val v = qty.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
+    val over = v != null && v > available + 1e-9
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Przenieś na suche") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Mokre palety po wyschnięciu trafiają do puli suchych (np. 25 cm / 33 cm). " +
+                        "Na stanie mokrych: ${Warehouse.fmt(available)} pal.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    qty, { qty = it.filter { c -> c.isDigit() || c == ',' || c == '.' }; err = null },
+                    Modifier.fillMaxWidth(),
+                    label = { Text("Ile palet przenieść") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = over || err != null,
+                    supportingText = when {
+                        over -> ({ Text("Za dużo – dostępne ${Warehouse.fmt(available)} pal") })
+                        err != null -> ({ Text(err!!) })
+                        else -> null
+                    },
+                )
+                Text("Do puli:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    targets.forEach { t ->
+                        FilterChip(
+                            selected = to.key == t.key,
+                            onClick = { to = t; err = null },
+                            label = { Text(t.short) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = v != null && !over && targets.any { it.key == to.key },
+                onClick = {
+                    v?.let {
+                        val e = onSave(it, to)
+                        if (e != null) err = e
+                    }
+                },
+            ) { Text("Przenieś") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
 }
 
 @Composable
@@ -125,8 +209,10 @@ private fun StockDialog(r: StockRow, set: Boolean, onSave: (Double) -> Unit, onD
 fun WarehouseContent(
     rows: List<StockRow>, otherOpen: Double, onBack: () -> Unit,
     onSet: (StockRow) -> Unit, onAdd: (StockRow) -> Unit, onAddWood: () -> Unit = {},
+    onTransferWet: (StockRow) -> Unit = {},
 ) {
     val fmtTime = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+    val mokreId = StockId.builtin(PalType.MOKRE)
     Scaffold(topBar = { GlassTopBar("Magazyn", onBack, "Palety 25/33, ścinki, mokre i inne drewno") }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp, 6.dp, 12.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
@@ -140,6 +226,7 @@ fun WarehouseContent(
             }
             items(rows, key = { it.id.key }) { r ->
                 val err = MaterialTheme.colorScheme.error
+                val isMokre = r.id.key == mokreId.key
                 GlassPanel(Modifier.fillMaxWidth(), border = if (r.negative) err else null) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(r.id.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -159,6 +246,13 @@ fun WarehouseContent(
                             FilledTonalButton(onClick = { onSet(r) }, Modifier.weight(1f)) { Text("Ustaw stan") }
                             OutlinedButton(onClick = { onAdd(r) }, Modifier.weight(1f)) { Text("+ Dostawa") }
                         }
+                        if (isMokre && r.since > 0) {
+                            OutlinedButton(
+                                onClick = { onTransferWet(r) },
+                                Modifier.fillMaxWidth(),
+                                enabled = r.available > 0,
+                            ) { Text("Przenieś na suche") }
+                        }
                     }
                 }
             }
@@ -167,8 +261,9 @@ fun WarehouseContent(
             }
             item {
                 Text("Stan po zamówieniach = wpisany stan − palety z zamówień dodanych po wpisaniu stanu. " +
-                    "Palety mokre: w formularzu palet wybierz „Mokre” (odejmuje się od stanu mokrych, nie od 25/33 cm). " +
-                    "Własny gatunek (olcha, czereśnia…): w panelu drewna albo palet wybierz chip gatunku – tytuł np. „5pal olcha”.",
+                    "Palety mokre: w formularzu palet wybierz „Mokre”. Po wyschnięciu – na wierszu mokrych „Przenieś na suche” " +
+                    "(odejmuje z mokrych, dodaje do 25/33 cm lub gatunku jako dostawa). " +
+                    "Własny gatunek: chip w formularzu → tytuł np. „5pal olcha”.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
             }
         }

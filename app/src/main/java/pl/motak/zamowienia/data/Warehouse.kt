@@ -226,6 +226,35 @@ object Warehouse {
         setStock(ctx, StockId.wood(n), initial.coerceAtLeast(0.0), now)
     }
 
+    /** Cele przeniesienia mokre → suche: 25 cm, 33 cm oraz własne gatunki z Magazynu. */
+    fun isDryTransferTarget(id: StockId): Boolean = when (id) {
+        is StockId.Builtin -> id.type == PalType.P25 || id.type == PalType.P33
+        is StockId.Wood -> true
+    }
+
+    fun dryTransferTargets(stock: Map<StockId, StockEntry>): List<StockId> {
+        val woods = stock.keys.filterIsInstance<StockId.Wood>().sortedBy { it.norm }
+        return listOf(StockId.builtin(PalType.P25), StockId.builtin(PalType.P33)) + woods
+    }
+
+    /**
+     * Przenosi [qty] palet z puli mokrych do [to] (25/33/gatunek).
+     * @param mokreAvailable bieżący „stan po zamówieniach” mokrych (z wiersza Magazynu)
+     * @return null = OK, inaczej komunikat błędu (np. za duża ilość)
+     */
+    fun transferWetToDry(ctx: Context, qty: Double, to: StockId, mokreAvailable: Double, now: Long = System.currentTimeMillis()): String? {
+        if (qty <= 0) return "Podaj liczbę palet większą od zera"
+        if (!isDryTransferTarget(to)) return "Wybierz pulę suchych (25 cm, 33 cm lub gatunek)"
+        val doc = loadDoc(ctx)
+        val mokre = StockId.builtin(PalType.MOKRE)
+        val e = doc.entries()[mokre]
+        if (e == null || e.since <= 0) return "Najpierw wpisz stan palet mokrych"
+        if (qty > mokreAvailable + 1e-9) return "Za dużo – na stanie mokrych jest ${fmt(mokreAvailable)} pal"
+        saveDoc(ctx, doc.withWetToDry(qty, to, now))
+        pushSoon(ctx)
+        return null
+    }
+
     private fun pushSoon(ctx: Context) {
         if (Prefs(ctx).signedIn) pl.motak.zamowienia.sync.SyncWorker.syncNow(ctx)
     }
@@ -247,6 +276,8 @@ data class StockDelivery(val id: StockId, val amount: Double, val at: Long)
  *   Stan olcha: 5 | …
  *   Stan mokre: 8 | …
  *   Dostawa olcha: +2 | …
+ *   Dostawa mokre: -3 | …   (przeniesienie mokre → suche)
+ *   Dostawa 25 cm: +3 | …
  */
 data class StockDoc(
     val sets: Map<StockId, StockSet> = emptyMap(),
@@ -263,10 +294,24 @@ data class StockDoc(
 
     fun withSet(id: StockId, value: Double, now: Long) = StockDoc(sets + (id to StockSet(value, now)), deliveries).normalized()
     fun withSet(t: PalType, value: Double, now: Long) = withSet(StockId.builtin(t), value, now)
-    fun withDelivery(id: StockId, n: Double, now: Long) =
-        if (sets.keys.none { same(it, id) }) withSet(id, n, now)
-        else StockDoc(sets, deliveries + StockDelivery(id, n, now)).normalized()
+    fun withDelivery(id: StockId, n: Double, now: Long): StockDoc {
+        if (n == 0.0) return normalized()
+        // brak wpisanego stanu: dodatnia dostawa = pierwszy Stan; ujemna bez stanu – ignoruj
+        if (sets.keys.none { same(it, id) }) return if (n > 0) withSet(id, n, now) else normalized()
+        return StockDoc(sets, deliveries + StockDelivery(id, n, now)).normalized()
+    }
     fun withDelivery(t: PalType, n: Double, now: Long) = withDelivery(StockId.builtin(t), n, now)
+
+    /**
+     * Przeniesienie mokrych → suche: −qty na mokre, +qty na [to] (jako Dostawa).
+     * [to] = 25 cm / 33 cm / własny gatunek. Nie zmienia daty inwentaryzacji.
+     */
+    fun withWetToDry(qty: Double, to: StockId, now: Long): StockDoc {
+        require(qty > 0.0)
+        require(Warehouse.isDryTransferTarget(to)) { "cel przeniesienia musi być suchą pulą" }
+        val mokre = StockId.builtin(PalType.MOKRE)
+        return withDelivery(mokre, -qty, now).withDelivery(to, qty, now)
+    }
 
     fun normalized(): StockDoc {
         val uniqSets = LinkedHashMap<String, Pair<StockId, StockSet>>()
@@ -294,14 +339,16 @@ data class StockDoc(
             val (id, s) = byKey[k] ?: continue
             append("\nStan ").append(id.short).append(": ").append(num(s.value)).append(" | ").append(java.time.Instant.ofEpochMilli(s.at))
             deliveries.filter { it.id.key == k }.forEach { d ->
-                append("\nDostawa ").append(id.short).append(": +").append(num(d.amount)).append(" | ").append(java.time.Instant.ofEpochMilli(d.at))
+                append("\nDostawa ").append(id.short).append(": ")
+                if (d.amount >= 0) append("+").append(num(d.amount)) else append(num(d.amount))
+                append(" | ").append(java.time.Instant.ofEpochMilli(d.at))
             }
         }
     }
 
     companion object {
         private val lineRe = Regex(
-            """^\s*(stan|dostawa)\s+(.+?)\s*:\s*\+?\s*([\d.,]+)\s*\|\s*(\S+)\s*$""",
+            """^\s*(stan|dostawa)\s+(.+?)\s*:\s*\+?\s*(-?[\d.,]+)\s*\|\s*(\S+)\s*$""",
             RegexOption.IGNORE_CASE,
         )
         private fun num(v: Double) = if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
@@ -325,7 +372,7 @@ data class StockDoc(
                         val prev = sets[id.key]
                         if (prev == null || prev.second.at < at) sets[id.key] = id to StockSet(v, at)
                     }
-                } else if (v > 0) dels += StockDelivery(id, v, at)
+                } else if (v != 0.0) dels += StockDelivery(id, v, at)
             }
             return StockDoc(sets.values.associate { it.first to it.second }, dels).normalized()
         }
