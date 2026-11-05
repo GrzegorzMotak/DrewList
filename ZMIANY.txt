@@ -2,11 +2,11 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
 v1.71 (versionCode 72)
-- Magazyn: nowe wiersze „Palety mokre” oraz własne gatunki drewna (np. olcha, czereśnia). Przycisk „＋ Dodaj rodzaj drewna” otwiera dialog: nazwa (wolny tekst + podpowiedzi olcha/czereśnia) i stan początkowy w paletach. Stan/dostawy zapisują się jak dotąd w Google Tasks (linie „Stan olcha: …”, „Stan mokre: …”).
-- Formularz zamówienia: gdy w Magazynie jest wpisany stan gatunku, pojawiają się chipy „Drewno na paletach” (w asortymencie Drewno i Palety) z liczbą wolnych palet. Wybór chipa przełącza na Palety i ustawia tytuł np. „5pal olcha” (bez długości); odjęcie od stanu tego gatunku.
-- Palety mokre: w formularzu palet chip „Mokre” ma plakietkę stanu z Magazynu; zamówienie „Npal … mokre” odejmuje się od puli mokrych (nie od 25/33 cm). Priorytet puli: ścinki → własny gatunek → mokre → 25/33 cm.
-
-- Magazyn (wiersz „Palety mokre”): przycisk „Przenieś na suche” – dialog z ilością i celem (25 cm / 33 cm / własny gatunek). Odejmuje z mokrych i dodaje do wybranej puli jako dostawy (linie w Google Tasks, np. „Dostawa mokre: -3” i „Dostawa 25 cm: +3”); ostrzeżenie, gdy ilość > stan po zamówieniach.
+- Magazyn – układ: dwie rozwijane karty „Palety suche” i „Palety mokre” z sumą sztuk (stan po zamówieniach). Po rozwinięciu: suche = 25 cm / 33 cm / ścinki / gatunki suche; mokre = mokre 25 cm / mokre 33 cm / gatunki mokre. Na każdym podrodzaju: Ustaw stan, + Dostawa; na mokrych dodatkowo „Przenieś na suche”.
+- Mokre osobno wg długości: „Npal 25cm mokre” → pula mokre 25 cm, „Npal 33cm mokre” → mokre 33 cm. Stary zapis „Stan mokre:” (bez cm) migruje na mokre 25 cm z notatką w Google Tasks (uzupełnij mokre 33 cm ręcznie, jeśli trzeba).
+- Własne gatunki (olcha, czereśnia, wolny tekst): „＋ Dodaj rodzaj drewna” zawsze jako MOKRE (produkcja). Po wyschnięciu „Przenieś na suche” tworzy/ zasila suchą pulę tego samego gatunku (tytuł „5pal olcha mokre” → „5pal olcha”). Linie w Tasks: „Stan mokre olcha: …”, „Stan olcha: …”.
+- Przeniesienie mokre→suche: mokre 25→25 cm, mokre 33→33 cm, gatunek mokry→ten sam suchy (dostawy ze znakiem −/+ w notatkach Tasks).
+- Formularz: chipy gatunków mokre i suche osobno; długości 25/33 pokazują stan suchej lub mokrej puli wg wyboru Suche/Mokre; plakietka „Mokre” wg wybranej długości.
 
 v1.70 (versionCode 71)
 - Lista zamówień: zamiast trzech pigułek pod wyszukiwarką (Zrealizowane / Bez terminu / Niezapłacone) jeden przycisk dzielony na całą szerokość (wysoki, wygodny do klikania). Większa część część „✓ Zrealizowane (N)” (zielona; N = zamówienia zrealizowane dzisiaj, wszystkie listy) od razu otwiera ekran zrealizowanych, jak dotąd. Strzałka „▾” w osobnym polu po prawej rozwija menu:

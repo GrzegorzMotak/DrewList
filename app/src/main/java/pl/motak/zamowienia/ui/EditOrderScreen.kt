@@ -566,31 +566,34 @@ fun EditOrderContent(
             val woodAvail = remember(warehouseAvail) {
                 warehouseAvail?.entries?.mapNotNull { (k, v) ->
                     if (k is pl.motak.zamowienia.data.StockId.Wood && v != null) k to v else null
-                }.orEmpty().sortedBy { it.first.norm }
+                }.orEmpty().sortedWith(compareBy({ it.first.norm }, { !it.first.wet }))
             }
-            // v1.71: chipy gatunków drewna z Magazynu (stan wpisany) – w drewnie i paletach
+            // v1.71: chipy gatunków (mokre + suche osobno) – w drewnie i paletach
             if ((form.assortment == Assortment.DREWNO || form.assortment == Assortment.PALETY) && woodAvail.isNotEmpty()) {
                 Text("Drewno na paletach (magazyn):", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     woodAvail.forEach { (w, a) ->
-                        val sel = form.assortment == Assortment.PALETY &&
+                        val sameWood = form.assortment == Assortment.PALETY &&
                             pl.motak.zamowienia.data.StockId.Wood.normalize(form.woodKind) == w.norm
+                        val sel = sameWood && ((w.wet && form.dry == "mokre") || (!w.wet && form.dry != "mokre"))
                         val c = whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant
                         androidx.compose.material3.FilterChip(
                             selected = sel,
                             onClick = {
                                 if (sel) {
                                     form.woodKind = ""
+                                    form.dry = "suche"
                                 } else {
                                     form.assortment = Assortment.PALETY
-                                    form.woodKind = w.short
+                                    form.woodKind = w.name
+                                    form.dry = if (w.wet) "mokre" else "suche"
                                     form.lengthChoice = ""; form.lengthCustom = ""
                                     form.palScinki = false
                                     form.fine = false; form.coarse = false
                                     if (form.palQty.isBlank()) form.palQty = "1"
                                 }
                             },
-                            label = { Text(w.short) },
+                            label = { Text(w.short.replaceFirstChar { it.uppercase() }) },
                             trailingIcon = {
                                 Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
                                     Text(pl.motak.zamowienia.data.Warehouse.tileLabel(a), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -608,7 +611,11 @@ fun EditOrderContent(
                 onCustom = { v -> form.lengthCustom = v; form.lengthChoice = if (v.isBlank()) "" else TitleParts.OTHER; if (v.isNotBlank()) form.woodKind = "" },
                 height = if (palTiles) 60.dp else 48.dp,
                 subLabels = if (!palTiles) null else TitleParts.LENGTHS.associateWith { len ->
-                    val a = pl.motak.zamowienia.data.PalType.forLength(len)?.let { whBuiltin(it) }
+                    val t = if (form.dry == "mokre")
+                        pl.motak.zamowienia.data.PalType.wetForLength(len)
+                    else
+                        pl.motak.zamowienia.data.PalType.forLength(len)
+                    val a = t?.let { whBuiltin(it) }
                     pl.motak.zamowienia.data.Warehouse.tileLabel(a) to whColor(a)
                 },
             )
@@ -633,7 +640,8 @@ fun EditOrderContent(
                         label = { Text(l, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
                         modifier = Modifier.weight(1f).height(48.dp),
                         trailingIcon = if (mokreBadge) { {
-                            val a = whBuiltin(pl.motak.zamowienia.data.PalType.MOKRE)
+                            val wetT = pl.motak.zamowienia.data.PalType.wetForLength(form.length)
+                            val a = wetT?.let { whBuiltin(it) }
                             val c = whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant
                             Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
                                 Text(pl.motak.zamowienia.data.Warehouse.tileLabel(a), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

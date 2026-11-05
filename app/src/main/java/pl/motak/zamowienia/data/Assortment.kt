@@ -59,8 +59,10 @@ data class OrderTitle(
             palQty.trim().takeIf { it.isNotEmpty() }?.let { parts += it.replace(',', '.').trimEnd('.') + "pal" }
             // własny gatunek: „5pal olcha” (bez długości); zwykłe: długość + opcjonalnie ścinki + suchość
             if (woodKind.isNotBlank()) {
+                // „5pal olcha mokre” (produkcja) / „5pal olcha” (suche po wyschnięciu)
                 if (palScinki) parts += "ścinki"
                 parts += woodKind.trim()
+                if (dry.equals("mokre", ignoreCase = true)) parts += "mokre"
             } else {
                 if (length.isNotBlank()) parts += length
                 if (palScinki) parts += "ścinki"
