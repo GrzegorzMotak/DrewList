@@ -327,19 +327,33 @@ class WarehouseTest {
         assertEquals(w("olcha", wet = true), w("olcha").asWet())
     }
 
-    /** v1.72: suchy gatunek bez mokrego → wiersz mokry i tak jest (Ustaw stan). */
-    @Test fun rowsAlwaysShowsWetWoodWhenOnlyDryExists() {
+    /** v1.75: suchy bez mokrego → tylko suchy wiersz (mokre = osobny asortyment, „＋ Dodaj”). */
+    @Test fun rowsShowsOnlyExistingWoodAssortments() {
         val since = ms("2026-11-01T10:00:00Z")
         val stock = mapOf<StockId, StockEntry>(w("olcha") to StockEntry(5.0, since))
         val r = Warehouse.rows(emptyList(), stock).associateBy { it.id }
-        assertTrue(r.containsKey(w("olcha", wet = true)))
+        assertFalse(r.containsKey(w("olcha", wet = true)))
         assertTrue(r.containsKey(w("olcha")))
-        assertEquals(0L, r.getValue(w("olcha", wet = true)).since) // nie wpisany → UI: Ustaw stan
         assertEquals(5.0, r.getValue(w("olcha")).entered, 1e-9)
-        // mokre 25/33 zawsze na liście (builtins)
         assertTrue(r.containsKey(b(PalType.MOKRE25)))
         assertTrue(r.containsKey(b(PalType.MOKRE33)))
         assertEquals(0L, r.getValue(b(PalType.MOKRE25)).since)
+    }
+
+    @Test fun stockLabelsFullPolish() {
+        assertEquals("Palety Buk 25 cm", b(PalType.P25).label)
+        assertEquals("Palety Buk 33 cm", b(PalType.P33).label)
+        assertEquals("Palety Ścinki", b(PalType.SCINKI).label)
+        assertEquals("Palety mokre 25 cm", b(PalType.MOKRE25).label)
+        assertEquals("Palety mokre 33 cm", b(PalType.MOKRE33).label)
+        assertEquals("Palety mokre Ścinki", b(PalType.MOKRE_SCINKI).label)
+        assertEquals("Palety Olcha (suche)", w("olcha").label)
+        assertEquals("Palety Olcha (mokre)", w("olcha", wet = true).label)
+        assertEquals("Palety Czereśnia (mokre)", w("czereśnia", wet = true).label)
+        // short sync keys bez zmian
+        assertEquals("25 cm", b(PalType.P25).short)
+        assertEquals("mokre olcha", w("olcha", wet = true).short)
+        assertEquals("olcha", w("olcha").short)
     }
 
     @Test fun existingWetWoodNormsIgnoresDryOnly() {
@@ -410,13 +424,27 @@ class WarehouseTest {
         val merged = StockDoc.merge(d, remoteStillHas)
         assertNull(merged.entries()[b(PalType.SCINKI)])
 
+        // v1.75: Usuń mokre olcha – sucha zostaje
         d = StockDoc().withSet(w("olcha", wet = true), 8.0, t0).withSet(w("olcha"), 2.0, t0)
-            .withRemoveWood("olcha", t1)
-        assertTrue(d.entries().keys.none { it is StockId.Wood && it.norm == "olcha" })
+            .withRemoveWood(w("olcha", wet = true), t1)
+        assertNull(d.entries()[w("olcha", wet = true)])
+        assertEquals(2.0, d.entries()[w("olcha")]!!.base, 1e-9)
         assertTrue(d.serialize().contains("Usunięto mokre olcha:"))
-        assertTrue(d.serialize().contains("Usunięto olcha:"))
-        val resurrect = StockDoc().withSet(w("olcha", wet = true), 9.0, t0)
-        assertNull(StockDoc.merge(d, resurrect).entries()[w("olcha", wet = true)])
+        assertFalse(d.serialize().contains("Usunięto olcha:"))
+        val resurrectWet = StockDoc().withSet(w("olcha", wet = true), 9.0, t0)
+        assertNull(StockDoc.merge(d, resurrectWet).entries()[w("olcha", wet = true)])
+        assertEquals(2.0, StockDoc.merge(d, resurrectWet).entries()[w("olcha")]!!.base, 1e-9)
+
+        // Usuń tylko suchą – mokra zostaje; Przenieś nadal możliwe na suchą (nowy wpis)
+        var wetOnly = StockDoc().withSet(w("olcha", wet = true), 8.0, t0).withSet(w("olcha"), 2.0, t0)
+            .withRemoveWood(w("olcha"), t1)
+        assertEquals(8.0, wetOnly.entries()[w("olcha", wet = true)]!!.base, 1e-9)
+        assertNull(wetOnly.entries()[w("olcha")])
+        assertTrue(wetOnly.serialize().contains("Usunięto olcha:"))
+        assertFalse(wetOnly.serialize().contains("Usunięto mokre olcha:"))
+        wetOnly = wetOnly.withWetToDry(w("olcha", wet = true), 3.0, w("olcha"), t2)
+        assertEquals(5.0, wetOnly.entries()[w("olcha", wet = true)]!!.base, 1e-9)
+        assertEquals(3.0, wetOnly.entries()[w("olcha")]!!.base, 1e-9)
 
         var r = StockDoc().withSet(w("olcha", wet = true), 4.0, t0).withSet(w("olcha"), 1.0, t0)
             .withRenameWood("olcha", "czereśnia", t1)

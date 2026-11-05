@@ -47,7 +47,7 @@ import pl.motak.zamowienia.data.StockId
 import pl.motak.zamowienia.data.StockRow
 import pl.motak.zamowienia.data.Warehouse
 
-/** v1.68–1.74: Magazyn – Suche/Mokre; ⋮/Usuń gatunek (dialog, nie DropdownMenu w LazyColumn). */
+/** v1.68–1.75: Magazyn – Suche/Mokre; Usuń osobno mokre/suche; pełne etykiety Palety …. */
 @Composable
 fun WarehouseScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -105,8 +105,13 @@ fun WarehouseScreen(vm: MainViewModel) {
     deleteRow?.let { r ->
         AlertDialog(
             onDismissRequest = { deleteRow = null },
-            title = { Text("Usunąć gatunek?") },
-            text = { Text("„${r.id.short}” zniknie z listy (mokry i suchy). Sync zachowa usunięcie.") },
+            title = { Text("Usunąć z magazynu?") },
+            text = {
+                Text(
+                    "„${r.id.label}” zniknie z listy (tylko ten asortyment – mokre i suche osobno). " +
+                        "Sync zachowa usunięcie. „Przenieś na suche” bez zmian.",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     val err = Warehouse.removeWoodType(ctx, r.id)
@@ -124,9 +129,9 @@ fun WarehouseScreen(vm: MainViewModel) {
             text = {
                 Text(
                     if (Warehouse.isCoreStock(r.id))
-                        "Stan „${r.id.short}” wróci do „nie wpisany”. Wiersz zostanie na liście."
+                        "Stan „${r.id.label}” wróci do „nie wpisany”. Wiersz zostanie na liście."
                     else
-                        "Stan „${r.id.short}” wróci do „nie wpisany” (ten wiersz)."
+                        "Stan „${r.id.label}” wróci do „nie wpisany” (ten wiersz)."
                 )
             },
             confirmButton = {
@@ -375,10 +380,9 @@ fun WarehouseContent(
             item {
                 Text(
                     "Karty Suche / Mokre: suma = stan po zamówieniach (tylko wpisane pule). " +
-                        "Przy każdym wierszu „⋮” (i przy własnym gatunku przycisk „Usuń gatunek”). " +
-                        "Własny gatunek: zmień nazwę / usuń całkowicie (mokry+suchy). Stałe: wyczyść stan. " +
-                        "Mokre: długość + „Mokre”; ścinki mokre = ścinki + Mokre. " +
-                        "Po wyschnięciu „Przenieś na suche” (mokre 25→25, 33→33, ścinki→ścinki, gatunek→suchy).",
+                        "Pełne nazwy: np. Palety Buk 25 cm, Palety Ścinki, Palety Olcha (suche/mokre). " +
+                        "Przy wierszu „⋮” i przy własnym gatunku „Usuń” – usuwa tylko ten asortyment (mokre ≠ suche). " +
+                        "Stałe rodzaje: wyczyść stan. Po wyschnięciu „Przenieś na suche” (mokre 25→25, 33→33, ścinki→ścinki, gatunek→suchy).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -461,7 +465,7 @@ private fun StockSubtypeBlock(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                r.id.short.replaceFirstChar { it.uppercase() },
+                r.id.label,
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
@@ -479,7 +483,7 @@ private fun StockSubtypeBlock(
         if (menuOpen && hasMenu) {
             AlertDialog(
                 onDismissRequest = { menuOpen = false },
-                title = { Text(r.id.short.replaceFirstChar { it.uppercase() }) },
+                title = { Text(r.id.label) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (onRename != null) {
@@ -494,7 +498,7 @@ private fun StockSubtypeBlock(
                                 Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    "Usuń gatunek z magazynu",
+                                    "Usuń z magazynu",
                                     Modifier.fillMaxWidth(),
                                     color = err,
                                 )
@@ -548,7 +552,7 @@ private fun StockSubtypeBlock(
             OutlinedButton(
                 onClick = { onDelete(r) },
                 Modifier.fillMaxWidth(),
-            ) { Text("Usuń gatunek", color = err) }
+            ) { Text("Usuń", color = err) }
         }
         if (onTransferWet != null && r.since > 0) {
             OutlinedButton(

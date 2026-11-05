@@ -3,17 +3,18 @@ package pl.motak.zamowienia.data
 import android.content.Context
 
 /**
- * v1.68–1.71: rodzaj palety w magazynie.
+ * v1.68–1.75: rodzaj palety w magazynie.
  * Wbudowane: suche 25/33 cm, ścinki, mokre 25/33 cm, mokre ścinki.
  * Własne gatunki: mokre (wpis pierwsze) i suche (po przeniesieniu) – [StockId.Wood].
  */
 enum class PalType(val label: String, val short: String) {
-    P25("Palety 25 cm (suche)", "25 cm"),
-    P33("Palety 33 cm (suche)", "33 cm"),
-    SCINKI("Palety ze ścinkami (suche)", "ścinki"),
+    // short = klucz sync Tasks (nie zmieniać); label = pełny opis w UI
+    P25("Palety Buk 25 cm", "25 cm"),
+    P33("Palety Buk 33 cm", "33 cm"),
+    SCINKI("Palety Ścinki", "ścinki"),
     MOKRE25("Palety mokre 25 cm", "mokre 25 cm"),
     MOKRE33("Palety mokre 33 cm", "mokre 33 cm"),
-    MOKRE_SCINKI("Palety mokre ze ścinkami", "mokre ścinki");
+    MOKRE_SCINKI("Palety mokre Ścinki", "mokre ścinki");
 
     val isWet: Boolean get() = this == MOKRE25 || this == MOKRE33 || this == MOKRE_SCINKI
     val matchingDry: PalType? get() = when (this) {
@@ -66,7 +67,7 @@ sealed class StockId {
     data class Wood(val name: String, val wet: Boolean = false) : StockId() {
         val norm: String get() = normalize(name)
         override val short get() = if (wet) "mokre ${display(name)}" else display(name)
-        override val label get() = if (wet) "Palety mokre – ${display(name)}" else "Palety suche – ${display(name)}"
+        override val label get() = if (wet) "Palety ${title(name)} (mokre)" else "Palety ${title(name)} (suche)"
         override val key get() = if (wet) "ww:$norm" else "w:$norm"
         override val isWet get() = wet
         fun asDry() = Wood(display(name), wet = false)
@@ -77,6 +78,10 @@ sealed class StockId {
                 return n
             }
             fun display(s: String) = normalize(s)
+            /** „olcha” → „Olcha” (etykieta UI). */
+            fun title(s: String): String = display(s).replaceFirstChar {
+                if (it.isLowerCase()) it.titlecase(java.util.Locale.forLanguageTag("pl-PL")) else it.toString()
+            }
         }
     }
 
@@ -181,11 +186,10 @@ object Warehouse {
     fun rows(orders: List<Order>, stock: Map<StockId, StockEntry>): List<StockRow> {
         val known = knownWoodNorms(stock)
         val all = live(orders)
-        // Dla każdego gatunku zawsze wiersz mokry i suchy (nawet gdy stan wpisany tylko po jednej stronie),
-        // żeby dało się „Ustaw stan” / „+ Dostawa” na mokrym bez blokady „już jest na liście”.
-        val woodIds = known.sorted().flatMap { n ->
-            listOf(StockId.wood(n, wet = true), StockId.wood(n, wet = false))
-        }
+        // v1.75: mokre i suche tego samego gatunku = osobne asortymenty – tylko wpisane wiersze.
+        // Mokre bez suchego: „＋ Dodaj rodzaj drewna”; suche po „Przenieś na suche”.
+        val woodIds = stock.keys.filterIsInstance<StockId.Wood>()
+            .sortedWith(compareBy({ it.norm }, { !it.wet }))
         val ids = (StockId.builtins + woodIds).distinctBy { it.key }
         return ids.map { id -> rowFor(id, all, stock, known) }
     }
@@ -288,12 +292,13 @@ object Warehouse {
     }
 
     /**
-     * Usuwa własny gatunek (mokry i suchy) z magazynu. Stałych rodzajów nie usuwa.
+     * Usuwa jeden wiersz własnego gatunku (tylko mokry albo tylko suchy).
+     * Para mokry/suchy to osobne asortymenty – druga strona zostaje. Stałych nie usuwa.
      * @return null = OK, inaczej komunikat
      */
     fun removeWoodType(ctx: Context, id: StockId, now: Long = System.currentTimeMillis()): String? {
         val w = id as? StockId.Wood ?: return "Usunąć można tylko własny gatunek drewna"
-        saveDoc(ctx, loadDoc(ctx).withRemoveWood(w.norm, now)); pushSoon(ctx)
+        saveDoc(ctx, loadDoc(ctx).withRemoveWood(w, now)); pushSoon(ctx)
         return null
     }
 
@@ -420,13 +425,11 @@ data class StockDoc(
         return StockDoc(newSets, newDels, migrationNote, removed + (id.key to now)).normalized()
     }
 
-    /** Usuwa własny gatunek (mokry + suchy) i stawia tombstones. */
-    fun withRemoveWood(norm: String, now: Long): StockDoc {
-        val wet = StockId.wood(norm, wet = true)
-        val dry = StockId.wood(norm, wet = false)
-        val newSets = sets.filterKeys { it.key != wet.key && it.key != dry.key }
-        val newDels = deliveries.filter { it.id.key != wet.key && it.id.key != dry.key }
-        return StockDoc(newSets, newDels, migrationNote, removed + (wet.key to now) + (dry.key to now)).normalized()
+    /** Usuwa jeden wiersz własnego gatunku (mokry albo suchy) i stawia tombstone tylko dla niego. */
+    fun withRemoveWood(wood: StockId.Wood, now: Long): StockDoc {
+        val newSets = sets.filterKeys { it.key != wood.key }
+        val newDels = deliveries.filter { it.id.key != wood.key }
+        return StockDoc(newSets, newDels, migrationNote, removed + (wood.key to now)).normalized()
     }
 
     /** Zmienia nazwę gatunku (mokry + suchy). Stare klucze dostają tombstone. */
