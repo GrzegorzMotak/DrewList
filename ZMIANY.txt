@@ -1,6 +1,11 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.72 (versionCode 73)
+- Magazyn – naprawa: nie dało się dodać / ustawić stanu palet z mokrym drewnem, gdy gatunek był już na liście jako suchy (np. po wcześniejszym „Przenieś na suche” albo po migracji z v1.71). „＋ Dodaj rodzaj drewna” blokowało nazwę także dla suchej puli; wiersz mokry w ogóle się nie pojawiał, więc nie było „Ustaw stan” / „+ Dostawa”.
+- Teraz: dla każdego gatunku zawsze widać wiersz mokry i suchy (nawet gdy stan wpisany tylko po jednej stronie) – na mokrym widać „Ustaw stan”. Dialog „Dodaj” blokuje tylko gdy mokra pula gatunku już jest (komunikat: użyj Ustaw stan / + Dostawa). Mokre 25 cm / 33 cm bez zmian w logice, ale rozwijana karta Mokre używa if+animateContentSize zamiast AnimatedVisibility (w LazyColumn treść bywała niewidoczna).
+- Testy: wiersz mokry przy samym suchym gatunku; existingWetWoodNorms; set/dostawa mokre olcha + mokre 25 cm.
+
 v1.71 (versionCode 72)
 - Magazyn – układ: dwie rozwijane karty „Palety suche” i „Palety mokre” z sumą sztuk (stan po zamówieniach). Po rozwinięciu: suche = 25 cm / 33 cm / ścinki / gatunki suche; mokre = mokre 25 cm / mokre 33 cm / gatunki mokre. Na każdym podrodzaju: Ustaw stan, + Dostawa; na mokrych dodatkowo „Przenieś na suche”.
 - Mokre osobno wg długości: „Npal 25cm mokre” → pula mokre 25 cm, „Npal 33cm mokre” → mokre 33 cm. Stary zapis „Stan mokre:” (bez cm) migruje na mokre 25 cm z notatką w Google Tasks (uzupełnij mokre 33 cm ręcznie, jeśli trzeba).

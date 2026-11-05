@@ -176,8 +176,11 @@ object Warehouse {
     fun rows(orders: List<Order>, stock: Map<StockId, StockEntry>): List<StockRow> {
         val known = knownWoodNorms(stock)
         val all = live(orders)
-        val woodIds = stock.keys.filterIsInstance<StockId.Wood>()
-            .sortedWith(compareBy({ it.norm }, { !it.wet })) // mokre przed suchymi w grupie
+        // Dla każdego gatunku zawsze wiersz mokry i suchy (nawet gdy stan wpisany tylko po jednej stronie),
+        // żeby dało się „Ustaw stan” / „+ Dostawa” na mokrym bez blokady „już jest na liście”.
+        val woodIds = known.sorted().flatMap { n ->
+            listOf(StockId.wood(n, wet = true), StockId.wood(n, wet = false))
+        }
         val ids = (StockId.builtins + woodIds).distinctBy { it.key }
         return ids.map { id -> rowFor(id, all, stock, known) }
     }
@@ -249,11 +252,22 @@ object Warehouse {
     fun addDelivery(ctx: Context, t: PalType, n: Double, now: Long = System.currentTimeMillis()) =
         addDelivery(ctx, StockId.builtin(t), n, now)
 
-    /** Nowy gatunek – zawsze jako MOKRE (produkcja); suche powstaje po „Przenieś na suche”. */
+    /**
+     * Gatunek – zawsze wpis do puli MOKREJ (produkcja). Działa też, gdy sucha pula tego gatunku
+     * już istnieje (np. po migracji z v1.71 albo po „Przenieś na suche”) – wtedy tylko uzupełnia mokre.
+     */
     fun addWoodType(ctx: Context, name: String, initial: Double, now: Long = System.currentTimeMillis()) {
         val n = name.trim(); if (n.isEmpty()) return
         setStock(ctx, StockId.wood(n, wet = true), initial.coerceAtLeast(0.0), now)
     }
+
+    /** Normy gatunków z wpisanym stanem mokrym (dialog „Dodaj” blokuje tylko te). */
+    fun existingWetWoodNorms(stock: Map<StockId, StockEntry>): Set<String> =
+        stock.keys.mapNotNull { id ->
+            val w = id as? StockId.Wood ?: return@mapNotNull null
+            if (w.wet && (stock[w]?.since ?: 0L) > 0) w.norm else null
+        }.toSet()
+
 
     fun isWetStock(id: StockId): Boolean = id.isWet
 

@@ -2,7 +2,7 @@
 
 package pl.motak.zamowienia.ui
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,7 +45,7 @@ import pl.motak.zamowienia.data.StockId
 import pl.motak.zamowienia.data.StockRow
 import pl.motak.zamowienia.data.Warehouse
 
-/** v1.68–1.71: Magazyn – karty Suche / Mokre (rozwijane), gatunki mokre→suche. */
+/** v1.68–1.72: Magazyn – karty Suche / Mokre, mokre gatunki + mokre 25/33 ustawialne. */
 @Composable
 fun WarehouseScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -66,7 +66,8 @@ fun WarehouseScreen(vm: MainViewModel) {
         }, onDismiss = { dialog = null })
     }
     if (addWood) AddWoodDialog(
-        existing = rows.mapNotNull { (it.id as? StockId.Wood)?.norm }.toSet(),
+        // Blokuj tylko mokrą pulę – sucha nie stoi na drodze do dodania mokrego.
+        existingWet = Warehouse.existingWetWoodNorms(stock),
         onSave = { name, qty -> Warehouse.addWoodType(ctx, name, qty); addWood = false; ver++ },
         onDismiss = { addWood = false },
     )
@@ -162,13 +163,13 @@ private fun TransferWetDialog(
 }
 
 @Composable
-private fun AddWoodDialog(existing: Set<String>, onSave: (String, Double) -> Unit, onDismiss: () -> Unit) {
+private fun AddWoodDialog(existingWet: Set<String>, onSave: (String, Double) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var qty by remember { mutableStateOf("") }
     val n = name.trim()
     val norm = if (n.isNotEmpty()) StockId.Wood.normalize(n) else ""
     val v = qty.replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 }
-    val dup = norm.isNotEmpty() && norm in existing
+    val dup = norm.isNotEmpty() && norm in existingWet
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Dodaj rodzaj drewna") },
@@ -180,7 +181,7 @@ private fun AddWoodDialog(existing: Set<String>, onSave: (String, Double) -> Uni
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Warehouse.SUGGESTED_WOODS.filter { StockId.Wood.normalize(it) !in existing }.forEach { s ->
+                    Warehouse.SUGGESTED_WOODS.filter { StockId.Wood.normalize(it) !in existingWet }.forEach { s ->
                         FilterChip(selected = StockId.Wood.normalize(name) == StockId.Wood.normalize(s),
                             onClick = { name = s }, label = { Text(s) })
                     }
@@ -188,7 +189,7 @@ private fun AddWoodDialog(existing: Set<String>, onSave: (String, Double) -> Uni
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(),
                     label = { Text("Nazwa") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    isError = dup, supportingText = if (dup) ({ Text("Ten rodzaj już jest na liście") }) else null)
+                    isError = dup, supportingText = if (dup) ({ Text("Mokre tego gatunku już jest – użyj „Ustaw stan” / „+ Dostawa”") }) else null)
                 OutlinedTextField(qty, { qty = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
                     label = { Text("Stan początkowy – mokre (palety)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -326,7 +327,8 @@ private fun StockGroupCard(
     val anyNeg = rows.any { it.negative }
     val err = MaterialTheme.colorScheme.error
     GlassPanel(Modifier.fillMaxWidth(), border = if (anyNeg) err else null) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // if+animateContentSize zamiast AnimatedVisibility – w LazyColumn treść bywa niewidoczna.
+        Column(Modifier.padding(14.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -347,7 +349,7 @@ private fun StockGroupCard(
                     contentDescription = if (expanded) "Zwiń" else "Rozwiń",
                 )
             }
-            AnimatedVisibility(visible = expanded) {
+            if (expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     rows.forEach { r ->
                         StockSubtypeBlock(r, onSet, onAdd, onTransferWet?.takeIf { Warehouse.isWetStock(r.id) })

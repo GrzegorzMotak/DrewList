@@ -324,4 +324,51 @@ class WarehouseTest {
         assertEquals(w("olcha"), w("olcha", wet = true).asDry())
         assertEquals(w("olcha", wet = true), w("olcha").asWet())
     }
+
+    /** v1.72: suchy gatunek bez mokrego → wiersz mokry i tak jest (Ustaw stan). */
+    @Test fun rowsAlwaysShowsWetWoodWhenOnlyDryExists() {
+        val since = ms("2026-11-01T10:00:00Z")
+        val stock = mapOf<StockId, StockEntry>(w("olcha") to StockEntry(5.0, since))
+        val r = Warehouse.rows(emptyList(), stock).associateBy { it.id }
+        assertTrue(r.containsKey(w("olcha", wet = true)))
+        assertTrue(r.containsKey(w("olcha")))
+        assertEquals(0L, r.getValue(w("olcha", wet = true)).since) // nie wpisany → UI: Ustaw stan
+        assertEquals(5.0, r.getValue(w("olcha")).entered, 1e-9)
+        // mokre 25/33 zawsze na liście (builtins)
+        assertTrue(r.containsKey(b(PalType.MOKRE25)))
+        assertTrue(r.containsKey(b(PalType.MOKRE33)))
+        assertEquals(0L, r.getValue(b(PalType.MOKRE25)).since)
+    }
+
+    @Test fun existingWetWoodNormsIgnoresDryOnly() {
+        val since = ms("2026-11-01T10:00:00Z")
+        val dryOnly = mapOf<StockId, StockEntry>(w("olcha") to StockEntry(5.0, since))
+        assertTrue(Warehouse.existingWetWoodNorms(dryOnly).isEmpty())
+        val withWet = dryOnly + (w("olcha", wet = true) to StockEntry(3.0, since))
+        assertEquals(setOf("olcha"), Warehouse.existingWetWoodNorms(withWet))
+        // since=0 nie liczy się jako „już jest”
+        val unset = mapOf<StockId, StockEntry>(w("olcha", wet = true) to StockEntry(0.0, 0L))
+        assertTrue(Warehouse.existingWetWoodNorms(unset).isEmpty())
+    }
+
+    @Test fun setAndDeliverWetWoodAndMokre25() {
+        val t0 = ms("2026-11-01T10:00:00Z")
+        val t1 = ms("2026-11-02T10:00:00Z")
+        // suchy olcha już jest – da się ustawić mokre i mokre 25
+        var d = StockDoc().withSet(w("olcha"), 2.0, t0)
+            .withSet(w("olcha", wet = true), 7.0, t0)
+            .withSet(PalType.MOKRE25, 12.0, t0)
+            .withDelivery(w("olcha", wet = true), 3.0, t1)
+            .withDelivery(b(PalType.MOKRE25), 2.0, t1)
+        val e = d.entries()
+        assertEquals(10.0, e[w("olcha", wet = true)]!!.base, 1e-9)
+        assertEquals(14.0, e[b(PalType.MOKRE25)]!!.base, 1e-9)
+        assertTrue(d.serialize().contains("Stan mokre olcha: 7 |"))
+        assertTrue(d.serialize().contains("Dostawa mokre olcha: +3 |"))
+        assertTrue(d.serialize().contains("Stan mokre 25 cm: 12 |"))
+        assertTrue(d.serialize().contains("Dostawa mokre 25 cm: +2 |"))
+        val again = StockDoc.parse(d.serialize())
+        assertEquals(10.0, again.entries()[w("olcha", wet = true)]!!.base, 1e-9)
+        assertEquals(14.0, again.entries()[b(PalType.MOKRE25)]!!.base, 1e-9)
+    }
 }
