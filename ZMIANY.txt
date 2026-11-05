@@ -1,6 +1,11 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.71 (versionCode 72)
+- Magazyn: nowe wiersze „Palety mokre” oraz własne gatunki drewna (np. olcha, czereśnia). Przycisk „＋ Dodaj rodzaj drewna” otwiera dialog: nazwa (wolny tekst + podpowiedzi olcha/czereśnia) i stan początkowy w paletach. Stan/dostawy zapisują się jak dotąd w Google Tasks (linie „Stan olcha: …”, „Stan mokre: …”).
+- Formularz zamówienia: gdy w Magazynie jest wpisany stan gatunku, pojawiają się chipy „Drewno na paletach” (w asortymencie Drewno i Palety) z liczbą wolnych palet. Wybór chipa przełącza na Palety i ustawia tytuł np. „5pal olcha” (bez długości); odjęcie od stanu tego gatunku.
+- Palety mokre: w formularzu palet chip „Mokre” ma plakietkę stanu z Magazynu; zamówienie „Npal … mokre” odejmuje się od puli mokrych (nie od 25/33 cm). Priorytet puli: ścinki → własny gatunek → mokre → 25/33 cm.
+
 v1.70 (versionCode 71)
 - Lista zamówień: zamiast trzech pigułek pod wyszukiwarką (Zrealizowane / Bez terminu / Niezapłacone) jeden przycisk dzielony na całą szerokość (wysoki, wygodny do klikania). Większa część część „✓ Zrealizowane (N)” (zielona; N = zamówienia zrealizowane dzisiaj, wszystkie listy) od razu otwiera ekran zrealizowanych, jak dotąd. Strzałka „▾” w osobnym polu po prawej rozwija menu:
   • „Bez terminu (N)” – przewija listę do grupy bez terminu (nieaktywne, gdy takich zamówień nie ma),

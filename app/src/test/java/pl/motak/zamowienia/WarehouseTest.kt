@@ -11,6 +11,7 @@ import pl.motak.zamowienia.data.OrderTitle
 import pl.motak.zamowienia.data.PalType
 import pl.motak.zamowienia.data.StockDoc
 import pl.motak.zamowienia.data.StockEntry
+import pl.motak.zamowienia.data.StockId
 import pl.motak.zamowienia.data.Warehouse
 import java.time.Instant
 
@@ -21,15 +22,29 @@ class WarehouseTest {
     private fun o(id: Long, title: String, created: String?, done: Boolean = false, notes: String = "", deleted: Boolean = false, upd: Long = 1L) =
         Order(localId = id, remoteId = "r$id", title = title, notes = notes, createdAt = created,
             status = if (done) Order.STATUS_DONE else Order.STATUS_OPEN, deleted = deleted, localUpdatedAt = upd)
+    private fun b(t: PalType) = StockId.builtin(t)
+    private fun w(name: String) = StockId.wood(name)
 
     @Test fun typeFromTitle() {
         assertEquals(PalType.P25, Warehouse.type("6pal 25cm"))
         assertEquals(PalType.P33, Warehouse.type("4pal 33cm suche"))
         assertEquals(PalType.SCINKI, Warehouse.type("3pal ścinki"))
         assertEquals(PalType.SCINKI, Warehouse.type("3pal 25cm ścinki mokre"))
+        assertEquals(PalType.MOKRE, Warehouse.type("6pal 25cm mokre"))
+        assertEquals(PalType.MOKRE, Warehouse.type("4pal mokre"))
         assertNull(Warehouse.type("10mp 25cm"))
         assertNull(Warehouse.type("5mp ścinki"))
         assertNull(Warehouse.type("2pal 40cm"))
+        assertNull(Warehouse.type("5pal olcha")) // drewno = StockId.Wood, nie PalType
+    }
+
+    @Test fun stockIdWoodAndMokre() {
+        assertEquals(b(PalType.MOKRE), Warehouse.stockId("6pal 25cm mokre"))
+        assertEquals(w("olcha"), Warehouse.stockId("5pal olcha"))
+        assertEquals(w("czereśnia"), Warehouse.stockId("3pal czereśnia"))
+        assertEquals(w("olcha"), Warehouse.stockId("5pal olcha", setOf("olcha", "czereśnia")))
+        assertEquals(b(PalType.SCINKI), Warehouse.stockId("2pal olcha ścinki"))
+        assertEquals(b(PalType.P25), Warehouse.stockId("6pal 25cm suche"))
     }
 
     @Test fun palScinkiTitleRoundTrip() {
@@ -41,58 +56,78 @@ class WarehouseTest {
         assertEquals("3pal 25cm suche", OrderTitle(Assortment.PALETY, length = "25cm", palQty = "3", dry = "suche").title)
     }
 
+    @Test fun woodTitleRoundTrip() {
+        val t = OrderTitle(Assortment.PALETY, palQty = "5", woodKind = "olcha").title
+        assertEquals("5pal olcha", t)
+        val p = OrderTitle.parse(t, Assortment.PALETY)
+        assertEquals("olcha", p.woodKind); assertEquals("5", p.palQty); assertEquals("", p.length)
+        val withSc = OrderTitle(Assortment.PALETY, palQty = "2", woodKind = "czereśnia", palScinki = true).title
+        assertEquals("2pal ścinki czereśnia", withSc)
+    }
+
     private val orders = listOf(
         o(1, "6pal 25cm", after, upd = 5),
-        o(1, "10pal 25cm", after, upd = 1),                          // starsza wersja tego samego zadania – pomijana
-        o(2, "4pal 25cm", after, done = true),                       // zrealizowane po wpisaniu stanu – odjęte
-        o(3, "5pal 25cm", before),                                   // dodane przed wpisaniem stanu – nie odejmuje
+        o(1, "10pal 25cm", after, upd = 1),
+        o(2, "4pal 25cm", after, done = true),
+        o(3, "5pal 25cm", before),
         o(4, "7pal 25cm", after, done = true, notes = "Status: Rezygnacja"),
         o(5, "3pal 25cm", after, deleted = true),
-        o(6, "2pal 33cm", before),                                   // reszta po dostawie częściowej
-        o(7, "3pal 33cm", after, done = true, notes = "Częściowa: 3/5 z zamówienia r6"), // część dostarczona
+        o(6, "2pal 33cm", before),
+        o(7, "3pal 33cm", after, done = true, notes = "Częściowa: 3/5 z zamówienia r6"),
         o(8, "3pal ścinki", after),
         o(9, "2pal 40cm", after),
+        o(10, "4pal 25cm mokre", after),
+        o(11, "5pal olcha", after),
     )
     private val stock = mapOf(
-        PalType.P25 to StockEntry(20.0, since), PalType.P33 to StockEntry(2.0, since), PalType.SCINKI to StockEntry(1.0, since))
+        b(PalType.P25) to StockEntry(20.0, since),
+        b(PalType.P33) to StockEntry(2.0, since),
+        b(PalType.SCINKI) to StockEntry(1.0, since),
+        b(PalType.MOKRE) to StockEntry(10.0, since),
+        w("olcha") to StockEntry(8.0, since),
+    )
 
     @Test fun rowsNetCorrectly() {
-        val r = Warehouse.rows(orders, stock).associateBy { it.type }
-        assertEquals(10.0, r.getValue(PalType.P25).deducted, 0.001)
-        assertEquals(10.0, r.getValue(PalType.P25).available, 0.001)
-        assertEquals(11.0, r.getValue(PalType.P25).ordered, 0.001)
-        assertEquals(2, r.getValue(PalType.P25).orderedN)
-        // część z dostawy częściowej dziedziczy datę pierwotnego (sprzed stanu) – nic nie odjęte drugi raz
-        assertEquals(0.0, r.getValue(PalType.P33).deducted, 0.001)
-        assertEquals(2.0, r.getValue(PalType.P33).ordered, 0.001)
-        assertEquals(-2.0, r.getValue(PalType.SCINKI).available, 0.001)
-        assertTrue(r.getValue(PalType.SCINKI).negative)
-        assertFalse(r.getValue(PalType.P25).negative)
-        assertEquals(2.0, Warehouse.otherOpen(orders), 0.001)
+        val r = Warehouse.rows(orders, stock).associateBy { it.id }
+        assertEquals(10.0, r.getValue(b(PalType.P25)).deducted, 0.001)
+        assertEquals(10.0, r.getValue(b(PalType.P25)).available, 0.001)
+        assertEquals(11.0, r.getValue(b(PalType.P25)).ordered, 0.001)
+        assertEquals(2, r.getValue(b(PalType.P25)).orderedN)
+        assertEquals(0.0, r.getValue(b(PalType.P33)).deducted, 0.001)
+        assertEquals(2.0, r.getValue(b(PalType.P33)).ordered, 0.001)
+        assertEquals(-2.0, r.getValue(b(PalType.SCINKI)).available, 0.001)
+        assertTrue(r.getValue(b(PalType.SCINKI)).negative)
+        assertFalse(r.getValue(b(PalType.P25)).negative)
+        assertEquals(4.0, r.getValue(b(PalType.MOKRE)).deducted, 0.001)
+        assertEquals(6.0, r.getValue(b(PalType.MOKRE)).available, 0.001)
+        assertEquals(5.0, r.getValue(w("olcha")).deducted, 0.001)
+        assertEquals(3.0, r.getValue(w("olcha")).available, 0.001)
+        assertEquals(2.0, Warehouse.otherOpen(orders, stock), 0.001)
     }
 
     @Test fun deleteOrEditRestores() {
         val withoutO1 = orders.filterNot { it.localId == 1L }
-        assertEquals(16.0, Warehouse.rows(withoutO1, stock).first { it.type == PalType.P25 }.available, 0.001)
+        assertEquals(16.0, Warehouse.rows(withoutO1, stock).first { it.id == b(PalType.P25) }.available, 0.001)
         val edited = orders.map { if (it.localId == 1L && it.localUpdatedAt == 5L) it.copy(title = "2pal 25cm", localUpdatedAt = 9) else it }
-        assertEquals(14.0, Warehouse.rows(edited, stock).first { it.type == PalType.P25 }.available, 0.001)
+        assertEquals(14.0, Warehouse.rows(edited, stock).first { it.id == b(PalType.P25) }.available, 0.001)
     }
 
     @Test fun noStockEnteredMeansNoDeduction() {
-        val r = Warehouse.rows(orders, emptyMap()).first { it.type == PalType.P25 }
+        val r = Warehouse.rows(orders, emptyMap()).first { it.id == b(PalType.P25) }
         assertEquals(0.0, r.deducted, 0.001); assertFalse(r.negative)
         assertNull(Warehouse.preview(orders, emptyMap(), null, "5pal 25cm"))
     }
 
     @Test fun previewForForm() {
         val o1 = orders.first { it.localId == 1L && it.localUpdatedAt == 5L }
-        assertEquals(PalType.P25 to 8.0, Warehouse.preview(orders, stock, o1, "8pal 25cm"))
+        assertEquals(b(PalType.P25) to 8.0, Warehouse.preview(orders, stock, o1, "8pal 25cm"))
         val now = Instant.parse("2026-11-04T10:00:00Z").toEpochMilli()
-        assertEquals(PalType.P25 to -5.0, Warehouse.preview(orders, stock, null, "15pal 25cm", now))
-        // zamówienie sprzed wpisania stanu – edycja nie zmienia stanu
+        assertEquals(b(PalType.P25) to -5.0, Warehouse.preview(orders, stock, null, "15pal 25cm", now))
         val o3 = orders.first { it.localId == 3L }
-        assertEquals(PalType.P25 to 10.0, Warehouse.preview(orders, stock, o3, "9pal 25cm"))
+        assertEquals(b(PalType.P25) to 10.0, Warehouse.preview(orders, stock, o3, "9pal 25cm"))
         assertNull(Warehouse.preview(orders, stock, null, "10mp 25cm"))
+        assertEquals(w("olcha") to 1.0, Warehouse.preview(orders, stock, null, "2pal olcha", now))
+        assertEquals(b(PalType.MOKRE) to 3.0, Warehouse.preview(orders, stock, null, "3pal mokre", now))
     }
 
     private fun ms(s: String) = java.time.Instant.parse(s).toEpochMilli()
@@ -101,14 +136,22 @@ class WarehouseTest {
         val d = StockDoc().withSet(PalType.P25, 20.0, ms("2026-11-01T10:00:00Z"))
             .withDelivery(PalType.P25, 5.0, ms("2026-11-02T08:00:00Z"))
             .withSet(PalType.SCINKI, 3.5, ms("2026-11-01T11:00:00Z"))
+            .withSet(PalType.MOKRE, 8.0, ms("2026-11-01T12:00:00Z"))
+            .withSet(w("olcha"), 5.0, ms("2026-11-01T13:00:00Z"))
+            .withDelivery(w("olcha"), 2.0, ms("2026-11-02T09:00:00Z"))
         val txt = d.serialize()
         assertTrue(txt.contains("Stan 25 cm: 20 | 2026-11-01T10:00:00Z"))
         assertTrue(txt.contains("Dostawa 25 cm: +5 | 2026-11-02T08:00:00Z"))
+        assertTrue(txt.contains("Stan mokre: 8 |"))
+        assertTrue(txt.contains("Stan olcha: 5 |"))
+        assertTrue(txt.contains("Dostawa olcha: +2 |"))
         assertEquals(d, StockDoc.parse(txt))
         val e = d.entries()
-        assertEquals(25.0, e[PalType.P25]!!.base, 0.0)
-        assertEquals(ms("2026-11-01T10:00:00Z"), e[PalType.P25]!!.since)
-        assertEquals(0L, e[PalType.P33]!!.since)
+        assertEquals(25.0, e[b(PalType.P25)]!!.base, 0.0)
+        assertEquals(ms("2026-11-01T10:00:00Z"), e[b(PalType.P25)]!!.since)
+        assertNull(e[b(PalType.P33)])
+        assertEquals(8.0, e[b(PalType.MOKRE)]!!.base, 0.0)
+        assertEquals(7.0, e[w("olcha")]!!.base, 0.0)
         assertTrue(StockDoc.parse("zwykła notatka\nStan 33cm: abc | x").isEmpty)
     }
 
@@ -117,12 +160,11 @@ class WarehouseTest {
         val phone = base.withDelivery(PalType.P33, 4.0, ms("2026-11-02T10:00:00Z"))
         val tablet = base.withDelivery(PalType.P33, 6.0, ms("2026-11-02T11:00:00Z"))
         val m = StockDoc.merge(phone, tablet)
-        assertEquals(20.0, m.entries()[PalType.P33]!!.base, 0.0)
-        assertEquals(m, StockDoc.merge(m, phone)) // bez duplikatów
-        // nowszy stan (inwentaryzacja) zeruje starsze dostawy
+        assertEquals(20.0, m.entries()[b(PalType.P33)]!!.base, 0.0)
+        assertEquals(m, StockDoc.merge(m, phone))
         val counted = tablet.withSet(PalType.P33, 7.0, ms("2026-11-03T09:00:00Z"))
         val m2 = StockDoc.merge(phone, counted)
-        assertEquals(7.0, m2.entries()[PalType.P33]!!.base, 0.0)
+        assertEquals(7.0, m2.entries()[b(PalType.P33)]!!.base, 0.0)
         assertTrue(m2.deliveries.isEmpty())
     }
 
@@ -134,16 +176,28 @@ class WarehouseTest {
 
     @Test fun formTilesAvailabilityExcludesEditedOrder() {
         val since = Instant.parse("2026-11-01T10:00:00Z").toEpochMilli()
-        val stock = mapOf(PalType.P25 to StockEntry(20.0, since), PalType.SCINKI to StockEntry(2.0, since))
+        val stock = mapOf(
+            b(PalType.P25) to StockEntry(20.0, since),
+            b(PalType.SCINKI) to StockEntry(2.0, since),
+            b(PalType.MOKRE) to StockEntry(5.0, since),
+            w("olcha") to StockEntry(4.0, since),
+        )
         val o1 = Order(localId = 1, remoteId = "a", title = "6pal 25cm suche", createdAt = "2026-11-02T10:00:00Z")
         val o2 = Order(localId = 2, remoteId = "b", title = "3pal 25cm ścinki", createdAt = "2026-11-02T11:00:00Z")
-        val all = listOf(o1, o2)
+        val o3 = Order(localId = 3, remoteId = "c", title = "2pal olcha", createdAt = "2026-11-02T12:00:00Z")
+        val all = listOf(o1, o2, o3)
         val fresh = Warehouse.availableForForm(all, stock, null)
-        assertEquals(14.0, fresh[PalType.P25]!!, 1e-9)
-        assertEquals(-1.0, fresh[PalType.SCINKI]!!, 1e-9)
-        assertNull(fresh[PalType.P33])
+        assertEquals(14.0, fresh[b(PalType.P25)]!!, 1e-9)
+        assertEquals(-1.0, fresh[b(PalType.SCINKI)]!!, 1e-9)
+        assertNull(fresh[b(PalType.P33)])
+        assertEquals(5.0, fresh[b(PalType.MOKRE)]!!, 1e-9)
+        assertEquals(2.0, fresh[w("olcha")]!!, 1e-9)
         val editing = Warehouse.availableForForm(all, stock, o1)
-        assertEquals(20.0, editing[PalType.P25]!!, 1e-9)
+        assertEquals(20.0, editing[b(PalType.P25)]!!, 1e-9)
+        val woods = Warehouse.availableWoods(all, stock, null)
+        assertEquals(1, woods.size)
+        assertEquals("olcha", woods[0].first.norm)
+        assertEquals(2.0, woods[0].second, 1e-9)
         assertEquals("— szt.", Warehouse.tileLabel(null))
         assertEquals(PalType.P33, PalType.forLength("33cm"))
         assertNull(PalType.forLength("20cm"))

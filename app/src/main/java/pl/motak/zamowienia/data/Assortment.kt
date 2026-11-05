@@ -48,12 +48,26 @@ data class OrderTitle(
     val dry: String = "",         // Palety: "suche" / "mokre" / ""
     val coarse: Boolean = false,  // Drewno: „grubo rąbane” (wyklucza „drobno rąbane”)
     val palScinki: Boolean = false, // Palety: „ze ścinkami” (v1.68, magazyn)
+    /** v1.71: własny gatunek drewna na paletach (np. „olcha”). */
+    val woodKind: String = "",
 ) {
     val title: String get() = when (assortment) {
         Assortment.DREWNO -> TitleParts(amount, length).title.let { val flag = if (fine) TitleParts.FINE else if (coarse) TitleParts.COARSE else null
             if (flag != null) listOf(it, flag).filter { x -> x.isNotBlank() }.joinToString(" ") else it }
-        Assortment.PALETY -> listOf(palQty.trim().takeIf { it.isNotEmpty() }?.let { it.replace(',', '.').trimEnd('.') + "pal" }, length.takeIf { it.isNotBlank() }, "ścinki".takeIf { palScinki })
-            .filterNotNull().let { if (it.isNotEmpty() && dry.isNotBlank()) it + dry else it }.joinToString(" ")
+        Assortment.PALETY -> {
+            val parts = mutableListOf<String>()
+            palQty.trim().takeIf { it.isNotEmpty() }?.let { parts += it.replace(',', '.').trimEnd('.') + "pal" }
+            // własny gatunek: „5pal olcha” (bez długości); zwykłe: długość + opcjonalnie ścinki + suchość
+            if (woodKind.isNotBlank()) {
+                if (palScinki) parts += "ścinki"
+                parts += woodKind.trim()
+            } else {
+                if (length.isNotBlank()) parts += length
+                if (palScinki) parts += "ścinki"
+                if (dry.isNotBlank()) parts += dry
+            }
+            parts.joinToString(" ")
+        }
         Assortment.SCINKI -> amount.takeIf { it.isNotBlank() }?.let { "$it ścinki" }.orEmpty()
         Assortment.INNE -> {
             val q = listOf(qty.trim(), unit.trim()).filter { it.isNotEmpty() }.joinToString(" ")
@@ -71,9 +85,16 @@ data class OrderTitle(
                 Assortment.PALETY -> {
                     val m = palQtyRe.find(t)
                     val sc = Regex("""ścink\S*|scink\S*""", RegexOption.IGNORE_CASE)
-                    val rest = TitleParts.stripFlags(if (m != null) t.removeRange(m.range) else t).replace(sc, " ").trim()
-                    OrderTitle(assortment, length = TitleParts.parse(rest).length, palQty = m?.groupValues?.get(1).orEmpty(), dry = TitleParts.dryness(t),
-                        palScinki = sc.containsMatchIn(t))
+                    var rest = TitleParts.stripFlags(if (m != null) t.removeRange(m.range) else t).replace(sc, " ").trim()
+                    // suchość z TitleParts; potem odetnij mokre/suche z rest
+                    val dry = TitleParts.dryness(t)
+                    rest = rest.replace(Regex("""(?i)\b(suche|mokre)\b"""), " ").trim()
+                    val length = TitleParts.parse(rest).length
+                    if (length.isNotBlank()) rest = rest.replace(length, " ", ignoreCase = false).replace(Regex("""\s+"""), " ").trim()
+                    // pozostały token = gatunek (olcha, czereśnia, …)
+                    val wood = rest.split(Regex("""\s+""")).filter { it.isNotBlank() && !it.matches(Regex("""(?i)ścink\S*|scink\S*""")) }.joinToString(" ")
+                    OrderTitle(assortment, length = length, palQty = m?.groupValues?.get(1).orEmpty(), dry = dry,
+                        palScinki = sc.containsMatchIn(t), woodKind = wood)
                 }
                 Assortment.SCINKI -> {
                     val rest = t.replace(Regex("""ścinki|scinki""", RegexOption.IGNORE_CASE), "").trim()
