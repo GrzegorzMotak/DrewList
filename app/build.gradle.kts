@@ -21,8 +21,8 @@ android {
         applicationId = "pl.motak.zamowienia"
         minSdk = 29
         targetSdk = 35
-        versionCode = 76
-        versionName = "1.75"
+        versionCode = 77
+        versionName = "1.76"
     }
 
     buildTypes {

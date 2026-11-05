@@ -340,6 +340,42 @@ class WarehouseTest {
         assertEquals(0L, r.getValue(b(PalType.MOKRE25)).since)
     }
 
+    @Test fun summaryAvailableOnlyPositiveWithOrdered() {
+        val since = ms("2026-11-01T10:00:00Z")
+        val stock = mapOf<StockId, StockEntry>(
+            b(PalType.P25) to StockEntry(20.0, since),
+            b(PalType.P33) to StockEntry(0.0, since), // wpisane, dostępne 0 → ukryte
+            b(PalType.SCINKI) to StockEntry(1.0, since),
+            b(PalType.MOKRE25) to StockEntry(10.0, since),
+            // P33 mokre nie wpisane – nie w summary
+        )
+        val orders = listOf(
+            o(1, "6pal 25cm", "2026-11-02T10:00:00Z"),
+            o(2, "5pal 25cm", "2026-11-03T10:00:00Z"),
+            o(3, "3pal ścinki", "2026-11-02T10:00:00Z"), // available -2 → ukryte (nie „dostępne”)
+            o(4, "4pal 25cm mokre", "2026-11-02T10:00:00Z"),
+            o(5, "2pal 40cm", "2026-11-02T10:00:00Z"),
+        )
+        val rows = Warehouse.rows(orders, stock)
+        val sum = Warehouse.summaryAvailable(rows)
+        val by = sum.associateBy { it.id }
+        assertTrue(by.containsKey(b(PalType.P25)))
+        assertEquals(9.0, by.getValue(b(PalType.P25)).available, 1e-9) // 20-6-5
+        assertEquals(11.0, by.getValue(b(PalType.P25)).ordered, 1e-9)
+        assertEquals(2, by.getValue(b(PalType.P25)).orderedN)
+        assertFalse(by.containsKey(b(PalType.P33))) // 0 dostępnych
+        assertFalse(by.containsKey(b(PalType.SCINKI))) // ujemne / 0 nie „dostępne”
+        assertTrue(by.containsKey(b(PalType.MOKRE25)))
+        assertEquals(6.0, by.getValue(b(PalType.MOKRE25)).available, 1e-9)
+        assertEquals(4.0, by.getValue(b(PalType.MOKRE25)).ordered, 1e-9)
+        assertFalse(by.containsKey(b(PalType.MOKRE33))) // nie wpisane
+        val line = Warehouse.summaryLine(by.getValue(b(PalType.P25)))
+        assertTrue(line.contains("9") && line.contains("zamówione") && line.contains("11"))
+        val dry = rows.filter { !it.id.isWet }
+        assertEquals(20.0 - 11.0 + 0.0 + (1.0 - 3.0), Warehouse.cardTotal(dry)!!, 1e-9) // 9+0-2
+        assertNull(Warehouse.cardTotal(rows.filter { it.id == b(PalType.MOKRE33) }))
+    }
+
     @Test fun stockLabelsFullPolish() {
         assertEquals("Palety Buk 25 cm", b(PalType.P25).label)
         assertEquals("Palety Buk 33 cm", b(PalType.P33).label)

@@ -242,6 +242,24 @@ object Warehouse {
     fun tileLabel(available: Double?): String = available?.let { "${fmt(it)} szt." } ?: "— szt."
     fun fmt(v: Double): String = Stats.fmtNum(v)
 
+    /**
+     * Podsumowanie Magazynu (v1.76): tylko asortymenty z wpisanym stanem i dostępne > 0.
+     * Obok w UI: ile już zamówionych (niezrealizowanych).
+     */
+    fun summaryAvailable(rows: List<StockRow>): List<StockRow> =
+        rows.filter { it.since > 0 && it.available > 0 }
+
+    /** Suma dostępnych w karcie Suche/Mokre – tylko wpisane pule (także 0 / ujemne). */
+    fun cardTotal(rows: List<StockRow>): Double? {
+        val with = rows.filter { it.since > 0 }
+        if (with.isEmpty()) return null
+        return with.sumOf { it.available }
+    }
+
+    /** Tekst wartości wiersza podsumowania: dostępne + zamówione. */
+    fun summaryLine(r: StockRow): String =
+        "${fmt(r.available)} pal · zamówione ${fmt(r.ordered)} pal (${r.orderedN})"
+
     private fun sp(ctx: Context) = ctx.applicationContext.getSharedPreferences("warehouse", Context.MODE_PRIVATE)
     fun loadDoc(ctx: Context): StockDoc = StockDoc.parse(sp(ctx).getString("doc", null))
     fun saveDoc(ctx: Context, d: StockDoc) { sp(ctx).edit().putString("doc", d.serialize()).apply(); version.value++ }

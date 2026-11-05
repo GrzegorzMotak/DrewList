@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.76 (versionCode 77)
+• Magazyn – podsumowanie u góry: tylko dostępne palety (stan po zamówieniach > 0); obok ile już zamówionych (niezrealizowanych). Zerowe / niewpisane asortymenty nie wchodzą do podsumowania. Karty Suche/Mokre: suma nadal ze wszystkich wpisanych pul.
+• Formularz zamówienia: liczniki Magazynu (chipy gatunków / szt.) tylko przy asortymencie Palety – ukryte w formularzu Drewna.
+
 v1.75 (versionCode 76)
 • Magazyn: Usuń własnego gatunku kasuje tylko ten asortyment – mokre i suche osobno (np. usunięcie mokrej olchy nie rusza suchej). „Przenieś na suche” bez zmian.
 • Magazyn: pełne nazwy wierszy – Palety Buk 25 cm, Palety Buk 33 cm, Palety Ścinki, Palety mokre 25/33 cm, Palety mokre Ścinki, Palety Olcha (suche) / (mokre) itd. (klucze sync Tasks bez zmian).

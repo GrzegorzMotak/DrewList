@@ -568,8 +568,8 @@ fun EditOrderContent(
                     if (k is pl.motak.zamowienia.data.StockId.Wood && v != null) k to v else null
                 }.orEmpty().sortedWith(compareBy({ it.first.norm }, { !it.first.wet }))
             }
-            // v1.71: chipy gatunków (mokre + suche osobno) – w drewnie i paletach
-            if ((form.assortment == Assortment.DREWNO || form.assortment == Assortment.PALETY) && woodAvail.isNotEmpty()) {
+            // v1.76: chipy Magazyn tylko w formularzu palet (nie w drewnie mp)
+            if (form.assortment == Assortment.PALETY && woodAvail.isNotEmpty()) {
                 Text("Drewno na paletach (magazyn):", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     woodAvail.forEach { (w, a) ->

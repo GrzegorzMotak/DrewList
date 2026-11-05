@@ -47,7 +47,7 @@ import pl.motak.zamowienia.data.StockId
 import pl.motak.zamowienia.data.StockRow
 import pl.motak.zamowienia.data.Warehouse
 
-/** v1.68–1.75: Magazyn – Suche/Mokre; Usuń osobno mokre/suche; pełne etykiety Palety …. */
+/** v1.68–1.76: Magazyn – podsumowanie tylko dostępne + zamówione; Usuń osobno; etykiety. */
 @Composable
 fun WarehouseScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -312,11 +312,7 @@ private fun wetOrderKey(id: StockId): String = when (id) {
     is StockId.Wood -> "3:${id.norm}"
 }
 
-private fun enteredTotal(rows: List<StockRow>): Double? {
-    val with = rows.filter { it.since > 0 }
-    if (with.isEmpty()) return null
-    return with.sumOf { it.available }
-}
+private fun enteredTotal(rows: List<StockRow>): Double? = Warehouse.cardTotal(rows)
 
 @Composable
 fun WarehouseContent(
@@ -336,11 +332,20 @@ fun WarehouseContent(
     Scaffold(topBar = { GlassTopBar("Magazyn", onBack, "Suche / mokre 25 i 33 cm, ścinki, inne drewno") }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp, 6.dp, 12.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
+                val summary = remember(rows) { Warehouse.summaryAvailable(rows) }
                 GlassPanel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Zamówione (niezrealizowane)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        rows.forEach { r -> SRow(r.id.label, "${Warehouse.fmt(r.ordered)} pal (${r.orderedN} zam.)") }
-                        if (otherOpen > 0) SRow("Inne palety (nierozpoznane)", "${Warehouse.fmt(otherOpen)} pal")
+                        Text("Dostępne palety", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        if (summary.isEmpty() && otherOpen <= 0) {
+                            Text(
+                                "Brak dostępnych (wpisz stan w kartach poniżej).",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            summary.forEach { r -> SRow(r.id.label, Warehouse.summaryLine(r)) }
+                            if (otherOpen > 0) SRow("Inne palety (nierozpoznane) – zamówione", "${Warehouse.fmt(otherOpen)} pal")
+                        }
                     }
                 }
             }
@@ -379,7 +384,8 @@ fun WarehouseContent(
             }
             item {
                 Text(
-                    "Karty Suche / Mokre: suma = stan po zamówieniach (tylko wpisane pule). " +
+                    "U góry: tylko dostępne palety (stan po zamówieniach > 0) i obok ile już zamówionych. " +
+                        "Karty Suche / Mokre: suma = stan po zamówieniach (tylko wpisane pule). " +
                         "Pełne nazwy: np. Palety Buk 25 cm, Palety Ścinki, Palety Olcha (suche/mokre). " +
                         "Przy wierszu „⋮” i przy własnym gatunku „Usuń” – usuwa tylko ten asortyment (mokre ≠ suche). " +
                         "Stałe rodzaje: wyczyść stan. Po wyschnięciu „Przenieś na suche” (mokre 25→25, 33→33, ścinki→ścinki, gatunek→suchy).",
