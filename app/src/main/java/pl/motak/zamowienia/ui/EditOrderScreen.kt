@@ -659,7 +659,10 @@ fun EditOrderContent(
                 label = { Text("Ze ścinkami") }, modifier = Modifier.fillMaxWidth().height(48.dp),
                 leadingIcon = if (form.palScinki) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
                 trailingIcon = if (palTiles) { {
-                    val a = whBuiltin(pl.motak.zamowienia.data.PalType.SCINKI)
+                    val scT = if (form.dry.equals("mokre", true))
+                        pl.motak.zamowienia.data.PalType.MOKRE_SCINKI
+                    else pl.motak.zamowienia.data.PalType.SCINKI
+                    val a = whBuiltin(scT)
                     val c = whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant
                     Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
                         Text(pl.motak.zamowienia.data.Warehouse.tileLabel(a), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

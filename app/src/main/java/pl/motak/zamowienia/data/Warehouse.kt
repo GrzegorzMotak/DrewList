@@ -4,20 +4,22 @@ import android.content.Context
 
 /**
  * v1.68–1.71: rodzaj palety w magazynie.
- * Wbudowane: suche 25/33 cm, ścinki, mokre 25/33 cm.
+ * Wbudowane: suche 25/33 cm, ścinki, mokre 25/33 cm, mokre ścinki.
  * Własne gatunki: mokre (wpis pierwsze) i suche (po przeniesieniu) – [StockId.Wood].
  */
 enum class PalType(val label: String, val short: String) {
     P25("Palety 25 cm (suche)", "25 cm"),
     P33("Palety 33 cm (suche)", "33 cm"),
-    SCINKI("Palety ze ścinkami", "ścinki"),
+    SCINKI("Palety ze ścinkami (suche)", "ścinki"),
     MOKRE25("Palety mokre 25 cm", "mokre 25 cm"),
-    MOKRE33("Palety mokre 33 cm", "mokre 33 cm");
+    MOKRE33("Palety mokre 33 cm", "mokre 33 cm"),
+    MOKRE_SCINKI("Palety mokre ze ścinkami", "mokre ścinki");
 
-    val isWet: Boolean get() = this == MOKRE25 || this == MOKRE33
+    val isWet: Boolean get() = this == MOKRE25 || this == MOKRE33 || this == MOKRE_SCINKI
     val matchingDry: PalType? get() = when (this) {
         MOKRE25 -> P25
         MOKRE33 -> P33
+        MOKRE_SCINKI -> SCINKI
         else -> null
     }
 
@@ -124,7 +126,10 @@ object Warehouse {
         if (Assortment.ofTitle(title) != Assortment.PALETY) return null
         val t = title.orEmpty()
         val ot = OrderTitle.parse(title, Assortment.PALETY)
-        if (ot.palScinki || scinkiRe.containsMatchIn(t)) return StockId.builtin(PalType.SCINKI)
+        if (ot.palScinki || scinkiRe.containsMatchIn(t)) {
+            val wetSc = ot.dry.equals("mokre", true) || dryMokreRe.containsMatchIn(t)
+            return StockId.builtin(if (wetSc) PalType.MOKRE_SCINKI else PalType.SCINKI)
+        }
         val wood = ot.woodKind.ifBlank { null }?.let { StockId.Wood.normalize(it) }
             ?: detectWoodToken(t, knownWoods)
         val wet = ot.dry.equals("mokre", true) || dryMokreRe.containsMatchIn(t)
@@ -268,6 +273,45 @@ object Warehouse {
             if (w.wet && (stock[w]?.since ?: 0L) > 0) w.norm else null
         }.toSet()
 
+    /** Czy wiersz to stały rodzaj (25/33/ścinki/mokre…) – nie usuwa się z listy, tylko czyści stan. */
+    fun isCoreStock(id: StockId): Boolean = id is StockId.Builtin
+
+    /** Czy gatunek da się usunąć z magazynu (własne drewno). */
+    fun canDeleteStock(id: StockId): Boolean = id is StockId.Wood
+
+    /** Czy da się zmienić nazwę (tylko własne gatunki). */
+    fun canRenameStock(id: StockId): Boolean = id is StockId.Wood
+
+    /** Wyczyść stan wiersza (builtin lub drewno) – wiersz core zostaje, stan „nie wpisany”. Sync: tombstone. */
+    fun clearStock(ctx: Context, id: StockId, now: Long = System.currentTimeMillis()) {
+        saveDoc(ctx, loadDoc(ctx).withClear(id, now)); pushSoon(ctx)
+    }
+
+    /**
+     * Usuwa własny gatunek (mokry i suchy) z magazynu. Stałych rodzajów nie usuwa.
+     * @return null = OK, inaczej komunikat
+     */
+    fun removeWoodType(ctx: Context, id: StockId, now: Long = System.currentTimeMillis()): String? {
+        val w = id as? StockId.Wood ?: return "Usunąć można tylko własny gatunek drewna"
+        saveDoc(ctx, loadDoc(ctx).withRemoveWood(w.norm, now)); pushSoon(ctx)
+        return null
+    }
+
+    /**
+     * Zmienia nazwę gatunku (mokry + suchy razem). [newName] nie może kolidować z innym gatunkiem.
+     * @return null = OK
+     */
+    fun renameWoodType(ctx: Context, id: StockId, newName: String, now: Long = System.currentTimeMillis()): String? {
+        val w = id as? StockId.Wood ?: return "Zmienić nazwę można tylko własnemu gatunkowi"
+        val to = newName.trim(); if (to.isEmpty()) return "Podaj nową nazwę"
+        val toNorm = StockId.Wood.normalize(to)
+        if (toNorm == w.norm) return null
+        val doc = loadDoc(ctx)
+        val taken = doc.sets.keys.mapNotNull { (it as? StockId.Wood)?.norm }.toSet()
+        if (toNorm in taken) return "Gatunek „${StockId.Wood.display(to)}” już jest na liście"
+        saveDoc(ctx, doc.withRenameWood(w.norm, to, now)); pushSoon(ctx)
+        return null
+    }
 
     fun isWetStock(id: StockId): Boolean = id.isWet
 
@@ -336,8 +380,10 @@ data class StockDoc(
     val sets: Map<StockId, StockSet> = emptyMap(),
     val deliveries: List<StockDelivery> = emptyList(),
     val migrationNote: String? = null,
+    /** Tombstones: klucz StockId.key → czas usunięcia/czyszczenia. Sync nie wskrzesza starszych wpisów. */
+    val removed: Map<String, Long> = emptyMap(),
 ) {
-    val isEmpty: Boolean get() = sets.isEmpty() && deliveries.isEmpty()
+    val isEmpty: Boolean get() = sets.isEmpty() && deliveries.isEmpty() && removed.isEmpty()
 
     fun entries(): Map<StockId, StockEntry> = sets.keys.associateWith { id ->
         val s = sets[id]!!
@@ -346,12 +392,17 @@ data class StockDoc(
 
     private fun same(a: StockId, b: StockId) = a.key == b.key
 
-    fun withSet(id: StockId, value: Double, now: Long) = StockDoc(sets + (id to StockSet(value, now)), deliveries, migrationNote).normalized()
+    fun withSet(id: StockId, value: Double, now: Long): StockDoc {
+        val rem = removed.toMutableMap()
+        rem.remove(id.key)
+        // ustawienie stanu zdejmuje też tombstone pary mokry/suchy tylko dla tego key
+        return StockDoc(sets + (id to StockSet(value, now)), deliveries, migrationNote, rem).normalized()
+    }
     fun withSet(t: PalType, value: Double, now: Long) = withSet(StockId.builtin(t), value, now)
     fun withDelivery(id: StockId, n: Double, now: Long): StockDoc {
         if (n == 0.0) return normalized()
         if (sets.keys.none { same(it, id) }) return if (n > 0) withSet(id, n, now) else normalized()
-        return StockDoc(sets, deliveries + StockDelivery(id, n, now), migrationNote).normalized()
+        return StockDoc(sets, deliveries + StockDelivery(id, n, now), migrationNote, removed).normalized()
     }
     fun withDelivery(t: PalType, n: Double, now: Long) = withDelivery(StockId.builtin(t), n, now)
 
@@ -362,9 +413,52 @@ data class StockDoc(
         return withDelivery(from, -qty, now).withDelivery(to, qty, now)
     }
 
+    /** Czyści stan wiersza (builtin zostaje w UI jako „nie wpisany”; własny gatunek też). Sync: Usunięto. */
+    fun withClear(id: StockId, now: Long): StockDoc {
+        val newSets = sets.filterKeys { it.key != id.key }
+        val newDels = deliveries.filter { it.id.key != id.key }
+        return StockDoc(newSets, newDels, migrationNote, removed + (id.key to now)).normalized()
+    }
+
+    /** Usuwa własny gatunek (mokry + suchy) i stawia tombstones. */
+    fun withRemoveWood(norm: String, now: Long): StockDoc {
+        val wet = StockId.wood(norm, wet = true)
+        val dry = StockId.wood(norm, wet = false)
+        val newSets = sets.filterKeys { it.key != wet.key && it.key != dry.key }
+        val newDels = deliveries.filter { it.id.key != wet.key && it.id.key != dry.key }
+        return StockDoc(newSets, newDels, migrationNote, removed + (wet.key to now) + (dry.key to now)).normalized()
+    }
+
+    /** Zmienia nazwę gatunku (mokry + suchy). Stare klucze dostają tombstone. */
+    fun withRenameWood(fromNorm: String, toName: String, now: Long): StockDoc {
+        val toNorm = StockId.Wood.normalize(toName)
+        if (toNorm == fromNorm) return normalized()
+        val fromWet = StockId.wood(fromNorm, wet = true)
+        val fromDry = StockId.wood(fromNorm, wet = false)
+        val toWet = StockId.wood(toName, wet = true)
+        val toDry = StockId.wood(toName, wet = false)
+        val newSets = sets.toMutableMap()
+        sets[fromWet]?.let { newSets[toWet] = it }; newSets.remove(fromWet)
+        sets[fromDry]?.let { newSets[toDry] = it }; newSets.remove(fromDry)
+        val newDels = deliveries.map { d ->
+            when (d.id.key) {
+                fromWet.key -> d.copy(id = toWet)
+                fromDry.key -> d.copy(id = toDry)
+                else -> d
+            }
+        }
+        val rem = removed.toMutableMap()
+        rem[fromWet.key] = now; rem[fromDry.key] = now
+        rem.remove(toWet.key); rem.remove(toDry.key)
+        return StockDoc(newSets, newDels, migrationNote, rem).normalized()
+    }
+
     fun normalized(): StockDoc {
         val uniqSets = LinkedHashMap<String, Pair<StockId, StockSet>>()
         for ((id, s) in sets) {
+            // pomiń wpisy „wskrzeszone” starsze niż tombstone
+            val tomb = removed[id.key]
+            if (tomb != null && s.at < tomb) continue
             val prev = uniqSets[id.key]
             if (prev == null || prev.second.at < s.at || (prev.second.at == s.at && prev.second.value < s.value))
                 uniqSets[id.key] = id to s
@@ -373,11 +467,20 @@ data class StockDoc(
         val idByKey = uniqSets.mapValues { it.value.first }
         val setMap = uniqSets.values.associate { it.first to it.second }
         val dels = deliveries
-            .filter { d -> setByKey[d.id.key]?.let { d.at >= it.at } == true }
+            .filter { d ->
+                val tomb = removed[d.id.key]
+                if (tomb != null && d.at < tomb) return@filter false
+                setByKey[d.id.key]?.let { d.at >= it.at } == true
+            }
             .map { d -> StockDelivery(idByKey[d.id.key] ?: d.id, d.amount, d.at) }
             .distinctBy { Triple(it.id.key, it.at, it.amount) }
             .sortedWith(compareBy({ it.id.key }, { it.at }, { it.amount }))
-        return StockDoc(setMap, dels, migrationNote)
+        // tombstones tylko dla kluczy bez aktywnego setu (lub nowsze niż set – ale te już odfiltrowane)
+        val rem = removed.filter { (k, at) ->
+            val s = setByKey[k]
+            s == null || at > s.at
+        }
+        return StockDoc(setMap, dels, migrationNote, rem)
     }
 
     fun serialize(): String = buildString {
@@ -397,11 +500,19 @@ data class StockDoc(
                 append(" | ").append(java.time.Instant.ofEpochMilli(d.at))
             }
         }
+        for ((k, at) in removed.toList().sortedBy { it.first }) {
+            val id = idOfShortFromKey(k) ?: continue
+            append("\nUsunięto ").append(id.short).append(": ").append(java.time.Instant.ofEpochMilli(at))
+        }
     }
 
     companion object {
         private val lineRe = Regex(
             """^\s*(stan|dostawa)\s+(.+?)\s*:\s*\+?\s*(-?[\d.,]+)\s*\|\s*(\S+)\s*$""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val removedRe = Regex(
+            """^\s*usunięto\s+(.+?)\s*:\s*(\S+)\s*$""",
             RegexOption.IGNORE_CASE,
         )
         private val legacyMokreLine = Regex("""(?im)^\s*(stan|dostawa)\s+mokre\s*:""")
@@ -422,12 +533,29 @@ data class StockDoc(
             return StockId.wood(s, wet = false)
         }
 
+        /** Odtwórz StockId z klucza „b:SCINKI” / „w:olcha” / „ww:olcha”. */
+        fun idOfShortFromKey(key: String): StockId? = when {
+            key.startsWith("b:") -> runCatching { StockId.builtin(PalType.valueOf(key.removePrefix("b:"))) }.getOrNull()
+            key.startsWith("ww:") -> StockId.wood(key.removePrefix("ww:"), wet = true)
+            key.startsWith("w:") -> StockId.wood(key.removePrefix("w:"), wet = false)
+            else -> null
+        }
+
         fun parse(notes: String?): StockDoc {
             val raw = notes.orEmpty()
             val legacy = legacyMokreLine.containsMatchIn(raw)
             val sets = LinkedHashMap<String, Pair<StockId, StockSet>>()
             val dels = ArrayList<StockDelivery>()
+            val rem = LinkedHashMap<String, Long>()
             for (l in raw.lines()) {
+                val rm = removedRe.find(l)
+                if (rm != null) {
+                    val id = idOfShort(rm.groupValues[1])
+                    val at = runCatching { java.time.Instant.parse(rm.groupValues[2]).toEpochMilli() }.getOrNull() ?: continue
+                    val prev = rem[id.key]
+                    if (prev == null || prev < at) rem[id.key] = at
+                    continue
+                }
                 val m = lineRe.find(l) ?: continue
                 val v = m.groupValues[3].replace(',', '.').toDoubleOrNull() ?: continue
                 val at = runCatching { java.time.Instant.parse(m.groupValues[4]).toEpochMilli() }.getOrNull() ?: continue
@@ -444,21 +572,26 @@ data class StockDoc(
                 legacy -> Warehouse.LEGACY_MOKRE_NOTE
                 else -> null
             }
-            return StockDoc(sets.values.associate { it.first to it.second }, dels, note).normalized()
+            return StockDoc(sets.values.associate { it.first to it.second }, dels, note, rem).normalized()
         }
 
         fun merge(a: StockDoc, b: StockDoc): StockDoc {
+            // tombstones: najnowszy czas wygrywa
+            val remKeys = (a.removed.keys + b.removed.keys).toSet()
+            val rem = remKeys.associateWith { k -> maxOf(a.removed[k] ?: 0L, b.removed[k] ?: 0L) }
             val keys = (a.sets.keys.map { it.key } + b.sets.keys.map { it.key }).toSet()
             val aBy = a.sets.entries.associateBy { it.key.key }
             val bBy = b.sets.entries.associateBy { it.key.key }
             val sets = keys.mapNotNull { k ->
                 val ca = aBy[k]; val cb = bBy[k]
                 val best = listOfNotNull(ca?.value, cb?.value).maxWithOrNull(compareBy<StockSet>({ it.at }, { it.value })) ?: return@mapNotNull null
+                val tomb = rem[k]
+                if (tomb != null && best.at < tomb) return@mapNotNull null
                 val id = ca?.key ?: cb!!.key
                 id to best
             }.toMap()
             val note = a.migrationNote ?: b.migrationNote
-            return StockDoc(sets, a.deliveries + b.deliveries, note).normalized()
+            return StockDoc(sets, a.deliveries + b.deliveries, note, rem).normalized()
         }
     }
 }

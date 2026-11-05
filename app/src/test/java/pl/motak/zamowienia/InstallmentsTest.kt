@@ -95,4 +95,19 @@ class InstallmentsTest {
         assertEquals(1, b.deliveryN); assertEquals(50.0, b.deliveryZl, 0.001)
         assertEquals(2, b.debtN); assertEquals(450.0, b.debtZl, 0.001)
     }
+
+    @Test fun saszetkaVsBiuroLabels() {
+        val cash = Installments.Payment(at("2026-11-04T15:30"), 100.0, true, "x")
+        val office = Installments.Payment(at("2026-11-04T16:00"), 50.0, false)
+        val cLine = Installments.format(cash, zone)
+        val oLine = Installments.format(office, zone)
+        assertTrue(cLine.contains("| saszetka"))
+        assertTrue(oLine.contains("| biuro"))
+        assertTrue(Installments.parseLine(cLine, zone)!!.cash)
+        assertFalse(Installments.parseLine(oLine, zone)!!.cash)
+        assertTrue(Installments.parseLine("Wpłata: 04.11.2026 15:30 | 10 zł | gotówka", zone)!!.cash)
+        assertFalse(Installments.parseLine("Wpłata: 04.11.2026 15:30 | 10 zł | przelew", zone)!!.cash)
+        assertTrue(Installments.historyLine(cash, zone).contains("saszetka"))
+        assertTrue(Installments.historyLine(office, zone).contains("biuro"))
+    }
 }

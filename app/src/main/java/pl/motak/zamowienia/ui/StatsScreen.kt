@@ -219,37 +219,34 @@ fun dostawy(n: Int): String {
 
 
 
-/** v1.67: sprzedaż i płatności w wybranym okresie. */
+/** v1.73: ilości w okresie (bez kwot zł). */
 @Composable
 private fun BreakdownCard(b: pl.motak.zamowienia.data.Breakdown) {
-    val z = { v: Double -> pl.motak.zamowienia.data.Settlement.fmtZl(v) }
     FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Sprzedaż i płatności w okresie", style = MaterialTheme.typography.titleMedium)
-            BRow("Drewno", "${Stats.fmtNum(b.drewnoMp)} mp (${b.drewnoN})", z(b.drewnoZl))
-            BRow("Palety", "${Stats.fmtNum(b.pal)} szt. (${b.palN})", z(b.palZl))
-            BRow("Ścinki", "${Stats.fmtNum(b.scinkiMp)} mp (${b.scinkiN})", z(b.scinkiZl))
-            if (b.inneN > 0) BRow("Inne", "${b.inneN}", z(b.inneZl))
-            BRow("Dostawy płatne", "${b.deliveryN}", z(b.deliveryZl))
+            Text("Ilości w okresie", style = MaterialTheme.typography.titleMedium)
+            BRow("Drewno", "${Stats.fmtNum(b.drewnoMp)} mp (${b.drewnoN})")
+            BRow("Palety", "${Stats.fmtNum(b.pal)} szt. (${b.palN})")
+            BRow("Ścinki", "${Stats.fmtNum(b.scinkiMp)} mp (${b.scinkiN})")
+            if (b.inneN > 0) BRow("Inne", "${b.inneN}")
+            if (b.deliveryN > 0) BRow("Dostawy płatne", "${b.deliveryN}")
             androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            BRow("Gotówka przy odbiorze", "${b.cashN}", z(b.cashZl))
-            BRow("Zapłacone w biurze", "${b.officeN}", z(b.officeZl))
-            BRow("Płatność odroczona", "${b.laterN}", z(b.laterZl))
-            BRow("  w tym nadal niezapłacone", "${b.stillUnpaidN}", z(b.stillUnpaidZl))
-            BRow("Wpłaty / raty", "${b.instN}", z(b.instZl))
-            if (b.instN > 0) BRow("  gotówka / inne", "", z(b.instCashZl) + " / " + z(b.instOtherZl))
-            BRow("Razem (${b.count} zam.)", "", z(b.totalZl))
+            BRow("Gotówka przy odbiorze", "${b.cashN}")
+            BRow("Zapłacone w biurze", "${b.officeN}")
+            BRow("Płatność odroczona", "${b.laterN}")
+            BRow("  w tym nadal niezapłacone", "${b.stillUnpaidN}")
+            BRow("Wpłaty / raty", "${b.instN}")
+            BRow("Razem", "${b.count} zam.")
             androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            BRow("Zaległości łącznie (wszystkie)", "${b.debtN}", z(b.debtZl))
+            BRow("Zaległości (zam.)", "${b.debtN}")
         }
     }
 }
 
 @Composable
-private fun BRow(label: String, qty: String, value: String) {
+private fun BRow(label: String, qty: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        if (qty.isNotEmpty()) Text(qty, Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        Text(qty, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
     }
 }

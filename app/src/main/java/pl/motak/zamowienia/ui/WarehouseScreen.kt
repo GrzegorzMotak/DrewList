@@ -16,10 +16,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -45,7 +49,7 @@ import pl.motak.zamowienia.data.StockId
 import pl.motak.zamowienia.data.StockRow
 import pl.motak.zamowienia.data.Warehouse
 
-/** v1.68–1.72: Magazyn – karty Suche / Mokre, mokre gatunki + mokre 25/33 ustawialne. */
+/** v1.68–1.73: Magazyn – Suche/Mokre (ścinki suche+mokre), ⋮ edycja/usuwanie/czyszczenie. */
 @Composable
 fun WarehouseScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -59,6 +63,10 @@ fun WarehouseScreen(vm: MainViewModel) {
     var dialog by remember { mutableStateOf<Pair<StockRow, Boolean>?>(null) }
     var addWood by remember { mutableStateOf(false) }
     var transferFrom by remember { mutableStateOf<StockRow?>(null) }
+    var renameRow by remember { mutableStateOf<StockRow?>(null) }
+    var deleteRow by remember { mutableStateOf<StockRow?>(null) }
+    var clearRow by remember { mutableStateOf<StockRow?>(null) }
+    var menuErr by remember { mutableStateOf<String?>(null) }
     dialog?.let { (r, set) ->
         StockDialog(r, set, onSave = { v ->
             if (set) Warehouse.setStock(ctx, r.id, v) else Warehouse.addDelivery(ctx, r.id, v)
@@ -85,11 +93,68 @@ fun WarehouseScreen(vm: MainViewModel) {
             onDismiss = { transferFrom = null },
         )
     }
+    renameRow?.let { r ->
+        RenameWoodDialog(
+            current = (r.id as? StockId.Wood)?.name.orEmpty(),
+            onSave = { name ->
+                val err = Warehouse.renameWoodType(ctx, r.id, name)
+                if (err == null) { renameRow = null; ver++ } else menuErr = err
+                err
+            },
+            onDismiss = { renameRow = null },
+        )
+    }
+    deleteRow?.let { r ->
+        AlertDialog(
+            onDismissRequest = { deleteRow = null },
+            title = { Text("Usunąć gatunek?") },
+            text = { Text("„${r.id.short}” zniknie z listy (mokry i suchy). Sync zachowa usunięcie.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val err = Warehouse.removeWoodType(ctx, r.id)
+                    if (err != null) menuErr = err else ver++
+                    deleteRow = null
+                }) { Text("Usuń") }
+            },
+            dismissButton = { TextButton(onClick = { deleteRow = null }) { Text("Anuluj") } },
+        )
+    }
+    clearRow?.let { r ->
+        AlertDialog(
+            onDismissRequest = { clearRow = null },
+            title = { Text("Wyczyścić stan?") },
+            text = {
+                Text(
+                    if (Warehouse.isCoreStock(r.id))
+                        "Stan „${r.id.short}” wróci do „nie wpisany”. Wiersz zostanie na liście."
+                    else
+                        "Stan „${r.id.short}” wróci do „nie wpisany” (ten wiersz)."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    Warehouse.clearStock(ctx, r.id); clearRow = null; ver++
+                }) { Text("Wyczyść") }
+            },
+            dismissButton = { TextButton(onClick = { clearRow = null }) { Text("Anuluj") } },
+        )
+    }
+    menuErr?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { menuErr = null },
+            title = { Text("Magazyn") },
+            text = { Text(msg) },
+            confirmButton = { TextButton(onClick = { menuErr = null }) { Text("OK") } },
+        )
+    }
     WarehouseContent(
         rows, other, onBack = { vm.screen.value = Screen.List },
         onSet = { dialog = it to true }, onAdd = { dialog = it to false },
         onAddWood = { addWood = true },
         onTransferWet = { transferFrom = it },
+        onRename = { renameRow = it },
+        onDelete = { deleteRow = it },
+        onClear = { clearRow = it },
     )
 }
 
@@ -238,9 +303,10 @@ private fun wetOrderKey(id: StockId): String = when (id) {
     is StockId.Builtin -> when (id.type) {
         PalType.MOKRE25 -> "0"
         PalType.MOKRE33 -> "1"
+        PalType.MOKRE_SCINKI -> "2"
         else -> "9"
     }
-    is StockId.Wood -> "2:${id.norm}"
+    is StockId.Wood -> "3:${id.norm}"
 }
 
 private fun enteredTotal(rows: List<StockRow>): Double? {
@@ -254,6 +320,9 @@ fun WarehouseContent(
     rows: List<StockRow>, otherOpen: Double, onBack: () -> Unit,
     onSet: (StockRow) -> Unit, onAdd: (StockRow) -> Unit, onAddWood: () -> Unit = {},
     onTransferWet: (StockRow) -> Unit = {},
+    onRename: (StockRow) -> Unit = {},
+    onDelete: (StockRow) -> Unit = {},
+    onClear: (StockRow) -> Unit = {},
 ) {
     val dryRows = remember(rows) { rows.filter { !it.id.isWet }.sortedBy { dryOrderKey(it.id) } }
     val wetRows = remember(rows) { rows.filter { it.id.isWet }.sortedBy { wetOrderKey(it.id) } }
@@ -282,6 +351,9 @@ fun WarehouseContent(
                     onSet = onSet,
                     onAdd = onAdd,
                     onTransferWet = null,
+                    onRename = onRename,
+                    onDelete = onDelete,
+                    onClear = onClear,
                 )
             }
             item {
@@ -294,6 +366,9 @@ fun WarehouseContent(
                     onSet = onSet,
                     onAdd = onAdd,
                     onTransferWet = onTransferWet,
+                    onRename = onRename,
+                    onDelete = onDelete,
+                    onClear = onClear,
                 )
             }
             item {
@@ -302,10 +377,10 @@ fun WarehouseContent(
             item {
                 Text(
                     "Karty Suche / Mokre: suma = stan po zamówieniach (tylko wpisane pule). " +
-                        "Rozwiń kartę, by ustawić stan 25 cm / 33 cm / ścinki / gatunku. " +
-                        "Mokre: długość + „Mokre” w formularzu; gatunek dodajesz jako mokre, " +
-                        "po wyschnięciu „Przenieś na suche” (mokre 25→25 cm, mokre 33→33 cm, gatunek→ten sam suchy). " +
-                        "Tytuł: „5pal olcha mokre” → „5pal olcha”.",
+                        "Rozwiń kartę, by ustawić stan 25/33/ścinki (suche i mokre) / gatunku. " +
+                        "⋮: własny gatunek – zmień nazwę / usuń; stałe rodzaje – wyczyść stan (wiersz zostaje). " +
+                        "Mokre: długość + „Mokre”; ścinki mokre = ścinki + Mokre. " +
+                        "Po wyschnięciu „Przenieś na suche” (mokre 25→25, 33→33, ścinki→ścinki, gatunek→suchy).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -323,6 +398,9 @@ private fun StockGroupCard(
     onSet: (StockRow) -> Unit,
     onAdd: (StockRow) -> Unit,
     onTransferWet: ((StockRow) -> Unit)?,
+    onRename: (StockRow) -> Unit = {},
+    onDelete: (StockRow) -> Unit = {},
+    onClear: (StockRow) -> Unit = {},
 ) {
     val anyNeg = rows.any { it.negative }
     val err = MaterialTheme.colorScheme.error
@@ -352,7 +430,13 @@ private fun StockGroupCard(
             if (expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     rows.forEach { r ->
-                        StockSubtypeBlock(r, onSet, onAdd, onTransferWet?.takeIf { Warehouse.isWetStock(r.id) })
+                        StockSubtypeBlock(
+                            r, onSet, onAdd,
+                            onTransferWet?.takeIf { Warehouse.isWetStock(r.id) },
+                            onRename = onRename.takeIf { Warehouse.canRenameStock(r.id) },
+                            onDelete = onDelete.takeIf { Warehouse.canDeleteStock(r.id) },
+                            onClear = onClear,
+                        )
                     }
                 }
             }
@@ -366,11 +450,48 @@ private fun StockSubtypeBlock(
     onSet: (StockRow) -> Unit,
     onAdd: (StockRow) -> Unit,
     onTransferWet: ((StockRow) -> Unit)?,
+    onRename: ((StockRow) -> Unit)? = null,
+    onDelete: ((StockRow) -> Unit)? = null,
+    onClear: ((StockRow) -> Unit)? = null,
 ) {
     val err = MaterialTheme.colorScheme.error
     val fmtTime = remember { java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm") }
+    var menuOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(r.id.short.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                r.id.short.replaceFirstChar { it.uppercase() },
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            androidx.compose.foundation.layout.Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Więcej")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (onRename != null) {
+                        DropdownMenuItem(
+                            text = { Text("Zmień nazwę") },
+                            onClick = { menuOpen = false; onRename(r) },
+                        )
+                    }
+                    if (onDelete != null) {
+                        DropdownMenuItem(
+                            text = { Text("Usuń z magazynu") },
+                            onClick = { menuOpen = false; onDelete(r) },
+                        )
+                    }
+                    if (onClear != null) {
+                        DropdownMenuItem(
+                            text = { Text(if (Warehouse.isCoreStock(r.id)) "Wyczyść stan" else "Wyczyść stan wiersza") },
+                            onClick = { menuOpen = false; onClear(r) },
+                            enabled = r.since > 0,
+                        )
+                    }
+                }
+            }
+        }
         if (r.since <= 0) {
             Text("Stan nie wpisany – „Ustaw stan”.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
@@ -403,6 +524,33 @@ private fun StockSubtypeBlock(
             ) { Text("Przenieś na suche") }
         }
     }
+}
+
+@Composable
+private fun RenameWoodDialog(current: String, onSave: (String) -> String?, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(current) }
+    var err by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Zmień nazwę gatunku") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    name, { name = it; err = null }, Modifier.fillMaxWidth(),
+                    label = { Text("Nowa nazwa") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    isError = err != null,
+                    supportingText = err?.let { { Text(it) } },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.trim().isNotEmpty(), onClick = {
+                val e = onSave(name.trim()); if (e != null) err = e
+            }) { Text("Zapisz") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
 }
 
 @Composable

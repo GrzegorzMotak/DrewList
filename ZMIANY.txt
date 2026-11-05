@@ -1,6 +1,12 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.73 (versionCode 74)
+• Magazyn: ścinki suche i mokre (MOKRE_SCINKI); badge w formularzu zależy od Suche/Mokre.
+• Magazyn ⋮: zmiana nazwy / usuwanie własnych gatunków; wyczyść stan (stałe wiersze zostają). Sync Tasks: linie „Usunięto …” (tombstones), merge nie wskrzesza.
+• Statystyki: karty ilościowe bez kwot zł (mp, palety, ścinki, liczby zam.).
+• Wpłata / rata: wybór miejsca – Saszetka vs W biurze (zamiast Gotówka / Przelew).
+
 v1.72 (versionCode 73)
 - Magazyn – naprawa: nie dało się dodać / ustawić stanu palet z mokrym drewnem, gdy gatunek był już na liście jako suchy (np. po wcześniejszym „Przenieś na suche” albo po migracji z v1.71). „＋ Dodaj rodzaj drewna” blokowało nazwę także dla suchej puli; wiersz mokry w ogóle się nie pojawiał, więc nie było „Ustaw stan” / „+ Dostawa”.
 - Teraz: dla każdego gatunku zawsze widać wiersz mokry i suchy (nawet gdy stan wpisany tylko po jednej stronie) – na mokrym widać „Ustaw stan”. Dialog „Dodaj” blokuje tylko gdy mokra pula gatunku już jest (komunikat: użyj Ustaw stan / + Dostawa). Mokre 25 cm / 33 cm bez zmian w logice, ale rozwijana karta Mokre używa if+animateContentSize zamiast AnimatedVisibility (w LazyColumn treść bywała niewidoczna).

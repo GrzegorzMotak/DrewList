@@ -29,7 +29,7 @@ class WarehouseTest {
         assertEquals(PalType.P25, Warehouse.type("6pal 25cm"))
         assertEquals(PalType.P33, Warehouse.type("4pal 33cm suche"))
         assertEquals(PalType.SCINKI, Warehouse.type("3pal ścinki"))
-        assertEquals(PalType.SCINKI, Warehouse.type("3pal 25cm ścinki mokre"))
+        assertEquals(PalType.MOKRE_SCINKI, Warehouse.type("3pal 25cm ścinki mokre"))
         assertEquals(PalType.MOKRE25, Warehouse.type("6pal 25cm mokre"))
         assertEquals(PalType.MOKRE33, Warehouse.type("4pal 33cm mokre"))
         assertEquals(PalType.MOKRE25, Warehouse.type("4pal mokre")) // legacy bez długości
@@ -49,6 +49,8 @@ class WarehouseTest {
         assertEquals(w("czereśnia", wet = false), Warehouse.stockId("3pal czereśnia"))
         assertEquals(w("olcha", wet = true), Warehouse.stockId("5pal olcha mokre", setOf("olcha", "czereśnia")))
         assertEquals(b(PalType.SCINKI), Warehouse.stockId("2pal olcha ścinki"))
+        assertEquals(b(PalType.MOKRE_SCINKI), Warehouse.stockId("2pal ścinki mokre"))
+        assertEquals(b(PalType.SCINKI), Warehouse.stockId("2pal ścinki"))
         assertEquals(b(PalType.P25), Warehouse.stockId("6pal 25cm suche"))
     }
 
@@ -370,5 +372,54 @@ class WarehouseTest {
         val again = StockDoc.parse(d.serialize())
         assertEquals(10.0, again.entries()[w("olcha", wet = true)]!!.base, 1e-9)
         assertEquals(14.0, again.entries()[b(PalType.MOKRE25)]!!.base, 1e-9)
+    }
+
+    @Test fun wetScinkiTransferAndRows() {
+        val t0 = ms("2026-11-01T10:00:00Z")
+        val t1 = ms("2026-11-05T12:00:00Z")
+        val d = StockDoc().withSet(PalType.MOKRE_SCINKI, 10.0, t0).withSet(PalType.SCINKI, 1.0, t0)
+            .withWetToDry(b(PalType.MOKRE_SCINKI), 4.0, b(PalType.SCINKI), t1)
+        assertEquals(6.0, d.entries()[b(PalType.MOKRE_SCINKI)]!!.base, 1e-9)
+        assertEquals(5.0, d.entries()[b(PalType.SCINKI)]!!.base, 1e-9)
+        assertTrue(Warehouse.isDryTransferTarget(b(PalType.MOKRE_SCINKI), b(PalType.SCINKI)))
+        assertEquals(listOf(b(PalType.SCINKI)), Warehouse.dryTransferTargets(b(PalType.MOKRE_SCINKI)))
+        val r = Warehouse.rows(emptyList(), d.entries()).associateBy { it.id }
+        assertTrue(r.containsKey(b(PalType.MOKRE_SCINKI)))
+        assertTrue(r.containsKey(b(PalType.SCINKI)))
+    }
+
+    @Test fun clearRemoveRenameAndTombstoneMerge() {
+        val t0 = ms("2026-11-01T10:00:00Z")
+        val t1 = ms("2026-11-05T12:00:00Z")
+        val t2 = ms("2026-11-06T12:00:00Z")
+        var d = StockDoc()
+            .withSet(PalType.SCINKI, 5.0, t0)
+            .withSet(w("olcha", wet = true), 8.0, t0)
+            .withSet(w("olcha"), 2.0, t0)
+        d = d.withClear(b(PalType.SCINKI), t1)
+        assertNull(d.entries()[b(PalType.SCINKI)])
+        assertTrue(d.serialize().contains("Usunięto ścinki:"))
+        val remoteStillHas = StockDoc().withSet(PalType.SCINKI, 5.0, t0)
+        val merged = StockDoc.merge(d, remoteStillHas)
+        assertNull(merged.entries()[b(PalType.SCINKI)])
+
+        d = StockDoc().withSet(w("olcha", wet = true), 8.0, t0).withSet(w("olcha"), 2.0, t0)
+            .withRemoveWood("olcha", t1)
+        assertTrue(d.entries().keys.none { it is StockId.Wood && it.norm == "olcha" })
+        assertTrue(d.serialize().contains("Usunięto mokre olcha:"))
+        assertTrue(d.serialize().contains("Usunięto olcha:"))
+        val resurrect = StockDoc().withSet(w("olcha", wet = true), 9.0, t0)
+        assertNull(StockDoc.merge(d, resurrect).entries()[w("olcha", wet = true)])
+
+        var r = StockDoc().withSet(w("olcha", wet = true), 4.0, t0).withSet(w("olcha"), 1.0, t0)
+            .withRenameWood("olcha", "czereśnia", t1)
+        assertNull(r.entries()[w("olcha", wet = true)])
+        assertEquals(4.0, r.entries()[w("czereśnia", wet = true)]!!.base, 1e-9)
+        assertEquals(1.0, r.entries()[w("czereśnia")]!!.base, 1e-9)
+        val oldSide = StockDoc().withSet(w("olcha", wet = true), 99.0, t0)
+        assertNull(StockDoc.merge(r, oldSide).entries()[w("olcha", wet = true)])
+        val c = StockDoc().withSet(PalType.SCINKI, 1.0, t0).withClear(b(PalType.SCINKI), t1).withSet(PalType.SCINKI, 7.0, t2)
+        assertEquals(7.0, c.entries()[b(PalType.SCINKI)]!!.base, 1e-9)
+        assertFalse(c.serialize().contains("Usunięto ścinki:"))
     }
 }

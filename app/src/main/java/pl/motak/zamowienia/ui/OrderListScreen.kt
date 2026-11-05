@@ -848,7 +848,7 @@ internal fun NoteDialog(initial: String, onSave: (String?) -> Unit, onDismiss: (
     )
 }
 
-/** v1.67: „Wpłata / rata” – kwota (klawiatura numeryczna), data = teraz, gotówka/inne, notatka. */
+/** v1.67–1.73: „Wpłata / rata” – kwota, miejsce: saszetka / w biurze, notatka. */
 @Composable
 internal fun InstallmentDialog(total: Double, notes: String, onSave: (Double, Boolean, String) -> Unit, onDismiss: () -> Unit) {
     val rest = pl.motak.zamowienia.data.Installments.remaining(total, notes)
@@ -868,9 +868,10 @@ internal fun InstallmentDialog(total: Double, notes: String, onSave: (Double, Bo
                     label = { Text("Kwota (zł)") }, singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
                 if (rest > 0) androidx.compose.material3.TextButton(onClick = { amt = pl.motak.zamowienia.data.Stats.fmtNum(rest).replace(Regex("[\\s\\u00a0\\u202f]"), "") }) { Text("Całość: " + pl.motak.zamowienia.data.Settlement.fmtZl(rest)) }
+                Text("Gdzie wpłata?", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilterChip(selected = cash, onClick = { cash = true }, label = { Text("Gotówka") })
-                    androidx.compose.material3.FilterChip(selected = !cash, onClick = { cash = false }, label = { Text("Przelew / inne") })
+                    androidx.compose.material3.FilterChip(selected = cash, onClick = { cash = true }, label = { Text("Saszetka") })
+                    androidx.compose.material3.FilterChip(selected = !cash, onClick = { cash = false }, label = { Text("W biurze") })
                 }
                 androidx.compose.material3.OutlinedTextField(note, { note = it.replace('\n', ' ') }, Modifier.fillMaxWidth(),
                     label = { Text("Notatka (opcjonalnie)") }, singleLine = true)

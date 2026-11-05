@@ -7,8 +7,8 @@ import java.time.format.DateTimeFormatter
 
 /**
  * v1.67: spłata zaległości w ratach. Każda wpłata to ukryta linia w notatkach zadania Google:
- *   Wpłata: 04.11.2026 15:30 | 200 zł | gotówka | notatka
- * Parser jest tolerancyjny (separator „|” lub „;”, przecinek dziesiętny, „zł” opcjonalne, brak godziny/notatki).
+ *   Wpłata: 04.11.2026 15:30 | 200 zł | saszetka | notatka
+ *   (albo „biuro” – nie wchodzi do gotówki). Parser: „gotówka”/„saszetka” = cash; „biuro”/„inne”/…
  */
 object Installments {
     data class Payment(val at: Instant, val amount: Double, val cash: Boolean, val note: String = "")
@@ -29,7 +29,7 @@ object Installments {
         val amount = parts[1].lowercase().replace("zł", "").replace(Regex("[\\s\\u00a0\\u202f]"), "").replace(',', '.').toDoubleOrNull()
             ?.takeIf { it > 0 } ?: return null
         val kind = parts.getOrNull(2)?.lowercase().orEmpty()
-        val cash = !(kind.startsWith("inne") || kind.startsWith("przelew") || kind.startsWith("biuro") || kind.startsWith("karta"))
+        val cash = !(kind.startsWith("inne") || kind.startsWith("przelew") || kind.startsWith("biuro") || kind.startsWith("karta") || kind.startsWith("w biur"))
         return Payment(at, amount, cash, parts.drop(3).joinToString(" | ").trim())
     }
 
@@ -43,7 +43,7 @@ object Installments {
     fun format(p: Payment, zone: ZoneId = ZoneId.systemDefault()): String {
         val amt = Stats.fmtNum(p.amount).replace(Regex("[\\s\\u00a0\\u202f]"), "")
         val note = p.note.replace(Regex("\\s*[\\r\\n|;]+\\s*"), " ").trim()
-        return "Wpłata: " + p.at.atZone(zone).format(fmt) + " | " + amt + " zł | " + (if (p.cash) "gotówka" else "inne") +
+        return "Wpłata: " + p.at.atZone(zone).format(fmt) + " | " + amt + " zł | " + (if (p.cash) "saszetka" else "biuro") +
             (if (note.isNotEmpty()) " | $note" else "")
     }
 
@@ -61,5 +61,5 @@ object Installments {
     }
 
     fun historyLine(p: Payment, zone: ZoneId = ZoneId.systemDefault()): String =
-        p.at.atZone(zone).format(fmt) + " – " + Settlement.fmtZl(p.amount) + (if (p.cash) " (gotówka)" else " (inne)") + (if (p.note.isNotBlank()) " – " + p.note else "")
+        p.at.atZone(zone).format(fmt) + " – " + Settlement.fmtZl(p.amount) + (if (p.cash) " (saszetka)" else " (biuro)") + (if (p.note.isNotBlank()) " – " + p.note else "")
 }
