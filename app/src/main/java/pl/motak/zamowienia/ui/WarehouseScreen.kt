@@ -18,8 +18,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -49,7 +47,7 @@ import pl.motak.zamowienia.data.StockId
 import pl.motak.zamowienia.data.StockRow
 import pl.motak.zamowienia.data.Warehouse
 
-/** v1.68–1.73: Magazyn – Suche/Mokre (ścinki suche+mokre), ⋮ edycja/usuwanie/czyszczenie. */
+/** v1.68–1.74: Magazyn – Suche/Mokre; ⋮/Usuń gatunek (dialog, nie DropdownMenu w LazyColumn). */
 @Composable
 fun WarehouseScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -377,8 +375,8 @@ fun WarehouseContent(
             item {
                 Text(
                     "Karty Suche / Mokre: suma = stan po zamówieniach (tylko wpisane pule). " +
-                        "Rozwiń kartę, by ustawić stan 25/33/ścinki (suche i mokre) / gatunku. " +
-                        "⋮: własny gatunek – zmień nazwę / usuń; stałe rodzaje – wyczyść stan (wiersz zostaje). " +
+                        "Przy każdym wierszu „⋮” (i przy własnym gatunku przycisk „Usuń gatunek”). " +
+                        "Własny gatunek: zmień nazwę / usuń całkowicie (mokry+suchy). Stałe: wyczyść stan. " +
                         "Mokre: długość + „Mokre”; ścinki mokre = ścinki + Mokre. " +
                         "Po wyschnięciu „Przenieś na suche” (mokre 25→25, 33→33, ścinki→ścinki, gatunek→suchy).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
@@ -455,8 +453,11 @@ private fun StockSubtypeBlock(
     onClear: ((StockRow) -> Unit)? = null,
 ) {
     val err = MaterialTheme.colorScheme.error
+    val onVar = MaterialTheme.colorScheme.onSurface
     val fmtTime = remember { java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm") }
+    // Dialog zamiast DropdownMenu: Popup w LazyColumn + GlassPanel.clip bywał niewidoczny.
     var menuOpen by remember { mutableStateOf(false) }
+    val hasMenu = onRename != null || onDelete != null || onClear != null
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -465,32 +466,58 @@ private fun StockSubtypeBlock(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            androidx.compose.foundation.layout.Box {
+            if (hasMenu) {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Więcej")
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (onRename != null) {
-                        DropdownMenuItem(
-                            text = { Text("Zmień nazwę") },
-                            onClick = { menuOpen = false; onRename(r) },
-                        )
-                    }
-                    if (onDelete != null) {
-                        DropdownMenuItem(
-                            text = { Text("Usuń z magazynu") },
-                            onClick = { menuOpen = false; onDelete(r) },
-                        )
-                    }
-                    if (onClear != null) {
-                        DropdownMenuItem(
-                            text = { Text(if (Warehouse.isCoreStock(r.id)) "Wyczyść stan" else "Wyczyść stan wiersza") },
-                            onClick = { menuOpen = false; onClear(r) },
-                            enabled = r.since > 0,
-                        )
-                    }
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = "Więcej – edycja / usuń",
+                        tint = onVar,
+                    )
                 }
             }
+        }
+        if (menuOpen && hasMenu) {
+            AlertDialog(
+                onDismissRequest = { menuOpen = false },
+                title = { Text(r.id.short.replaceFirstChar { it.uppercase() }) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (onRename != null) {
+                            TextButton(
+                                onClick = { menuOpen = false; onRename(r) },
+                                Modifier.fillMaxWidth(),
+                            ) { Text("Zmień nazwę", Modifier.fillMaxWidth()) }
+                        }
+                        if (onDelete != null) {
+                            TextButton(
+                                onClick = { menuOpen = false; onDelete(r) },
+                                Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    "Usuń gatunek z magazynu",
+                                    Modifier.fillMaxWidth(),
+                                    color = err,
+                                )
+                            }
+                        }
+                        if (onClear != null) {
+                            TextButton(
+                                onClick = { menuOpen = false; onClear(r) },
+                                Modifier.fillMaxWidth(),
+                                enabled = r.since > 0,
+                            ) {
+                                Text(
+                                    if (Warehouse.isCoreStock(r.id)) "Wyczyść stan" else "Wyczyść stan wiersza",
+                                    Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { menuOpen = false }) { Text("Zamknij") }
+                },
+            )
         }
         if (r.since <= 0) {
             Text("Stan nie wpisany – „Ustaw stan”.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -515,6 +542,13 @@ private fun StockSubtypeBlock(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = { onSet(r) }, Modifier.weight(1f)) { Text("Ustaw stan") }
             OutlinedButton(onClick = { onAdd(r) }, Modifier.weight(1f)) { Text("+ Dostawa") }
+        }
+        // Widoczne „Usuń” na własnych kategoriach – bez szukania w menu.
+        if (onDelete != null) {
+            OutlinedButton(
+                onClick = { onDelete(r) },
+                Modifier.fillMaxWidth(),
+            ) { Text("Usuń gatunek", color = err) }
         }
         if (onTransferWet != null && r.since > 0) {
             OutlinedButton(

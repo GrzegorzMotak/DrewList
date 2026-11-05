@@ -389,6 +389,13 @@ class WarehouseTest {
     }
 
     @Test fun clearRemoveRenameAndTombstoneMerge() {
+        assertTrue(Warehouse.canDeleteStock(w("olcha")))
+        assertTrue(Warehouse.canDeleteStock(w("olcha", wet = true)))
+        assertTrue(Warehouse.canRenameStock(w("olcha")))
+        assertFalse(Warehouse.canDeleteStock(b(PalType.P25)))
+        assertFalse(Warehouse.canRenameStock(b(PalType.SCINKI)))
+        assertTrue(Warehouse.isCoreStock(b(PalType.P25)))
+        assertFalse(Warehouse.isCoreStock(w("olcha")))
         val t0 = ms("2026-11-01T10:00:00Z")
         val t1 = ms("2026-11-05T12:00:00Z")
         val t2 = ms("2026-11-06T12:00:00Z")

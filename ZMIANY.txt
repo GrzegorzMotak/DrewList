@@ -1,6 +1,10 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.74 (versionCode 75)
+• Wpłata / rata: miejsce wpłaty – „Saszetka” (domyślnie) i „Biuro” (druga opcja); zapis w notatkach: saszetka / biuro (stare „gotówka” nadal = saszetka).
+• Magazyn: własne (błędnie dodane) kategorie usuwasz sam – bez auto-czyszczenia. Przy każdym wierszu „⋮” → dialog (nie DropdownMenu w LazyColumn/GlassPanel.clip – Popup bywał niewidoczny). Własny gatunek: „Zmień nazwę” / „Usuń gatunek z magazynu” (mokry+suchy) oraz widoczny przycisk „Usuń gatunek”. Stałe rodzaje: tylko „Wyczyść stan” (wiersz zostaje).
+
 v1.73 (versionCode 74)
 • Magazyn: ścinki suche i mokre (MOKRE_SCINKI); badge w formularzu zależy od Suche/Mokre.
 • Magazyn ⋮: zmiana nazwy / usuwanie własnych gatunków; wyczyść stan (stałe wiersze zostają). Sync Tasks: linie „Usunięto …” (tombstones), merge nie wskrzesza.
