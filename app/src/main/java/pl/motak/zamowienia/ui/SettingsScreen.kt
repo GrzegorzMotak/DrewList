@@ -598,6 +598,53 @@ fun AppearanceOptions(theme: String, accent: String, tile: String, onTheme: (Str
     SegRow(listOf("compact" to "Kompaktowe", "normal" to "Normalne", "large" to "Duże"), tile, onTile)
 }
 
+
+/** v1.78: wygląd widoku klasycznego – dropdown tylko przy włączonym widoku klasycznym. */
+@Composable
+fun ClassicListStylePicker(selected: String, onSelect: (String) -> Unit) {
+    val pal = LocalAppPalette.current
+    var open by remember { mutableStateOf(false) }
+    val cur = ClassicListStyles.norm(selected)
+    SectionLabel("Wygląd widoku klasycznego")
+    Box(Modifier.fillMaxWidth()) {
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp)
+        Row(
+            Modifier.fillMaxWidth().height(44.dp).clip(shape).background(pc(pal.glass))
+                .border(1.dp, pc(if (open) pal.accent else pal.glassBorder), shape)
+                .clickable { open = true }.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(ClassicListStyles.label(cur), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Wybierz styl", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            modifier = Modifier.fillMaxWidth(0.92f),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            ClassicListStyles.ids.forEach { id ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Text(
+                            ClassicListStyles.label(id),
+                            fontWeight = if (id == cur) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                        )
+                    },
+                    onClick = { open = false; onSelect(id) },
+                    trailingIcon = {
+                        if (id == cur) Icon(Icons.Default.Check, null, tint = pc(pal.accent))
+                    },
+                )
+            }
+        }
+    }
+    Text(
+        "Cztery nowoczesne style upraszczają wygląd listy; wszystkie funkcje zamówień zostają. „Dotychczasowy” = obecny widok klasyczny.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
 /** Rząd przycisków-segmentów na panelu szkła (wybrany = akcent). */
 @Composable
 fun SegRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
