@@ -16,6 +16,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Lock
@@ -261,7 +263,8 @@ fun SettingsScreen(vm: MainViewModel) {
             CollapsibleSectionCard("Wygląd",
                 (when (p.theme) { pl.motak.zamowienia.data.Prefs.THEME_LIGHT -> "Jasny"; pl.motak.zamowienia.data.Prefs.THEME_DARK -> "Ciemny"; else -> "Systemowy" }) +
                     " • " + AppPalettes.label(p.colorStyle) +
-                    " • " + (when (p.tileSize) { "compact" -> "Kompaktowe"; "large" -> "Duże"; else -> "Normalne" }),
+                    " • " + (when (p.tileSize) { "compact" -> "Kompaktowe"; "large" -> "Duże"; else -> "Normalne" }) +
+                    (if (p.classicView) " • klasyczny: " + ClassicListStyles.label(p.classicListStyle) else ""),
                 androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_palette),
                 iconColor = pc(LocalAppPalette.current.accent)) {
                 AppearanceOptions(p.theme, p.colorStyle, p.tileSize,
@@ -273,6 +276,9 @@ fun SettingsScreen(vm: MainViewModel) {
                         Text("Prosta lista jak w Google Tasks: bez kolorów, ramek i etykiet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     androidx.compose.material3.Switch(checked = p.classicView, onCheckedChange = { vm.prefs.classicView = it })
+                }
+                if (p.classicView) {
+                    ClassicListStylePicker(p.classicListStyle) { vm.prefs.classicListStyle = ClassicListStyles.norm(it) }
                 }
             }
 

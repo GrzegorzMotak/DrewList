@@ -98,3 +98,15 @@ fun ZamowieniaTheme(dark: Boolean = isSystemInDarkTheme(), style: String = AppPa
 fun isDarkTheme(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.3f
 
 private fun Color.luminance() = 0.2126f * red + 0.7152f * green + 0.0722f * blue
+
+/** v1.78: opcjonalna paleta listy dla stylu widoku klasycznego (nie zmienia globalnego koloru akcentu poza tym ekranem). */
+@Composable
+fun ClassicThemed(palette: AppPalette, content: @Composable () -> Unit) {
+    val status = StatusColors(
+        pc(palette.s3), pc(palette.sub2),
+        pc(palette.okBg).compositeOver(pc(palette.s1)), pc(palette.okFg),
+    )
+    androidx.compose.runtime.CompositionLocalProvider(LocalStatusColors provides status, LocalAppPalette provides palette) {
+        MaterialTheme(colorScheme = scheme(palette, palette.dark), typography = AppTypography, shapes = AppShapes, content = content)
+    }
+}

@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.78 (versionCode 79)
+• Widok klasyczny: dropdown „Wygląd widoku klasycznego” (Dotychczasowy + Biel i szałwia, Granat i błękit, Krem i terakota, Grafit i turkus). Kolory akcentu bez zmian. Nowe style upraszczają prezentację listy, zachowując wszystkie funkcje i dane zamówień.
+
 v1.77 (versionCode 78)
 • Magazyn – wiersz „Inne palety (nierozpoznane) – zamówione”: rozwijany; po rozwinięciu lista otwartych zamówień (tytuł, termin, ilość pal), tap otwiera edycję (powrót do Magazynu). Żeby poprawić źle wpisane długości/gatunki (np. 40 cm).
 

@@ -238,7 +238,13 @@ fun OrderListContent(
     cancelTarget?.let { t ->
         CancelDialog(t.title, onConfirm = { cancelTarget = null; onCancel(t, true) }, onDismiss = { cancelTarget = null })
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView) {
+    // v1.78: opcjonalna paleta stylu klasycznego tylko na liście (akcent globalny bez zmian)
+    val classicPal = if (prefs.classicView) ClassicListStyles.palette(prefs.classicListStyle) else null
+    val listUi: @Composable (@Composable () -> Unit) -> Unit = { content ->
+        if (classicPal != null) ClassicThemed(classicPal, content) else content()
+    }
+    listUi {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView, LocalClassicListStyle provides prefs.classicListStyle) {
     val buzzUndo = rememberBuzz(undo = true)
     // obliczenia list zapamiętane – nie powtarzane przy każdej rekompozycji
     val pageSplit = remember(orders, pages) { List(pageCount) { ordersOf(it) } }
@@ -497,6 +503,7 @@ fun OrderListContent(
                 }
             }
         }
+    }
     }
     }
 }
@@ -798,27 +805,72 @@ internal fun SwipeableOrderCard(
     }
 }
 
-/** Widok klasyczny: minimalny wiersz jak w Google Tasks (kółko, tytuł, szara linia, gwiazdka, ⋮), bez kolorów i etykiet. */
+/** Widok klasyczny: wiersz Tasks; style v1.78 – czytelniejsza hierarchia (wszystkie dane i akcje zostają). */
 @Composable
-private fun ClassicOrderRow(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCancel: (Boolean) -> Unit, onDelete: () -> Unit, onStar: () -> Unit) {
+private fun ClassicOrderRow(
+    o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCancel: (Boolean) -> Unit, onDelete: () -> Unit, onStar: () -> Unit,
+    onCall: (String) -> Unit = {},
+) {
     val info = remember(o.notes, o.phones, o.completedAt, o.status) { TileInfo.of(o) }
     val bl = rememberBlacklistEntry(info.numbers)
     val note = if (o.isCompleted) null else pl.motak.zamowienia.data.NotesFields.note(o.notes)
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
+    val styleId = LocalClassicListStyle.current
+    val themed = ClassicListStyles.isThemed(styleId)
+    val titleMain = o.title.ifBlank { "(bez tytułu)" }
+    val due = Format.due(o.due)?.let { d -> Format.dueDate(o.due)?.takeIf { !o.isCompleted }?.let { d + overdueSuffix(it) } ?: d }
+    val phone = info.numbers.firstOrNull()
+    val phoneShort = phone?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }
+    val doc = info.doc?.takeIf { it.kind == pl.motak.zamowienia.data.DocKind.INVOICE }?.label
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
             CheckCircle(o, onToggle)
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                val prefix = listOfNotNull(bl?.let { "⚠ " + it.reason.ifBlank { "ostrzeżenie" } }, note?.let { "📝 $it" }).joinToString(" • ")
-                if (prefix.isNotEmpty()) Text(prefix, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).padding(vertical = if (themed) 10.dp else 8.dp)) {
+                val alerts = listOfNotNull(
+                    bl?.let { "⚠ " + it.reason.ifBlank { "ostrzeżenie" } },
+                    if (info.vip) "★ VIP" + (info.vipDesc?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") else null,
+                    note?.let { "📝 $it" },
+                )
+                if (alerts.isNotEmpty()) {
+                    Text(
+                        alerts.joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (bl != null) MaterialTheme.colorScheme.error else sub,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
-                    listOf(o.title.ifBlank { "(bez tytułu)" }, info.preview.replace('\n', ' ')).filter { it.isNotBlank() }.joinToString(" • "),
-                    style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    if (themed) titleMain else listOf(titleMain, info.preview.replace('\n', ' ')).filter { it.isNotBlank() }.joinToString(" • "),
+                    style = if (themed) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (themed) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis,
                     color = if (o.isCompleted) sub else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                 )
-                val second = listOfNotNull(Format.due(o.due)?.let { d -> Format.dueDate(o.due)?.takeIf { !o.isCompleted }?.let { d + overdueSuffix(it) } ?: d }, info.address, info.numbers.firstOrNull()?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }, info.doc?.takeIf { it.kind == pl.motak.zamowienia.data.DocKind.INVOICE }?.label).joinToString(" • ")
-                if (second.isNotEmpty()) Text(second, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (themed && info.preview.isNotBlank()) {
+                    Text(info.preview.replace('\n', ' '), style = MaterialTheme.typography.bodyMedium, color = sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (themed) {
+                    if (!info.address.isNullOrBlank()) {
+                        Text(info.address, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    val meta = listOfNotNull(due, doc).joinToString(" • ")
+                    if (meta.isNotEmpty()) {
+                        Text(meta, style = MaterialTheme.typography.labelMedium, color = pc(LocalAppPalette.current.accentText), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (phone != null && phoneShort != null) {
+                        Text(
+                            "Zadzwoń · $phoneShort",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = pc(LocalAppPalette.current.accentText),
+                            modifier = Modifier.padding(top = 2.dp).clickable { onCall(phone) },
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    val second = listOfNotNull(due, info.address?.takeIf { it.isNotBlank() }, phoneShort, doc).joinToString(" • ")
+                    if (second.isNotEmpty()) Text(second, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             StarButton(o.starred, onStar)
             OrderMenu(o, onClick, onToggle, onCancel, onDelete, onStar)
@@ -931,7 +983,7 @@ internal fun CheckCircle(o: Order, onToggle: () -> Unit) {
 @Composable
 fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit, onCancel: (Boolean) -> Unit = {}, onDelete: () -> Unit = {}, onStar: () -> Unit = {}, startExpanded: Boolean = false, last: Boolean = true) {
     // dotknięcie wiersza = rozwiń / zwiń (edycja: przesunięcie w lewo albo menu ⋮); kółko = zrealizowane
-    if (LocalClassicView.current) { ClassicOrderRow(o, onClick, onToggle, onCancel, onDelete, onStar); return }
+    if (LocalClassicView.current) { ClassicOrderRow(o, onClick, onToggle, onCancel, onDelete, onStar, onCall); return }
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(o.localId) { mutableStateOf(startExpanded) }
     val toggleExpand = { expanded = !expanded }
     val due = Format.dueDate(o.due)

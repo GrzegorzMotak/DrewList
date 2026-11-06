@@ -113,6 +113,8 @@ val PriceRed = Color(0xFFE53935)
 val LocalLabelsBottom = androidx.compose.runtime.staticCompositionLocalOf { false }
 /** Widok klasyczny listy (Ustawienia > Wygląd). */
 val LocalClassicView = androidx.compose.runtime.staticCompositionLocalOf { false }
+/** Styl widoku klasycznego (ClassicListStyles.*); LEGACY = dotychczasowy. */
+val LocalClassicListStyle = androidx.compose.runtime.staticCompositionLocalOf { ClassicListStyles.LEGACY }
 
 /** Chip ceny własnej: tylko kwota („1 200 zł”), w pomarańczowym stylu (ramka kafla zostaje czerwona). */
 @Composable

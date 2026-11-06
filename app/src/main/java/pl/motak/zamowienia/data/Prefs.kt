@@ -177,6 +177,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("classic_view", false)
         set(v) = sp.edit().putBoolean("classic_view", v).apply()
 
+    /** v1.78: wygląd widoku klasycznego – legacy / sage / navy / terracotta / graphite (domyślnie dotychczasowy). */
+    var classicListStyle: String
+        get() = sp.getString("classic_list_style", "legacy") ?: "legacy"
+        set(v) = sp.edit().putString("classic_list_style", v).apply()
+
     var labelsBottom: Boolean
         get() = sp.getString("labels_pos", "top") == "bottom"
         set(v) = sp.edit().putString("labels_pos", if (v) "bottom" else "top").apply()
