@@ -355,6 +355,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
 
     EditOrderContent(
         isNew = id == null,
+        lastIncomingNumber = vm.prefs.lastIncomingNumber,
         addressSuggestions = (addrSugg + nameSugg.addresses).distinctBy { pl.motak.zamowienia.data.NameMatch.fold(it.trim()) }.take(3),
         phoneSuggestions = nameSugg.phones.take(3),
         client = client,
@@ -436,6 +437,7 @@ fun EditOrderContent(
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
     addressSuggestions: List<String> = emptyList(),
     phoneSuggestions: List<pl.motak.zamowienia.data.NameMatch.Phone> = emptyList(),
+    lastIncomingNumber: String? = null,
     warehouseHint: String? = null,
     warehouseAvail: Map<pl.motak.zamowienia.data.StockId, Double?>? = null,
     installmentSummary: String? = null, installmentHistory: List<String> = emptyList(), onInstallment: (() -> Unit)? = null,
@@ -681,6 +683,11 @@ fun EditOrderContent(
                 icon = Icons.Default.Phone, addDescription = "Dodaj kolejny numer",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
+            if (isNew && PhoneUtils.normalize(lastIncomingNumber) != null) {
+                TextButton(onClick = {
+                    form.phone = PhoneUtils.withLastIncoming(form.phone, lastIncomingNumber)
+                }) { Text("Ostatnie połączenie: " + PhoneUtils.pretty(lastIncomingNumber)) }
+            }
             // v1.66: numery klientów pasujących do imienia / nazwiska – chipy pod polem telefonu
             val curPh = PhoneUtils.splitNumbers(form.phone).mapNotNull { PhoneUtils.normalize(it) }
             val phSugg = phoneSuggestions.filter { (PhoneUtils.normalize(it.phone) ?: it.phone) !in curPh }.take(3)

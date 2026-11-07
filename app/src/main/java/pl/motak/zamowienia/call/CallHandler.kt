@@ -108,6 +108,7 @@ object CallHandler {
             sessionNumber = n; sessionAt = now; shownInSession = false; answered = false
         }
         CallOverlay.userClosed = false
+        prefs.lastIncomingNumber = rawNumber
         prefs.lastCallNumber = rawNumber
         prefs.lastCallShownAt = now
         Log.d(TAG, "incoming from $source")

@@ -115,6 +115,11 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("last_sync_error", v).apply()
 
     /** Ostatni numer dzwoniący (dla ekranu "po rozmowie"). */
+    /** Ostatni przychodzący numer zaakceptowanej sesji; nie kasowany po zamknięciu panelu. */
+    var lastIncomingNumber: String?
+        get() = sp.getString("last_incoming_number", null)
+        set(v) = sp.edit().putString("last_incoming_number", v).apply()
+
     var lastCallNumber: String?
         get() = sp.getString("last_call_number", null)
         set(v) = sp.edit().putString("last_call_number", v).apply()

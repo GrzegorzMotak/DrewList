@@ -207,7 +207,8 @@ object CallOverlay {
     /** ScrollView z maksymalną wysokością (formularz w nakładce). */
     private class MaxHeightScrollView(ctx: Context, private val maxH: Int) : ScrollView(ctx) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST))
+            val available = View.MeasureSpec.getSize(heightMeasureSpec).takeIf { it > 0 } ?: maxH
+            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(minOf(maxH, available), View.MeasureSpec.AT_MOST))
         }
     }
 
@@ -516,7 +517,7 @@ object CallOverlay {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, dp(ctx, 4), pad, dp(ctx, 4))
         }
-        val formScroll = MaxHeightScrollView(ctx, (ctx.resources.displayMetrics.heightPixels * 0.5).toInt()).apply {
+        val formScroll = MaxHeightScrollView(ctx, (ctx.resources.displayMetrics.heightPixels * 0.35).toInt()).apply {
             addView(quick)
             visibility = if (orders.isEmpty()) View.VISIBLE else View.GONE
             isFillViewport = false
@@ -667,6 +668,18 @@ object CallOverlay {
         }
         refreshDry()
         gPal.addView(dryRow)
+        val palletWood = input("Gatunek (opcjonalnie, np. olcha)", InputType.TYPE_CLASS_TEXT)
+        gPal.addView(palletWood, fieldLp())
+        var palletScinki = false
+        val scinkiToggle = pill(ctx, "Ze ścinkami", pal.surface, pal.onTonal)
+        scinkiToggle.setOnClickListener {
+            palletScinki = !palletScinki
+            scinkiToggle.text = if (palletScinki) "✓ Ze ścinkami" else "Ze ścinkami"
+        }
+        gPal.addView(scinkiToggle)
+        val palletStocks = TextView(ctx).apply { setTextColor(pal.text); textSize = 14f }
+        gPal.addView(palletStocks, fieldLp())
+
         // Ścinki: ilość (mp)
         gScinki.addView(label("Ilość ścinek (mp)"))
         val (amount2Row, amount2Value, amount2Set) = choiceRow(TitleParts.AMOUNTS)
@@ -986,12 +999,26 @@ object CallOverlay {
         var freeDate: java.time.LocalDate? = null
         fun currentTitle(): String = when (assortment) {
             Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine, coarse = coarse)
-            Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry)
+            Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry, woodKind = palletWood.text.toString().trim(), palScinki = palletScinki)
             Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
             Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
         }.title
         titleNow[0] = { currentTitle() }
+        var warehouseOrders: List<Order> = emptyList()
+        fun refreshPalletStocks() {
+            val warehouse = pl.motak.zamowienia.data.Warehouse
+            val stock = warehouse.load(ctx)
+            val rows = warehouse.rows(warehouseOrders, stock)
+            palletStocks.text = rows.joinToString("\n") { r ->
+                r.id.label + ": " + (if (r.since > 0) warehouse.fmt(r.available) + " pal dostępne" else "stan nie wpisany") +
+                    " • zamówione " + warehouse.fmt(r.ordered)
+            } + (warehouse.preview(warehouseOrders, stock, null, currentTitle())?.let { (_, left) ->
+                "\nPo tym zamówieniu: " + warehouse.fmt(left) + " pal"
+            } ?: "")
+        }
         fun refreshFree() {
+            if (assortment == Assortment.PALETY) refreshPalletStocks()
+
             val limit = pl.motak.zamowienia.data.Capacity.parseLimit(planPrefs.dailyLimit)
             val wd = pl.motak.zamowienia.data.Capacity.parseWorkDays(planPrefs.workDays)
             val ov = pl.motak.zamowienia.data.Capacity.parseOverrides(planPrefs.dayOverrides)
@@ -1009,6 +1036,7 @@ object CallOverlay {
         freePill.setOnClickListener { freeDate?.let { due = it; calendar.visibility = View.GONE; refreshDue() } }
         quick.addView(freePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 8) })
         scope.launch {
+            warehouseOrders = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all() }
             allOpenOrders = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all().filter { !it.isCompleted } }
             calOrders[0] = allOpenOrders
             calDoneDays[0] = withContext(Dispatchers.IO) {
@@ -1184,10 +1212,18 @@ object CallOverlay {
         refreshPay()
         quick.addView(payHead, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)))
         quick.addView(payList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 10) })
-        fields += listOf(phoneField, addressField, notesField, warningField, vipDescField, orderNoteField)
+        fields += listOf(palletWood, phoneField, addressField, notesField, warningField, vipDescField, orderNoteField)
 
         val save = pill(ctx, "Zapisz zamówienie", pal.primary, pal.onPrimary)
-        quick.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 52)))
+        val saveFooter = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, dp(ctx, 4), pad, dp(ctx, 4))
+            visibility = formScroll.visibility
+            addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 52)))
+            addView(pill(ctx, "Zamknij", pal.tonal, pal.sub).apply {
+                setOnClickListener { close(ctx) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)))
+        }
         body.addView(formScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         fields.forEach { f ->
@@ -1204,10 +1240,11 @@ object CallOverlay {
             }
         }
 
-        val doSave = {
+        val doSave = saveAction@{
+            if (!save.isEnabled) return@saveAction
             val t = when (assortment) {
                 Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine, coarse = coarse)
-                Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry)
+                Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry, woodKind = palletWood.text.toString().trim(), palScinki = palletScinki)
                 Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
                 Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
             }.title
@@ -1278,6 +1315,7 @@ object CallOverlay {
                     // pełny formularz zamiast listy zamówień
                     editing = true
                     formScroll.visibility = View.VISIBLE
+                    saveFooter.visibility = View.VISIBLE
                     ordersBlock?.visibility = View.GONE
                     historyBlock?.visibility = View.GONE
                     visibility = View.GONE
@@ -1295,6 +1333,7 @@ object CallOverlay {
             }
         }, btnLp(1.4f))
         body.addView(buttons)
+        body.addView(saveFooter)
         return outer
     }
 
