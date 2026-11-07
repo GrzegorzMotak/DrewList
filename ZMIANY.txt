@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+Przygotowane – poprawka liczników panelu połączenia (bez nowego wydania)
+• Palety: zamiast osobnej listy stanów liczby dostępnych sztuk na przyciskach długości, Suche/Mokre, Ze ścinkami oraz wyboru gatunków. Te same availableForForm/tileLabel co w głównym formularzu; odświeżanie po zmianie wyboru i synchronizacji.
+
 v1.79 (versionCode 80)
 • Panel połączenia: stany palet i podgląd po zamówieniu, gatunki i ścinki tylko dla Palet; stały zapis nad Zamknij, poza przewijanym formularzem.
 • Dodawanie w aplikacji: przycisk ostatniego przychodzącego numeru pod telefonem; bez automatycznego nadpisania, zachowuje dodatkowe numery.

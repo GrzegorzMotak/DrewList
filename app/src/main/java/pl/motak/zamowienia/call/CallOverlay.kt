@@ -28,6 +28,7 @@ import android.view.ContextThemeWrapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.motak.zamowienia.MainActivity
@@ -523,6 +524,7 @@ object CallOverlay {
             isFillViewport = false
         }
         // przyciski wyboru: ilość i długość + pole "Inne" w tym samym rzędzie
+        var refreshWarehouseUi: () -> Unit = {}
         val fields = mutableListOf<EditText>()
         fun choiceRow(options: List<String>): Triple<LinearLayout, () -> String, (String) -> Unit> {
             var sel = ""
@@ -546,6 +548,7 @@ object CallOverlay {
                     v.background = rounded(ctx, if (on) pal.primary else pal.surface, 8, if (on) null else pal.outline)
                     v.setTextColor(if (on) pal.onPrimary else pal.onTonal)
                 }
+                refreshWarehouseUi()
                 val active = !field.text.isNullOrBlank()
                 field.background = rounded(ctx, if (active) pal.primary else pal.input, 8, if (active) null else pal.outline)
                 field.setTextColor(if (active) pal.onPrimary else pal.text)
@@ -613,6 +616,7 @@ object CallOverlay {
             gPal.visibility = if (assortment == Assortment.PALETY) View.VISIBLE else View.GONE
             gScinki.visibility = if (assortment == Assortment.SCINKI) View.VISIBLE else View.GONE
             gInne.visibility = if (assortment == Assortment.INNE) View.VISIBLE else View.GONE
+            refreshWarehouseUi()
         }
         aPills.forEachIndexed { i, (a, v) ->
             v.setOnClickListener { assortment = a; refreshAssortment() }
@@ -663,7 +667,7 @@ object CallOverlay {
         }
         val dryRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
         dryPills.forEachIndexed { i, (k, v) ->
-            v.setOnClickListener { dry = k; refreshDry() }
+            v.setOnClickListener { dry = k; refreshDry(); refreshWarehouseUi() }
             dryRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 6) })
         }
         refreshDry()
@@ -674,11 +678,14 @@ object CallOverlay {
         val scinkiToggle = pill(ctx, "Ze ścinkami", pal.surface, pal.onTonal)
         scinkiToggle.setOnClickListener {
             palletScinki = !palletScinki
-            scinkiToggle.text = if (palletScinki) "✓ Ze ścinkami" else "Ze ścinkami"
+            if (palletScinki) palletWood.setText("")
+            refreshWarehouseUi()
         }
         gPal.addView(scinkiToggle)
-        val palletStocks = TextView(ctx).apply { setTextColor(pal.text); textSize = 14f }
-        gPal.addView(palletStocks, fieldLp())
+        // Gatunki: wybór + licznik jak chipy magazynu w formularzu głównym, bez listy stanów.
+        val palletWoodChoices = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        gPal.addView(palletWoodChoices)
+        val woodCounterButtons = mutableMapOf<pl.motak.zamowienia.data.StockId.Wood, TextView>()
 
         // Ścinki: ilość (mp)
         gScinki.addView(label("Ilość ścinek (mp)"))
@@ -1006,16 +1013,82 @@ object CallOverlay {
         titleNow[0] = { currentTitle() }
         var warehouseOrders: List<Order> = emptyList()
         fun refreshPalletStocks() {
+            if (assortment != Assortment.PALETY) return
             val warehouse = pl.motak.zamowienia.data.Warehouse
-            val stock = warehouse.load(ctx)
-            val rows = warehouse.rows(warehouseOrders, stock)
-            palletStocks.text = rows.joinToString("\n") { r ->
-                r.id.label + ": " + (if (r.since > 0) warehouse.fmt(r.available) + " pal dostępne" else "stan nie wpisany") +
-                    " • zamówione " + warehouse.fmt(r.ordered)
-            } + (warehouse.preview(warehouseOrders, stock, null, currentTitle())?.let { (_, left) ->
-                "\nPo tym zamówieniu: " + warehouse.fmt(left) + " pal"
-            } ?: "")
+            val available = warehouse.availableForForm(warehouseOrders, warehouse.load(ctx), null)
+            fun decorate(view: TextView, label: String, count: Double?) {
+                view.text = label + "\n" + warehouse.tileLabel(count)
+                view.isSingleLine = false
+                view.maxLines = 2
+                view.textSize = 13f
+                view.contentDescription = label + ", dostępne " + warehouse.tileLabel(count)
+                // Jak w głównym formularzu: zero/ujemny – czerwony, mało – pomarańczowy; brak danych neutralny.
+                val color = when (count?.let { warehouse.level(it) }) {
+                    2 -> pal.error
+                    1 -> 0xFFE08300.toInt()
+                    else -> null
+                }
+                if (color != null) {
+                    val text = android.text.SpannableString(view.text)
+                    text.setSpan(android.text.style.ForegroundColorSpan(color), label.length, text.length, 0)
+                    view.text = text
+                }
+            }
+            TitleParts.LENGTHS.forEachIndexed { i, len ->
+                val type = if (dry == "mokre") pl.motak.zamowienia.data.PalType.wetForLength(len)
+                    else pl.motak.zamowienia.data.PalType.forLength(len)
+                (length2Row.getChildAt(i) as? TextView)?.let { button ->
+                    decorate(button, len, type?.let { available[pl.motak.zamowienia.data.StockId.builtin(it)] })
+                    button.setTextColor(if (length2Value() == len) pal.onPrimary else pal.onTonal)
+                    button.layoutParams = button.layoutParams.apply { height = dp(ctx, 60) }
+                }
+            }
+            val scType = if (dry == "mokre") pl.motak.zamowienia.data.PalType.MOKRE_SCINKI else pl.motak.zamowienia.data.PalType.SCINKI
+            decorate(scinkiToggle, (if (palletScinki) "✓ " else "") + "Ze ścinkami", available[pl.motak.zamowienia.data.StockId.builtin(scType)])
+            dryPills.forEach { (k, button) ->
+                val type = if (k == "mokre") pl.motak.zamowienia.data.PalType.wetForLength(length2Value()) else pl.motak.zamowienia.data.PalType.forLength(length2Value())
+                decorate(button, if (k == "mokre") "Mokre" else "Suche", type?.let { available[pl.motak.zamowienia.data.StockId.builtin(it)] })
+            }
+            val woods = available.entries.mapNotNull { (id, count) ->
+                if (id is pl.motak.zamowienia.data.StockId.Wood && count != null) id else null
+            }.sortedWith(compareBy({ it.norm }, { !it.wet }))
+            if (woodCounterButtons.keys.toSet() != woods.toSet()) {
+                palletWoodChoices.removeAllViews()
+                woodCounterButtons.clear()
+                woods.forEach { w ->
+                    val button = pill(ctx, w.short, pal.surface, pal.onTonal)
+                    button.setOnClickListener {
+                        dry = if (w.wet) "mokre" else "suche"
+                        palletScinki = false
+                        length2Set("")
+                        palletWood.setText(w.name)
+                        refreshDry()
+                        refreshWarehouseUi()
+                    }
+                    woodCounterButtons[w] = button
+                    palletWoodChoices.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)))
+                }
+            }
+            woodCounterButtons.forEach { (w, button) -> decorate(button, w.short.replaceFirstChar { it.uppercase() }, available[w]) }
         }
+        refreshWarehouseUi = { refreshPalletStocks() }
+        // Room + wersja magazynu po synchronizacji: obserwuj tylko przez czas obecności formularza.
+        var stockJob: kotlinx.coroutines.Job? = null
+        quick.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                stockJob?.cancel()
+                stockJob = scope.launch {
+                    kotlinx.coroutines.flow.combine(
+                        pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().observeAll(),
+                        pl.motak.zamowienia.data.Warehouse.version,
+                    ) { orders, _ -> orders }.collect { orders ->
+                        warehouseOrders = orders
+                        refreshPalletStocks()
+                    }
+                }
+            }
+            override fun onViewDetachedFromWindow(v: View) { stockJob?.cancel(); stockJob = null }
+        })
         fun refreshFree() {
             if (assortment == Assortment.PALETY) refreshPalletStocks()
 
