@@ -330,6 +330,7 @@ object CallOverlay {
         val pal = pal(ctx)
         val pad = dp(ctx, 16)
         val center = mode == MODE_CENTER
+        val vip = pl.motak.zamowienia.data.CallerVip.of(orders, history)
         val outer = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             if (center) setPadding(dp(ctx, 12), 0, dp(ctx, 12), 0) else setPadding(0, 0, 0, 0)
@@ -337,9 +338,9 @@ object CallOverlay {
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(pal.sheet)
+                setColor(if (vip != null) vip.color.tintOver(pal.sheet, 0.22f) else pal.sheet)
                 cornerRadii = FloatArray(8) { i -> if (i < 4 || center) dp(ctx, 28).toFloat() else 0f }
-                setStroke(dp(ctx, 1), pal.glassBorder)
+                setStroke(dp(ctx, if (vip != null) 2 else 1), if (vip != null) vip.color.argbInt else pal.glassBorder)
             }
             elevation = dp(ctx, 16).toFloat()
             clipToOutline = true
@@ -355,7 +356,8 @@ object CallOverlay {
         blacklistBanner(ctx, number)?.let { card.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(ctx, 12); rightMargin = dp(ctx, 12); bottomMargin = dp(ctx, 8) }) }
         val headPanel = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(ctx, pal.glass, 22, pal.glassBorder)
+            background = if (vip != null) rounded(ctx, vip.color.tintOver(pal.sheet, 0.32f), 22, vip.color.argbInt, 2f)
+                else rounded(ctx, pal.glass, 22, pal.glassBorder)
             setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 12), dp(ctx, 12))
         }
         val header = LinearLayout(ctx).apply {
@@ -364,12 +366,12 @@ object CallOverlay {
         }
         val name = nameOverride
         val initials = name?.split(' ')?.filter { it.isNotBlank() }?.take(2)?.joinToString("") { it.take(1).uppercase() }
-        val avatar = android.widget.FrameLayout(ctx).apply { background = rounded(ctx, pal.avatarBg, 14) }
+        val avatar = android.widget.FrameLayout(ctx).apply { background = rounded(ctx, if (vip != null) vip.color.argbInt else pal.avatarBg, 14) }
         if (!initials.isNullOrBlank()) avatar.addView(TextView(ctx).apply {
-            text = initials; textSize = 16f; gravity = Gravity.CENTER; setTextColor(pal.onPrimary)
+            text = initials; textSize = 16f; gravity = Gravity.CENTER; setTextColor(if (vip != null) vip.color.fgInt else pal.onPrimary)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, pal.onPrimary, 22),
+        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, if (vip != null) vip.color.fgInt else pal.onPrimary, 22),
             android.widget.FrameLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22), Gravity.CENTER))
         header.addView(avatar, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 44)))
         val texts = LinearLayout(ctx).apply {
@@ -412,6 +414,7 @@ object CallOverlay {
         }
         header.addView(close, LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)))
         headPanel.addView(header)
+        if (vip != null) headPanel.addView(vipBadge(ctx, vip), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 8) })
         // kafelki: zamówienia / mp łącznie / rezygnacje (z historii klienta)
         if (history != null && !history.isEmpty) {
             val tiles = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(ctx, 10), 0, 0) }
@@ -1450,6 +1453,26 @@ object CallOverlay {
      */
     @SuppressLint("SetTextI18n")
     /** Czerwony baner z tekstem ostrzeżenia (null, gdy numer nie jest na liście). */
+    /** Etykieta „★ VIP” + opis – ten sam układ co na kafelkach zamówień. */
+    internal fun vipBadge(ctx: Context, vip: pl.motak.zamowienia.data.CallerVip): View = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(TextView(ctx).apply {
+            text = vip.badge; textSize = 16f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(vip.color.argbInt)
+        })
+        vip.desc?.let { d ->
+            addView(TextView(ctx).apply {
+                text = d; textSize = 12f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(0xFFFF9800.toInt())
+                background = rounded(ctx, 0x2EFF9800, 8)
+                setPadding(dp(ctx, 8), dp(ctx, 2), dp(ctx, 8), dp(ctx, 3))
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 3) })
+        }
+    }
+
     internal fun blacklistBanner(ctx: Context, number: String): View? {
         val e = pl.motak.zamowienia.data.Blacklist.get(ctx, number) ?: return null
         return LinearLayout(ctx).apply {
@@ -1470,11 +1493,13 @@ object CallOverlay {
 
     internal fun buildBanner(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null, history: ClientHistory? = null, host: BannerHost? = null): View {
         val pal = pal(ctx)
+        val vip = pl.motak.zamowienia.data.CallerVip.of(orders, history)
         val outer = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 10), 0, dp(ctx, 10), 0) }
         val bar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(ctx, pal.sheet, 22, pal.glassBorder)
+            background = if (vip != null) rounded(ctx, vip.color.tintOver(pal.sheet, 0.28f), 22, vip.color.argbInt, 2f)
+                else rounded(ctx, pal.sheet, 22, pal.glassBorder)
             elevation = dp(ctx, 12).toFloat()
             setPadding(dp(ctx, 10), dp(ctx, 10), dp(ctx, 8), dp(ctx, 10))
             contentDescription = "Rozwiń"
@@ -1483,12 +1508,12 @@ object CallOverlay {
         outer.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val name = nameOverride
         val initials = name?.split(' ')?.filter { it.isNotBlank() }?.take(2)?.joinToString("") { it.take(1).uppercase() }
-        val avatar = android.widget.FrameLayout(ctx).apply { background = rounded(ctx, pal.avatarBg, 12) }
+        val avatar = android.widget.FrameLayout(ctx).apply { background = rounded(ctx, if (vip != null) vip.color.argbInt else pal.avatarBg, 12) }
         if (!initials.isNullOrBlank()) avatar.addView(TextView(ctx).apply {
-            text = initials; textSize = 14f; gravity = Gravity.CENTER; setTextColor(pal.onPrimary)
+            text = initials; textSize = 14f; gravity = Gravity.CENTER; setTextColor(if (vip != null) vip.color.fgInt else pal.onPrimary)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, pal.onPrimary, 18),
+        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, if (vip != null) vip.color.fgInt else pal.onPrimary, 18),
             android.widget.FrameLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18), Gravity.CENTER))
         bar.addView(avatar, LinearLayout.LayoutParams(dp(ctx, 38), dp(ctx, 38)))
         val openOrders = orders.filter { !it.isCompleted && !it.isCancelled }
@@ -1507,20 +1532,14 @@ object CallOverlay {
             }
             textSize = 13f; setTextColor(if (first != null) pal.accentText else pal.sub); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
-        // v1.62: „★ VIP” jako nagłówek (kolor VIP), pod nim opis VIP i dane faktury w stylu linii „FV: Firma • NIP”
-        if (first != null) {
-            if (NotesFields.isVip(first.notes)) texts.addView(TextView(ctx).apply {
-                text = "★ VIP"; textSize = 14f; typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                setTextColor(NotesFields.vipColor(first.notes).argbInt); maxLines = 1
-            })
-            val tags = listOfNotNull(
-                NotesFields.vipDesc(first.notes)?.trim()?.takeIf { it.isNotEmpty() && NotesFields.isVip(first.notes) },
-                NotesFields.doc(first.notes)?.label)
-            tags.forEach { t -> texts.addView(TextView(ctx).apply {
+        // etykieta VIP jak na kafelkach (także gdy VIP jest tylko w historii, bez otwartego zamówienia)
+        if (vip != null) texts.addView(vipBadge(ctx, vip), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 2) })
+        first?.let { NotesFields.doc(it.notes)?.label }?.let { t ->
+            texts.addView(TextView(ctx).apply {
                 text = t; textSize = 12f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 setTextColor(0xFFFF9800.toInt()); background = rounded(ctx, 0x2EFF9800, 8); setPadding(dp(ctx, 8), dp(ctx, 2), dp(ctx, 8), dp(ctx, 3))
                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 2) }) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 2) })
         }
         // v1.55: termin każdego otwartego zamówienia (zaległe na czerwono)
         openOrders.take(4).forEach { o ->

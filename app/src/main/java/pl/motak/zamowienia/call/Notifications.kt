@@ -60,14 +60,19 @@ object Notifications {
     }
 
     /** Fallback, gdy brak zgody na wyświetlanie nad innymi aplikacjami. */
-    fun showCallInfo(context: Context, number: String, orders: List<Order>, afterCall: Boolean, name: String? = null) {
+    fun showCallInfo(context: Context, number: String, orders: List<Order>, afterCall: Boolean, name: String? = null,
+                     history: pl.motak.zamowienia.data.ClientHistory? = null) {
         val nmc = NotificationManagerCompat.from(context)
         if (!nmc.areNotificationsEnabled()) return
         val pretty = name ?: PhoneUtils.pretty(number)
         val bl = pl.motak.zamowienia.data.Blacklist.get(context, number)
-        val title = (if (bl != null) "⚠ " else "") + (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + pretty +
+        val vip = pl.motak.zamowienia.data.CallerVip.of(orders, history)
+        val title = (if (bl != null) "⚠ " else "") + (if (vip != null) vip.noticeLine() + " • " else "") +
+            (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + pretty +
             if (orders.isNotEmpty()) " • " + pl.motak.zamowienia.data.ClientHistory.plural(orders.size, "zamówienie", "zamówienia", "zamówień") else ""
-        val text = (if (bl != null) pl.motak.zamowienia.data.Blacklist.label(bl) + "\n" else "") + (if (orders.isEmpty()) "Brak zamówień – dotknij, aby dodać nowe"
+        val text = (if (bl != null) pl.motak.zamowienia.data.Blacklist.label(bl) + "\n" else "") +
+            (if (vip != null) vip.noticeLine() + "\n" else "") +
+            (if (orders.isEmpty()) "Brak zamówień – dotknij, aby dodać nowe"
         else orders.joinToString("\n") { Format.summary(it) + (if (!it.isCompleted && !it.isCancelled) "\n   " + Format.dueStatus(it.due).first else "") + if (it.notes.isNotBlank()) "\n   " + it.notes.replace("\n", " ").take(80) else "" })
 
         val open = PendingIntent.getActivity(
@@ -87,7 +92,7 @@ object Notifications {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setColor(pl.motak.zamowienia.ui.AppPalettes.get(pl.motak.zamowienia.data.Prefs(context).colorStyle, true).accent.toInt())
+            .setColor(vip?.color?.argbInt ?: pl.motak.zamowienia.ui.AppPalettes.get(pl.motak.zamowienia.data.Prefs(context).colorStyle, true).accent.toInt())
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setTimeoutAfter(10 * 60 * 1000L)
@@ -104,9 +109,11 @@ object Notifications {
                     blacklist: pl.motak.zamowienia.data.BlacklistEntry? = null): LockContent {
         val who = name ?: PhoneUtils.pretty(number)
         val o = LockCall.mainOrder(orders)
-        val title = (if (blacklist != null) "⚠ " else "") + (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + who
+        val vip = pl.motak.zamowienia.data.CallerVip.of(orders, history)
+        val title = (if (blacklist != null) "⚠ " else "") + (if (vip != null) vip.noticeLine() + " • " else "") +
+            (if (afterCall) "Po rozmowie: " else "Dzwoni: ") + who
         val address = o?.let { pl.motak.zamowienia.data.NotesFields.address(it.notes) }
-        val line1 = (if (blacklist != null) pl.motak.zamowienia.data.Blacklist.label(blacklist) + " • " else "") + when {
+        val orderLine = when {
             o != null -> {
                 val mp = pl.motak.zamowienia.data.Stats.mp(o.title)
                 o.title.ifBlank { "(bez tytułu)" } +
@@ -118,6 +125,11 @@ object Notifications {
             history != null && !history.isEmpty -> history.summary()
             else -> "Brak zamówień"
         }
+        val line1 = listOfNotNull(
+            blacklist?.let { pl.motak.zamowienia.data.Blacklist.label(it) },
+            vip?.noticeLine(),
+            orderLine,
+        ).joinToString(" • ")
         return LockContent(title, line1, address, o?.phones?.trim(',')?.split(',')?.firstOrNull { it.isNotBlank() } ?: number, address)
     }
 
@@ -131,6 +143,7 @@ object Notifications {
             if (!nmc.areNotificationsEnabled()) return
         }
         var c = lockContent(number, orders, history, name, afterCall, pl.motak.zamowienia.data.Blacklist.get(context, number))
+        val vip = pl.motak.zamowienia.data.CallerVip.of(orders, history)
         if (test) c = c.copy(line1 = "TEST: 5mp 25cm drobno rąbane • 2 dni temu", line2 = "ul. Testowa 1, Bielsko-Biała")
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val open = PendingIntent.getActivity(context, 11, MainActivity.intent(context, number, newOrder = orders.none { !it.isCompleted && !it.isCancelled }), flags)
@@ -150,7 +163,7 @@ object Notifications {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setColor(pl.motak.zamowienia.ui.AppPalettes.get(pl.motak.zamowienia.data.Prefs(context).colorStyle, true).accent.toInt())
+            .setColor(vip?.color?.argbInt ?: pl.motak.zamowienia.ui.AppPalettes.get(pl.motak.zamowienia.data.Prefs(context).colorStyle, true).accent.toInt())
             .setOnlyAlertOnce(true)
             .setShowWhen(true).setWhen(System.currentTimeMillis())
             .setAutoCancel(true)

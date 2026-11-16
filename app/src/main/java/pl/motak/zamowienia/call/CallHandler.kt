@@ -250,7 +250,7 @@ object CallHandler {
         // v1.56: w trakcie dzwonienia (przed odebraniem) tylko powiadomienie heads-up – bez okna nakładki
         if (!afterCall && !answered && !force) {
             synchronized(lock) { shownInSession = true }
-            Notifications.showCallInfo(ctx, number, orders, afterCall = false, name = CallOverlay.contactNameCached(number))
+            Notifications.showCallInfo(ctx, number, orders, afterCall = false, name = CallOverlay.contactNameCached(number), history = history)
             // v1.57: pływająca ikonka rozwija się w kartę (powiadomienie zostaje jako zapas)
             if (prefs.bubbleOn && prefs.bubbleBanner && Settings.canDrawOverlays(ctx)) {
                 Log.d(TAG, "ringing: expand bubble (running=${Bubble.isRunning})")
@@ -277,6 +277,6 @@ object CallHandler {
                 Log.w(TAG, "overlay failed", e)
             }
         }
-        Notifications.showCallInfo(ctx, number, orders, afterCall, CallOverlay.contactNameCached(number))
+        Notifications.showCallInfo(ctx, number, orders, afterCall, CallOverlay.contactNameCached(number), history)
     }
 }

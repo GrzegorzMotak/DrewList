@@ -11,6 +11,18 @@ enum class VipColor(val key: String, val label: String, val argb: Long, val fgAr
     val argbInt: Int get() = argb.toInt()
     val fgInt: Int get() = fgArgb.toInt()
 
+    /** Nieprzezroczyste tło [base] z nalotem koloru VIP (czytelne w jasnym i ciemnym motywie). */
+    fun tintOver(base: Int, alpha: Float = 0.22f): Int {
+        val a = alpha.coerceIn(0f, 1f)
+        val c = argbInt
+        fun ch(shift: Int): Int {
+            val fg = (c ushr shift) and 0xFF
+            val bg = (base ushr shift) and 0xFF
+            return (fg * a + bg * (1 - a)).toInt().coerceIn(0, 255)
+        }
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
     companion object {
         fun of(key: String?): VipColor? = key?.trim()?.lowercase()?.let { k ->
             values().firstOrNull { it.key == k || it.key.replace('ń', 'n').replace('ó', 'o') == k || it.name.lowercase() == k }
