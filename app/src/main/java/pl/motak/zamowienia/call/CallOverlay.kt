@@ -747,9 +747,8 @@ object CallOverlay {
         vipDescField.visibility = if (vip) View.VISIBLE else View.GONE
         val priceField = input("Cena (zł) – całkowita kwota, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         fields += priceField
-        val deliveryField = input("Dostawa, zł – doliczana do kwoty, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val deliveryField = input("wpisz albo wstaw propozycję", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         fields += deliveryField
-        var deliveryAuto: String? = null
         var vehicleSel: pl.motak.zamowienia.data.DeliveryCar? = null
         val vehiclePill = TextView(ctx)
         var payMode = PayMode.CASH
@@ -827,11 +826,15 @@ object CallOverlay {
         quick.addView(label("Adres")); quick.addView(addressBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         quick.addView(addressHint)
         // ---- dojazd: odległość od bazy i dopłata (wyszukiwanie z opóźnieniem, w tle; błędy po cichu)
-        var overlayKm: Int? = null
+        var overlayKm: Double? = null
+        var overlayApprox = false
         var overlayFee: pl.motak.zamowienia.data.Fee? = null
         val titleNow = arrayOf<() -> String>({ "" })
         val distView = TextView(ctx).apply { textSize = 13f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 2), dp(ctx, 4), 0, dp(ctx, 2)) }
         val distBtn = pill(ctx, "Dodaj dopłatę do ceny", pal.surface, pal.primary).apply { visibility = View.GONE; background = rounded(ctx, pal.surface, 8, pal.primary) }
+        val proposalView = TextView(ctx).apply { textSize = 14f; setTextColor(pal.text); visibility = View.GONE; setPadding(dp(ctx, 2), dp(ctx, 6), 0, dp(ctx, 2)) }
+        val insertBtn = pill(ctx, "Wstaw", pal.surface, pal.primary).apply { visibility = View.GONE; background = rounded(ctx, pal.surface, 8, pal.primary) }
+        var refreshProposal: () -> Unit = {}
         quick.addView(distView); quick.addView(distBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 36)))
         val distHandler = android.os.Handler(android.os.Looper.getMainLooper())
         var distJob: Runnable? = null
@@ -849,7 +852,8 @@ object CallOverlay {
         addressField.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) {
                 distJob?.let { distHandler.removeCallbacks(it) }
-                overlayKm = null; overlayFee = null; distView.visibility = View.GONE; distBtn.visibility = View.GONE
+                overlayKm = null; overlayApprox = false; overlayFee = null; distView.visibility = View.GONE; distBtn.visibility = View.GONE
+                proposalView.visibility = View.GONE; insertBtn.visibility = View.GONE
                 val a = s?.toString()?.trim().orEmpty()
                 if (a.length < 6) return
                 val job = Runnable {
@@ -857,13 +861,9 @@ object CallOverlay {
                     kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main).launch {
                         val r = svc.cached(a) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { svc.lookup(a) }
                         if (r != null && addressField.text.toString().trim() == a) {
-                            val fee = pl.motak.zamowienia.data.Dojazd.feeFor(r.km, pl.motak.zamowienia.data.Dojazd.parseTiers(distPrefs.distTiers))
-                            overlayKm = pl.motak.zamowienia.data.Dojazd.kmInt(r.km); overlayFee = fee
-                            distView.text = "📍 " + pl.motak.zamowienia.data.Dojazd.chipText(r.km, r.approx, fee); distView.visibility = View.VISIBLE
+                            overlayKm = r.km; overlayApprox = r.approx
                             distBtn.visibility = View.GONE
-                            val t = pl.motak.zamowienia.data.Dojazd.deliveryText(fee)
-                            val cur = deliveryField.text.toString()
-                            if (cur.isBlank() || cur == deliveryAuto) { deliveryField.setText(t); deliveryAuto = t.ifBlank { null } }
+                            refreshProposal()
                         }
                     }
                 }
@@ -883,7 +883,6 @@ object CallOverlay {
         quick.addView(label("⚠ Ostrzeżenie")); quick.addView(warningField, fieldLp())
 
         // termin: Dziś / Jutro / kalendarz (wbudowany – okno dialogowe nie działa pewnie nad połączeniem)
-        quick.addView(label("Termin"))
         var due: java.time.LocalDate? = null
         var warnedOffDay: java.time.LocalDate? = null
         // v1.48: kalendarz z obciążeniem dni (kolory jak w aplikacji + mp + przeważająca długość) zamiast systemowego DatePicker
@@ -950,15 +949,17 @@ object CallOverlay {
                 calendar.addView(row)
             }
         }
-        // duży kafel „Wybierz datę” z wybraną datą
+        // wyraźny kafel „Wybierz datę” (ok. 80 dp, zawsze tło i obramowanie akcentu)
         val dueTile = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 8))
+            setPadding(dp(ctx, 16), dp(ctx, 10), dp(ctx, 16), dp(ctx, 10))
             isClickable = true
+            minimumHeight = dp(ctx, 80)
         }
-        val dueCaption = TextView(ctx).apply { text = "Termin"; textSize = 11.5f; setTextColor(pal.sub) }
-        val dueText = TextView(ctx).apply { textSize = 17f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
-        dueTile.addView(dueCaption); dueTile.addView(dueText)
+        val dueCaption = TextView(ctx).apply { text = "Termin"; textSize = 15f; setTextColor(pal.sub) }
+        val dueText = TextView(ctx).apply { textSize = 21f; typeface = Typeface.create("sans-serif-medium", Typeface.BOLD) }
+        val dueHint = TextView(ctx).apply { text = "dotknij, aby wybrać"; textSize = 13f; setTextColor(pal.sub) }
+        dueTile.addView(dueCaption); dueTile.addView(dueText); dueTile.addView(dueHint)
         val quickPills = pl.motak.zamowienia.ui.DateLabels.quick(java.time.LocalDate.now()).map { (l, d) ->
             Triple(l.replace("tygodnie", "tyg.").replace("tydzień", "tydz.").replace("miesiąc", "mies."), d, pill(ctx, l.replace("tygodnie", "tyg.").replace("tydzień", "tydz.").replace("miesiąc", "mies."), pal.tonal, pal.onTonal).apply {
                 textSize = 13f; setPadding(dp(ctx, 2), 0, dp(ctx, 2), 0)
@@ -966,9 +967,10 @@ object CallOverlay {
         }
         fun refreshDue() {
             val d = due
-            dueTile.background = rounded(ctx, if (d != null) pal.accentSoft else pal.surface, 14, if (d != null) pal.accentBorder else pal.outline)
+            dueTile.background = rounded(ctx, pal.accentSoft, 14, pal.accentBorder, 2f)
             dueText.text = d?.let { "📅  " + pl.motak.zamowienia.ui.DateLabels.long(it) } ?: "📅  Wybierz datę"
-            dueText.setTextColor(if (d != null) pal.accentText else pal.text)
+            dueText.setTextColor(pal.accentText)
+            dueHint.visibility = if (d != null) View.GONE else View.VISIBLE
             quickPills.forEach { (_, qd, v) ->
                 val on = d == qd
                 v.background = rounded(ctx, if (on) pal.primary else pal.surface, 8, if (on) null else pal.outline)
@@ -985,11 +987,11 @@ object CallOverlay {
             } else calendar.visibility = View.GONE
         }
         onCalPick[0] = { d -> due = d; renderCal(); refreshDue() }
-        quick.addView(dueTile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 62)).apply { bottomMargin = dp(ctx, 8) })
+        quick.addView(dueTile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
         val dueRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
         quickPills.forEachIndexed { i, (_, qd, v) ->
             v.setOnClickListener { due = if (due == qd) null else qd; calendar.visibility = View.GONE; refreshDue() }
-            dueRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 5) })
+            dueRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { if (i > 0) leftMargin = dp(ctx, 5) })
         }
         quick.addView(dueRow)
         quick.addView(calendar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
@@ -1165,13 +1167,45 @@ object CallOverlay {
             }
             vehiclePill.apply {
                 gravity = Gravity.CENTER; textSize = 15f; setTextColor(pal.onTonal); background = rounded(ctx, pal.surface, 8, pal.outline)
-                setOnClickListener { vehicleSel = if ((vehicleSel ?: defV) == pl.motak.zamowienia.data.DeliveryCar.SMALL) pl.motak.zamowienia.data.DeliveryCar.LARGE else pl.motak.zamowienia.data.DeliveryCar.SMALL; refreshVeh() }
+                setOnClickListener { vehicleSel = if ((vehicleSel ?: defV) == pl.motak.zamowienia.data.DeliveryCar.SMALL) pl.motak.zamowienia.data.DeliveryCar.LARGE else pl.motak.zamowienia.data.DeliveryCar.SMALL; refreshVeh(); refreshProposal() }
             }
             quick.addView(label("Dostawa, zł")); quick.addView(deliveryField, fieldLp())
             quick.addView(vehiclePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 4) })
             quick.addView(warnView)
+            quick.addView(proposalView)
+            quick.addView(insertBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 40)).apply { bottomMargin = dp(ctx, 8) })
+            refreshProposal = {
+                val km = overlayKm
+                if (km == null) {
+                    overlayFee = null
+                    distView.visibility = View.GONE
+                    proposalView.visibility = View.GONE
+                    insertBtn.visibility = View.GONE
+                } else {
+                    val sel = vehicleSel ?: defV
+                    val car = pl.motak.zamowienia.data.Dojazd.feeCar(pl.motak.zamowienia.data.Capacity.mpOf(currentTitle()), sel)
+                    val fee = pl.motak.zamowienia.data.Dojazd.feeFor(km, pl.motak.zamowienia.data.Dojazd.parseTiers(distPrefs.distTiersFor(car)))
+                    overlayFee = fee
+                    distView.text = "📍 " + pl.motak.zamowienia.data.Dojazd.chipText(km, overlayApprox, fee)
+                    distView.visibility = View.VISIBLE
+                    val label = pl.motak.zamowienia.data.Dojazd.proposalLabel(fee, car, km)
+                    if (label != null) {
+                        proposalView.text = label
+                        proposalView.visibility = View.VISIBLE
+                        insertBtn.visibility = View.VISIBLE
+                    } else {
+                        proposalView.visibility = View.GONE
+                        insertBtn.visibility = View.GONE
+                    }
+                }
+            }
+            insertBtn.setOnClickListener {
+                val t = pl.motak.zamowienia.data.Dojazd.deliveryText(overlayFee)
+                if (t.isNotBlank()) deliveryField.setText(t)
+            }
             refreshVeh()
-            val tick = object : Runnable { override fun run() { if (!quick.isAttachedToWindow) return; refreshVeh(); quick.postDelayed(this, 900) } }
+            refreshProposal()
+            val tick = object : Runnable { override fun run() { if (!quick.isAttachedToWindow) return; refreshVeh(); refreshProposal(); quick.postDelayed(this, 900) } }
             quick.post(tick)
         }
         // cena orientacyjna (ilość × cena z Ustawień) z przyciskiem wstawienia do pola Cena
@@ -1349,7 +1383,7 @@ object CallOverlay {
                 val order = Order(
                     title = t,
                     notes = NotesFields.applyPayMode("", NotesFields.withAddress(
-                        NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm,
+                        NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm?.let { pl.motak.zamowienia.data.Dojazd.kmInt(it) },
                             docKind?.let { k -> pl.motak.zamowienia.data.DocInfo(k, pl.motak.zamowienia.data.Nip.digits(nipField.text.toString()).takeIf { it.isNotEmpty() }, firmaField.text.toString().trim().ifEmpty { null }) },
                             delivery = deliveryField.text.toString().takeIf { it.isNotBlank() },
                             vehicle = vehicleSel ?: (pl.motak.zamowienia.data.DeliveryCar.of(pl.motak.zamowienia.data.Prefs(ctx).defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL).takeIf { deliveryField.text.toString().isNotBlank() }, vipDesc = vipDescField.text.toString(), vipColor = vipColorSel, note = orderNoteField.text.toString()), addrText), payMode),

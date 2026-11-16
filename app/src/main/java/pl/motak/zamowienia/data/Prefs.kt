@@ -161,6 +161,16 @@ class Prefs(context: Context) {
     var distTiers: String
         get() = sp.getString("distTiers", null) ?: Dojazd.encodeTiers(Dojazd.DEFAULT_TIERS)
         set(v) = sp.edit().putString("distTiers", v).apply()
+    var distTiersSmall: String
+        get() = sp.getString("distTiersSmall", null) ?: distTiers
+        set(v) = sp.edit().putString("distTiersSmall", v).apply()
+    var distTiersLarge: String
+        get() = sp.getString("distTiersLarge", null) ?: distTiers
+        set(v) = sp.edit().putString("distTiersLarge", v).apply()
+    fun distTiersFor(car: DeliveryCar): String = when (car) {
+        DeliveryCar.SMALL -> distTiersSmall
+        DeliveryCar.LARGE -> distTiersLarge
+    }
     /** Domyślne auto do dostaw: "male" (do 5 mp) albo "duze" (do 10 mp). */
     var defaultVehicle: String
         get() = sp.getString("defaultVehicle", "male") ?: "male"

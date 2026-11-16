@@ -1,6 +1,11 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+Przygotowane (wersja przy kompilacji)
+• Termin: większy kafel (ok. 80 dp) w formularzu i panelu połączenia – zawsze tło i obramowanie 2 dp w kolorze akcentu, większa etykieta i data, dopisek „dotknij, aby wybrać”, pigułki 48 dp. W panelu usunięta zdublowana etykieta „Termin” nad kafelkiem.
+• Dojazd: osobne progi dopłat dla małego (do 5 mp) i dużego (do 10 mp) auta w Ustawieniach. Obie tabele startują z dotychczasowych stawek użytkownika (albo domyślnych 15/0, 20/50, 30/100). Ponad 10 mp: dotychczasowe ostrzeżenie, propozycja według dużego auta.
+• Dostawa: kwota nie wpisuje się sama. Pod polem propozycja (np. „Proponowana dopłata: 50 zł (małe auto, ok. 18 km)”) i przycisk „Wstaw”; można zmienić ręcznie. Edycja istniejącego zamówienia nie nadpisuje zapisanej kwoty. Powyżej ostatniego progu – wpis ręczny, bez propozycji.
+
 v1.80 (versionCode 81)
 • Palety: zamiast osobnej listy stanów liczby dostępnych sztuk na przyciskach długości, Suche/Mokre, Ze ścinkami oraz wyboru gatunków. Te same availableForForm/tileLabel co w głównym formularzu; odświeżanie po zmianie wyboru i synchronizacji.
 

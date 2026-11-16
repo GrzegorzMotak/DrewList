@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -70,9 +71,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.motak.zamowienia.call.Format
 import pl.motak.zamowienia.data.Order
@@ -259,13 +262,12 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val dojPrefs = remember { pl.motak.zamowienia.data.Prefs(ctx) }
     var dist by remember { mutableStateOf<pl.motak.zamowienia.data.DistResult?>(null) }
-    var surchargeDone by remember { mutableStateOf(false) }
     var loadedAddress by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(ready) { if (ready && loadedAddress == null) loadedAddress = form.address }
     LaunchedEffect(form.address, ready) {
         if (!ready) return@LaunchedEffect
         val a = form.address.trim()
-        dist = null; surchargeDone = false
+        dist = null
         if (a != loadedAddress?.trim()) form.km = null
         if (a.length < 6) return@LaunchedEffect
         kotlinx.coroutines.delay(900)
@@ -274,15 +276,10 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         dist = r
         if (r != null) form.km = pl.motak.zamowienia.data.Dojazd.kmInt(r.km)
     }
-    var autoDelivery by remember { mutableStateOf<String?>(null) }
     val defVehicle = remember { pl.motak.zamowienia.data.DeliveryCar.of(dojPrefs.defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL }
-    val distFee = dist?.let { pl.motak.zamowienia.data.Dojazd.feeFor(it.km, pl.motak.zamowienia.data.Dojazd.parseTiers(dojPrefs.distTiers)) }
-    // dostawa: kwota z progu dopłaty wpisuje się sama, dopóki użytkownik jej nie zmieni ręcznie
-    LaunchedEffect(distFee, ready) {
-        if (!ready) return@LaunchedEffect
-        val t = pl.motak.zamowienia.data.Dojazd.deliveryText(distFee)
-        if (distFee != null && (form.delivery.isBlank() || form.delivery == autoDelivery)) { form.delivery = t; autoDelivery = t.ifBlank { null } }
-    }
+    val feeCar = pl.motak.zamowienia.data.Dojazd.feeCar(Capacity.mpOf(form.title), form.vehicle ?: defVehicle)
+    val distFee = dist?.let { pl.motak.zamowienia.data.Dojazd.feeFor(it.km, pl.motak.zamowienia.data.Dojazd.parseTiers(dojPrefs.distTiersFor(feeCar))) }
+    val deliveryProposal = dist?.let { pl.motak.zamowienia.data.Dojazd.proposalLabel(distFee, feeCar, it.km) }
     // stały klient: karta historii / ostrzeżenie (bez auto-uzupełniania zamówienia – usunięte w v1.66)
     var client by remember { mutableStateOf<ClientSuggestion?>(null) }
     var autoClientFor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -361,16 +358,9 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         client = client,
         allOrders = allOpen, excludeId = id, onToggleWorkingDay = { vm.toggleWorkingDay(it) },
         distText = dist?.let { d -> pl.motak.zamowienia.data.Dojazd.chipText(d.km, d.approx, distFee!!) },
-        canAddSurcharge = false,
+        deliveryProposal = deliveryProposal,
+        onInsertDelivery = { form.delivery = pl.motak.zamowienia.data.Dojazd.deliveryText(distFee) },
         defaultVehicle = defVehicle, vehicleWarn = remember { dojPrefs.vehicleWarn },
-        onAddSurcharge = {
-            (distFee as? pl.motak.zamowienia.data.Fee.Surcharge)?.let { f ->
-                val def = pl.motak.zamowienia.data.Dojazd.defaultTotal(form.title, pl.motak.zamowienia.data.Prices.from(dojPrefs))
-                val np = pl.motak.zamowienia.data.Dojazd.applySurcharge(form.price, def, f.amount)
-                if (np != null) form.price = np else form.notes = (form.notes.trim() + "\n" + pl.motak.zamowienia.data.Dojazd.surchargeNote(f.amount)).trim()
-                surchargeDone = true
-            }
-        },
         ready = ready,
         form = form,
         prefs = p,
@@ -433,6 +423,7 @@ fun EditOrderContent(
     createdText: String? = null, completedText: String? = null,
     client: ClientSuggestion? = null,
     distText: String? = null, canAddSurcharge: Boolean = false, onAddSurcharge: () -> Unit = {},
+    deliveryProposal: String? = null, onInsertDelivery: () -> Unit = {},
     defaultVehicle: pl.motak.zamowienia.data.DeliveryCar = pl.motak.zamowienia.data.DeliveryCar.SMALL, vehicleWarn: Boolean = true,
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
     addressSuggestions: List<String> = emptyList(),
@@ -774,7 +765,7 @@ fun EditOrderContent(
             OutlinedTextField(
                 form.delivery, { form.delivery = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
                 label = { Text("Dostawa, zł") },
-                placeholder = { Text("np. 50 – wypełnia się z odległości, można zmienić") },
+                placeholder = { Text("wpisz albo wstaw propozycję") },
                 supportingText = { Text("Doliczana do kwoty zamówienia i rozliczenia; na kafelku jako +dostawa") },
                 singleLine = true, shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -787,6 +778,12 @@ fun EditOrderContent(
             }
             if (vehicleWarn) pl.motak.zamowienia.data.DeliveryCar.warning(Capacity.mpOf(form.title), vSel)?.let {
                 Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            if (deliveryProposal != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(deliveryProposal, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.TextButton(onClick = onInsertDelivery) { Text("Wstaw") }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 val vipCol = androidx.compose.ui.graphics.Color(form.vipColor.argb)
@@ -972,7 +969,7 @@ fun EditOrderContent(
     }
 }
 
-/** Termin: duży kafel „Wybierz datę” (pokazuje wybraną datę) + szybkie wybory Dziś / Jutro / +tydzień / +2 tygodnie / +miesiąc. */
+/** Termin: wyraźny kafel „Wybierz datę” (ok. 80 dp, zawsze tło i obramowanie akcentu) + szybkie wybory Dziś / Jutro / +tydzień / +2 tygodnie / +miesiąc. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DueChips(due: String?, onSet: (String?) -> Unit, onPick: () -> Unit) {
@@ -982,24 +979,32 @@ fun DueChips(due: String?, onSet: (String?) -> Unit, onPick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Surface(
         onClick = onPick, shape = shape,
-        color = if (date != null) pc(p.accentSoft) else pc(p.glass),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (date != null) pc(p.accentBorder) else pc(p.glassBorder)),
-        modifier = Modifier.fillMaxWidth().height(60.dp),
+        color = pc(p.accentSoft),
+        border = androidx.compose.foundation.BorderStroke(2.dp, pc(p.accentBorder)),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.DateRange, null, tint = if (date != null) pc(p.accentText) else MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.DateRange, null, Modifier.size(30.dp), tint = pc(p.accentText))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Termin", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(date?.let { DateLabels.long(it) } ?: "Wybierz datę", style = MaterialTheme.typography.titleMedium,
-                    color = if (date != null) pc(p.accentText) else MaterialTheme.colorScheme.onSurface)
+                Text("Termin", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    date?.let { DateLabels.long(it) } ?: "Wybierz datę",
+                    fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = pc(p.accentText),
+                )
+                if (date == null) Text("dotknij, aby wybrać", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (date != null) IconButton(onClick = { onSet(null) }) { Icon(Icons.Default.Close, "Usuń termin") }
         }
     }
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DateLabels.quick(today).forEach { (label, d) ->
-            FilterChip(selected = date == d, onClick = { onSet(if (date == d) null else Format.dueToRfc(d)) }, label = { Text(label) })
+            FilterChip(
+                selected = date == d,
+                onClick = { onSet(if (date == d) null else Format.dueToRfc(d)) },
+                label = { Text(label) },
+                modifier = Modifier.height(48.dp),
+            )
         }
     }
 }
