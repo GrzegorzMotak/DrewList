@@ -590,6 +590,20 @@ object CallOverlay {
             text = t; textSize = 12.5f; setTextColor(pal.sub)
             setPadding(dp(ctx, 2), dp(ctx, 4), 0, dp(ctx, 4))
         }
+
+        /** Ilość palet: rząd 1–4, pod spodem pole „Inne” (nie 5 ciasnych kolumn). */
+        fun palQtyPicker(): Triple<LinearLayout, () -> String, (String) -> Unit> {
+            val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            val (row, get, set) = choiceRow(TitleParts.PAL_QTY)
+            // choiceRow kładzie 1–4 i Inne w jednym rzędzie — rozdziel: przyciski i pole „Inne” jeden pod drugim.
+            val field = row.getChildAt(row.childCount - 1)
+            row.removeView(field)
+            box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val inneLabel = label("Inne (szt.)")
+            box.addView(inneLabel)
+            box.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)).apply { bottomMargin = dp(ctx, 8) })
+            return Triple(box, get, set)
+        }
         fun input(hintText: String, type: Int, multi: Boolean = false) = EditText(ctx).apply {
             hint = hintText
             setHintTextColor(pal.sub)
@@ -654,7 +668,7 @@ object CallOverlay {
         gDrewno.addView(splitRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
         // Palety: ilość 1–4 + Inne, pod spodem Suche/Mokre, potem dostępne rodzaje/długości
         gPal.addView(label("Ilość palet"))
-        val (palQtyRow, palQtyValue, palQtySet) = choiceRow(TitleParts.PAL_QTY)
+        val (palQtyRow, palQtyValue, palQtySet) = palQtyPicker()
         gPal.addView(palQtyRow)
         gPal.addView(label("Rodzaj"))
         var dry = "suche"
@@ -966,9 +980,16 @@ object CallOverlay {
         }
         fun refreshDue() {
             val d = due
-            dueTile.background = rounded(ctx, pal.accentSoft, 14, pal.accentBorder, 2f)
+            val gold = pl.motak.zamowienia.ui.DueMark.GOLD.toInt()
+            val bg = android.graphics.Color.argb(
+                255,
+                ((android.graphics.Color.red(pal.sheet) * 0.80 + 0xD4 * 0.20).toInt()).coerceIn(0, 255),
+                ((android.graphics.Color.green(pal.sheet) * 0.80 + 0xA0 * 0.20).toInt()).coerceIn(0, 255),
+                ((android.graphics.Color.blue(pal.sheet) * 0.80 + 0x17 * 0.20).toInt()).coerceIn(0, 255),
+            )
+            dueTile.background = rounded(ctx, bg, 14, gold, pl.motak.zamowienia.ui.DueMark.BORDER_DP)
             dueText.text = d?.let { "📅  " + pl.motak.zamowienia.ui.DateLabels.long(it) } ?: "📅  Wybierz datę"
-            dueText.setTextColor(pal.accentText)
+            dueText.setTextColor(if (pal.dark) pl.motak.zamowienia.ui.DueMark.GOLD_TEXT_DARK.toInt() else pl.motak.zamowienia.ui.DueMark.GOLD_TEXT.toInt())
             dueHint.visibility = if (d != null) View.GONE else View.VISIBLE
             quickPills.forEach { (_, qd, v) ->
                 val on = d == qd
@@ -1025,6 +1046,15 @@ object CallOverlay {
             if (sig == palletTypeSignature) return
             palletTypeSignature = sig
             palletTypeChoices.removeAllViews()
+            if (choices.isEmpty()) {
+                palletTypeChoices.addView(TextView(ctx).apply {
+                    text = "Brak stanu"
+                    textSize = 15f
+                    setTextColor(pal.sub)
+                    setPadding(dp(ctx, 2), dp(ctx, 4), 0, dp(ctx, 8))
+                })
+                return
+            }
             choices.forEach { ch ->
                 val sel = currentId?.key == ch.id.key
                 val button = pill(ctx, "", if (sel) pal.primary else pal.surface, if (sel) pal.onPrimary else pal.onTonal)

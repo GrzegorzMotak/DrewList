@@ -529,14 +529,7 @@ fun EditOrderContent(
                 height = 48.dp,
             )
             if (form.assortment == Assortment.PALETY) {
-                Text("Ilość palet", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val palQuick = form.palQty in TitleParts.PAL_QTY
-                ChoiceRowWithField(
-                    TitleParts.PAL_QTY, if (palQuick) form.palQty else "", if (palQuick) "" else form.palQty, "szt.",
-                    onSelect = { form.palQty = it },
-                    onCustom = { v -> form.palQty = v.filter { c -> c.isDigit() || c == ',' || c == '.' } },
-                    height = 48.dp,
-                )
+                PalletQtyPicker(form.palQty) { form.palQty = it }
             }
             if (form.assortment == Assortment.INNE) {
                 OutlinedTextField(
@@ -603,8 +596,10 @@ fun EditOrderContent(
                 val palChoices = remember(warehouseAvail, wet, currentId) {
                     pl.motak.zamowienia.data.Warehouse.palletChoices(warehouseAvail.orEmpty(), wet, currentId)
                 }
-                if (palChoices.isNotEmpty()) {
-                    Text("Dostępne w magazynie", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Dostępne w magazynie", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (palChoices.isEmpty()) {
+                    Text("Brak stanu", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         palChoices.forEach { ch ->
                             val sel = currentId?.key == ch.id.key
@@ -946,7 +941,44 @@ fun EditOrderContent(
     }
 }
 
-/** Termin: wyraźny kafel „Wybierz datę” (ok. 80 dp, zawsze tło i obramowanie akcentu) + szybkie wybory Dziś / Jutro / +tydzień / +2 tygodnie / +miesiąc. */
+/** Ilość palet: duży szybki wybór 1–4, pod spodem pole „Inne”. */
+@Composable
+fun PalletQtyPicker(qty: String, onQty: (String) -> Unit) {
+    val quick = TitleParts.PAL_QTY
+    val isQuick = qty in quick
+    Text("Ilość palet", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Szybki wybór", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        quick.forEach { opt ->
+            val sel = isQuick && qty == opt
+            val bg = if (sel) pc(LocalAppPalette.current.accent) else pc(LocalAppPalette.current.glass)
+            val fg = if (sel) pc(LocalAppPalette.current.onAccent) else MaterialTheme.colorScheme.onSurface
+            Surface(
+                onClick = { onQty(opt) },
+                shape = RoundedCornerShape(11.dp), color = bg, contentColor = fg,
+                border = if (sel) null else androidx.compose.foundation.BorderStroke(1.dp, pc(LocalAppPalette.current.glassBorder)),
+                modifier = Modifier.weight(1f).height(52.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(opt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+    OutlinedTextField(
+        value = if (isQuick) "" else qty,
+        onValueChange = { v -> onQty(v.filter { c -> c.isDigit() || c == ',' || c == '.' }) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Inne") },
+        placeholder = { Text("np. 6") },
+        suffix = { if (!isQuick && qty.isNotBlank()) Text("szt.") },
+        singleLine = true,
+        shape = MaterialTheme.shapes.small,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
+}
+
+/** Termin: wyraźny kafel „Wybierz datę” (ok. 80 dp, zawsze złote obramowanie 3 dp) + szybkie wybory Dziś / Jutro / +tydzień / +2 tygodnie / +miesiąc. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DueChips(due: String?, onSet: (String?) -> Unit, onPick: () -> Unit) {
@@ -954,20 +986,22 @@ fun DueChips(due: String?, onSet: (String?) -> Unit, onPick: () -> Unit) {
     val date = Format.dueDate(due)
     val p = LocalAppPalette.current
     val shape = RoundedCornerShape(14.dp)
+    val gold = androidx.compose.ui.graphics.Color(DueMark.GOLD)
+    val goldFill = androidx.compose.ui.graphics.Color(DueMark.GOLD_SOFT)
     Surface(
         onClick = onPick, shape = shape,
-        color = pc(p.accentSoft),
-        border = androidx.compose.foundation.BorderStroke(2.dp, pc(p.accentBorder)),
+        color = goldFill,
+        border = androidx.compose.foundation.BorderStroke(DueMark.BORDER_DP.dp, gold),
         modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.DateRange, null, Modifier.size(30.dp), tint = pc(p.accentText))
+            Icon(Icons.Default.DateRange, null, Modifier.size(30.dp), tint = gold)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Termin", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     date?.let { DateLabels.long(it) } ?: "Wybierz datę",
-                    fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = pc(p.accentText),
+                    fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color(if (p.dark) DueMark.GOLD_TEXT_DARK else DueMark.GOLD_TEXT),
                 )
                 if (date == null) Text("dotknij, aby wybrać", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -984,6 +1018,15 @@ fun DueChips(due: String?, onSet: (String?) -> Unit, onPick: () -> Unit) {
             )
         }
     }
+}
+
+/** Stałe złote obramowanie kafelka terminu — niezależne od motywu i stylu klasycznego. */
+object DueMark {
+    const val GOLD = 0xFFD4A017
+    const val GOLD_SOFT = 0x33D4A017
+    const val GOLD_TEXT = 0xFF8A5A00
+    const val GOLD_TEXT_DARK = 0xFFF3D37A
+    const val BORDER_DP = 3f
 }
 
 /** Etykiety dat (PL) i szybkie wybory terminu – wspólne dla aplikacji i nakładki. */
