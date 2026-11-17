@@ -97,4 +97,66 @@ class PalletCounterLabelsTest {
         assertEquals(5.0, avail[b(PalType.MOKRE_SCINKI)]!!, 1e-9)
         assertEquals(4.0, avail[StockId.wood("olcha", wet = true)]!!, 1e-9)
     }
+
+    @Test fun palletChoicesOnlyStockForSelectedDryness() {
+        val olcha = StockId.wood("olcha", wet = false)
+        val olchaWet = StockId.wood("olcha", wet = true)
+        val avail = mapOf(
+            b(PalType.P25) to 23.0,
+            b(PalType.P33) to 0.0,
+            b(PalType.SCINKI) to 5.0,
+            b(PalType.MOKRE25) to 8.0,
+            olcha to 4.0,
+            olchaWet to 2.0,
+        )
+        val dry = Warehouse.palletChoices(avail, wet = false)
+        assertEquals(listOf("25 cm", "33 cm", "Ścinki", "Olcha"), dry.map { it.label })
+        assertEquals(23.0, dry[0].free, 1e-9)
+        assertTrue(dry[1].exhausted)
+        assertFalse(dry[0].exhausted)
+        assertEquals("25cm", dry[0].length)
+        assertEquals("", dry[3].length)
+        assertEquals("olcha", dry[3].woodKind)
+        assertTrue(dry[2].scinki)
+        assertTrue(dry.none { it.wet })
+        val wet = Warehouse.palletChoices(avail, wet = true)
+        assertEquals(listOf("25 cm", "Olcha"), wet.map { it.label })
+        assertTrue(wet.all { it.wet })
+        assertEquals(8.0, wet[0].free, 1e-9)
+        // brak wpisanego stanu (null) nie wchodzi na listę
+        assertTrue(wet.none { it.label == "33 cm" || it.label == "Ścinki" })
+    }
+
+    @Test fun palletChoicesKeepsCurrentEvenWithoutStock() {
+        val avail = mapOf(b(PalType.P25) to 10.0)
+        val cur = b(PalType.P33)
+        val list = Warehouse.palletChoices(avail, wet = false, current = cur)
+        assertEquals(listOf("25 cm", "33 cm"), list.map { it.label })
+        assertEquals(0.0, list[1].free, 1e-9)
+        assertTrue(list[1].exhausted)
+    }
+
+    @Test fun palletChoiceTitleStaysCompatible() {
+        fun title(ch: PalletChoice, qty: String = "3") = OrderTitle(
+            Assortment.PALETY, length = ch.length, palQty = qty,
+            dry = if (ch.wet) "mokre" else "suche", woodKind = ch.woodKind, palScinki = ch.scinki,
+        ).title
+        val p25 = PalletChoice.of(b(PalType.P25), 23.0)
+        assertEquals("3pal 25cm suche", title(p25))
+        assertEquals(b(PalType.P25), Warehouse.stockId(title(p25)))
+        val mokre = PalletChoice.of(b(PalType.MOKRE33), 2.0)
+        assertEquals("3pal 33cm mokre", title(mokre))
+        assertEquals(b(PalType.MOKRE33), Warehouse.stockId(title(mokre)))
+        val sc = PalletChoice.of(b(PalType.SCINKI), 1.0)
+        assertTrue(title(sc).contains("ścinki") || title(sc).contains("scinki"))
+        assertEquals(b(PalType.SCINKI), Warehouse.stockId(title(sc)))
+        val wood = PalletChoice.of(StockId.wood("olcha"), 4.0)
+        assertEquals("3pal olcha", title(wood))
+        assertEquals(StockId.wood("olcha"), Warehouse.stockId(title(wood)))
+        val woodWet = PalletChoice.of(StockId.wood("olcha", wet = true), 2.0)
+        assertEquals("3pal olcha mokre", title(woodWet))
+        assertEquals(StockId.wood("olcha", wet = true), Warehouse.stockId(title(woodWet)))
+        assertEquals(listOf("1", "2", "3", "4"), TitleParts.PAL_QTY)
+        assertFalse("5" in TitleParts.PAL_QTY)
+    }
 }

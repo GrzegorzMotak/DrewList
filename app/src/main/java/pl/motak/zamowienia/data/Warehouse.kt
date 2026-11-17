@@ -117,6 +117,34 @@ data class StockRow(
     val free: Double? get() = if (since <= 0) null else (available - (ordered - deductedOpen)).coerceAtLeast(0.0)
 }
 
+/** Pozycja do przycisku w formularzu palet (długość, ścinki albo gatunek). */
+data class PalletChoice(
+    val id: StockId,
+    val label: String,
+    val free: Double,
+    val length: String = "",
+    val woodKind: String = "",
+    val scinki: Boolean = false,
+    val wet: Boolean = false,
+) {
+    /** Brak wolnych sztuk – przycisk szary, nadal można wybrać. */
+    val exhausted: Boolean get() = free <= 0.0
+    companion object {
+        fun of(id: StockId, free: Double): PalletChoice {
+            val (label, length, wood, scinki) = when (id) {
+                is StockId.Builtin -> when (id.type) {
+                    PalType.P25, PalType.MOKRE25 -> Quad("25 cm", "25cm", "", false)
+                    PalType.P33, PalType.MOKRE33 -> Quad("33 cm", "33cm", "", false)
+                    PalType.SCINKI, PalType.MOKRE_SCINKI -> Quad("Ścinki", "", "", true)
+                }
+                is StockId.Wood -> Quad(StockId.Wood.title(id.name), "", id.name, false)
+            }
+            return PalletChoice(id, label, free, length, wood, scinki, id.isWet)
+        }
+        private data class Quad(val a: String, val b: String, val c: String, val d: Boolean)
+    }
+}
+
 /**
  * Magazyn: suche 25/33, mokre 25/33, ścinki, gatunki mokre→suche.
  * Stan LICZONY: wpisany stan − palety z zamówień dodanych po wpisaniu stanu.
@@ -254,6 +282,27 @@ object Warehouse {
     const val LOW = 5.0
     fun tileLabel(available: Double?): String = available?.let { "${fmt(it)} szt." } ?: "— szt."
     fun fmt(v: Double): String = Stats.fmtNum(v)
+
+    /**
+     * Opcje do przycisków w formularzu palet po wyborze Suche/Mokre:
+     * długości 25/33, ścinki i gatunki z wpisanym stanem, z liczbą wolnych sztuk.
+     * [current] – aktualny wybór (np. przy edycji), pokazywany nawet bez stanu w magazynie.
+     */
+    fun palletChoices(avail: Map<StockId, Double?>, wet: Boolean, current: StockId? = null): List<PalletChoice> {
+        val builtins = if (wet) listOf(PalType.MOKRE25, PalType.MOKRE33, PalType.MOKRE_SCINKI)
+            else listOf(PalType.P25, PalType.P33, PalType.SCINKI)
+        val woods = avail.keys.filterIsInstance<StockId.Wood>().filter { it.wet == wet }.sortedBy { it.norm }
+        val ordered: List<StockId> = builtins.map { StockId.builtin(it) } + woods
+        val out = LinkedHashMap<String, PalletChoice>()
+        fun add(id: StockId, free: Double) { out[id.key] = PalletChoice.of(id, free) }
+        for (id in ordered) {
+            val v = avail[id]
+            if (v == null && current?.key != id.key) continue
+            add(id, v ?: 0.0)
+        }
+        if (current != null && current.isWet == wet && current.key !in out) add(current, avail[current] ?: 0.0)
+        return out.values.toList()
+    }
 
     /**
      * Podsumowanie Magazynu (v1.76): tylko asortymenty z wpisanym stanem i dostępne > 0.

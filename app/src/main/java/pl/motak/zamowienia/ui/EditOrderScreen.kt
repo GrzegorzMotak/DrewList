@@ -71,6 +71,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -527,11 +528,16 @@ fun EditOrderContent(
                 onCustom = { v -> form.amountCustom = v; form.amountChoice = if (v.isBlank()) "" else TitleParts.OTHER },
                 height = 48.dp,
             )
-            if (form.assortment == Assortment.PALETY) OutlinedTextField(
-                form.palQty, { form.palQty = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
-                label = { Text("Ilość palet (szt.)") }, singleLine = true, shape = MaterialTheme.shapes.small,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            )
+            if (form.assortment == Assortment.PALETY) {
+                Text("Ilość palet", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val palQuick = form.palQty in TitleParts.PAL_QTY
+                ChoiceRowWithField(
+                    TitleParts.PAL_QTY, if (palQuick) form.palQty else "", if (palQuick) "" else form.palQty, "szt.",
+                    onSelect = { form.palQty = it },
+                    onCustom = { v -> form.palQty = v.filter { c -> c.isDigit() || c == ',' || c == '.' } },
+                    height = 48.dp,
+                )
+            }
             if (form.assortment == Assortment.INNE) {
                 OutlinedTextField(
                     form.innerDesc, { form.innerDesc = it }, Modifier.fillMaxWidth(),
@@ -545,7 +551,6 @@ fun EditOrderContent(
                         singleLine = true, shape = MaterialTheme.shapes.small)
                 }
             }
-            val palTiles = form.assortment == Assortment.PALETY && warehouseAvail != null
             val whRed = MaterialTheme.colorScheme.error
             val whColor: (Double?) -> androidx.compose.ui.graphics.Color? = { a ->
                 when (a?.let { pl.motak.zamowienia.data.Warehouse.level(it) }) {
@@ -554,63 +559,12 @@ fun EditOrderContent(
                     else -> null
                 }
             }
-            fun whBuiltin(t: pl.motak.zamowienia.data.PalType): Double? =
-                warehouseAvail?.get(pl.motak.zamowienia.data.StockId.builtin(t))
-            val woodAvail = remember(warehouseAvail) {
-                warehouseAvail?.entries?.mapNotNull { (k, v) ->
-                    if (k is pl.motak.zamowienia.data.StockId.Wood && v != null) k to v else null
-                }.orEmpty().sortedWith(compareBy({ it.first.norm }, { !it.first.wet }))
-            }
-            // v1.76: chipy Magazyn tylko w formularzu palet (nie w drewnie mp)
-            if (form.assortment == Assortment.PALETY && woodAvail.isNotEmpty()) {
-                Text("Drewno na paletach (magazyn):", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    woodAvail.forEach { (w, a) ->
-                        val sameWood = form.assortment == Assortment.PALETY &&
-                            pl.motak.zamowienia.data.StockId.Wood.normalize(form.woodKind) == w.norm
-                        val sel = sameWood && ((w.wet && form.dry == "mokre") || (!w.wet && form.dry != "mokre"))
-                        val c = whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant
-                        androidx.compose.material3.FilterChip(
-                            selected = sel,
-                            onClick = {
-                                if (sel) {
-                                    form.woodKind = ""
-                                    form.dry = "suche"
-                                } else {
-                                    form.assortment = Assortment.PALETY
-                                    form.woodKind = w.name
-                                    form.dry = if (w.wet) "mokre" else "suche"
-                                    form.lengthChoice = ""; form.lengthCustom = ""
-                                    form.palScinki = false
-                                    form.fine = false; form.coarse = false
-                                    if (form.palQty.isBlank()) form.palQty = "1"
-                                }
-                            },
-                            label = { Text(w.short.replaceFirstChar { it.uppercase() }) },
-                            trailingIcon = {
-                                Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
-                                    Text(pl.motak.zamowienia.data.Warehouse.tileLabel(a), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c)
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-            // długość: ukryta gdy wybrany własny gatunek (tytuł „Npal olcha”)
-            if ((form.assortment == Assortment.DREWNO || form.assortment == Assortment.PALETY) && form.woodKind.isBlank()) ChoiceRowWithField(
+            // długość drewna (mp); palety mają własną listę po Suche/Mokre
+            if (form.assortment == Assortment.DREWNO) ChoiceRowWithField(
                 TitleParts.LENGTHS, form.lengthChoice, if (form.lengthChoice == TitleParts.OTHER) form.lengthCustom else "", "cm",
                 onSelect = { form.lengthChoice = it; form.lengthCustom = ""; form.woodKind = "" },
                 onCustom = { v -> form.lengthCustom = v; form.lengthChoice = if (v.isBlank()) "" else TitleParts.OTHER; if (v.isNotBlank()) form.woodKind = "" },
-                height = if (palTiles) 60.dp else 48.dp,
-                subLabels = if (!palTiles) null else TitleParts.LENGTHS.associateWith { len ->
-                    val t = if (form.dry == "mokre")
-                        pl.motak.zamowienia.data.PalType.wetForLength(len)
-                    else
-                        pl.motak.zamowienia.data.PalType.forLength(len)
-                    val a = t?.let { whBuiltin(it) }
-                    pl.motak.zamowienia.data.Warehouse.tileLabel(a) to whColor(a)
-                },
+                height = 48.dp,
             )
             if (form.assortment == Assortment.DREWNO) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.FilterChip(
@@ -624,45 +578,68 @@ fun EditOrderContent(
                     leadingIcon = if (form.coarse) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
                 )
             }
-            if (form.assortment == Assortment.PALETY && form.woodKind.isBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("suche" to "Suche", "mokre" to "Mokre").forEach { (k, l) ->
-                    val mokreBadge = k == "mokre" && palTiles
-                    androidx.compose.material3.FilterChip(
-                        selected = form.dry == k,
-                        onClick = { form.dry = k; form.woodKind = "" },
-                        label = { Text(l, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        trailingIcon = if (mokreBadge) { {
-                            val wetT = pl.motak.zamowienia.data.PalType.wetForLength(form.length)
-                            val a = wetT?.let { whBuiltin(it) }
-                            val c = whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant
-                            Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
-                                Text(pl.motak.zamowienia.data.Warehouse.tileLabel(a), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c)
-                            }
-                        } } else null,
-                    )
+            if (form.assortment == Assortment.PALETY) {
+                Text("Rodzaj", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("suche" to "Suche", "mokre" to "Mokre").forEach { (k, l) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = form.dry == k,
+                            onClick = {
+                                if (form.dry != k) {
+                                    form.dry = k
+                                    form.woodKind = ""
+                                    form.palScinki = false
+                                    form.lengthChoice = ""; form.lengthCustom = ""
+                                } else form.dry = k
+                            },
+                            label = { Text(l, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
+                            modifier = Modifier.weight(1f).height(48.dp),
+                        )
+                    }
+                }
+                val wet = form.dry == "mokre"
+                val known = warehouseAvail?.keys?.mapNotNull { (it as? pl.motak.zamowienia.data.StockId.Wood)?.norm }?.toSet().orEmpty()
+                val currentId = pl.motak.zamowienia.data.Warehouse.stockId(form.title, known)
+                val palChoices = remember(warehouseAvail, wet, currentId) {
+                    pl.motak.zamowienia.data.Warehouse.palletChoices(warehouseAvail.orEmpty(), wet, currentId)
+                }
+                if (palChoices.isNotEmpty()) {
+                    Text("Dostępne w magazynie", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        palChoices.forEach { ch ->
+                            val sel = currentId?.key == ch.id.key
+                            val c = whColor(ch.free) ?: MaterialTheme.colorScheme.onSurfaceVariant
+                            androidx.compose.material3.FilterChip(
+                                selected = sel,
+                                onClick = {
+                                    if (sel) {
+                                        form.woodKind = ""
+                                        form.palScinki = false
+                                        form.lengthChoice = ""; form.lengthCustom = ""
+                                    } else {
+                                        form.woodKind = ch.woodKind
+                                        form.palScinki = ch.scinki
+                                        form.dry = if (ch.wet) "mokre" else "suche"
+                                        if (ch.length.isNotBlank()) form.setLength(ch.length)
+                                        else { form.lengthChoice = ""; form.lengthCustom = "" }
+                                        form.fine = false; form.coarse = false
+                                        if (form.palQty.isBlank()) form.palQty = "1"
+                                    }
+                                },
+                                enabled = true,
+                                modifier = Modifier.then(if (ch.exhausted && !sel) Modifier.alpha(0.45f) else Modifier),
+                                label = { Text(ch.label) },
+                                trailingIcon = {
+                                    Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
+                                        Text(pl.motak.zamowienia.data.Warehouse.tileLabel(ch.free), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c)
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
-            if (form.assortment == Assortment.PALETY) androidx.compose.material3.FilterChip(
-                selected = form.palScinki, onClick = {
-                    form.palScinki = !form.palScinki
-                    if (form.palScinki) form.woodKind = "" // ścinki mają własny pool; gatunek zostaje w tytule tylko jako dodatek bez stanu drewna
-                },
-                label = { Text("Ze ścinkami") }, modifier = Modifier.fillMaxWidth().height(48.dp),
-                leadingIcon = if (form.palScinki) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
-                trailingIcon = if (palTiles) { {
-                    val scT = if (form.dry.equals("mokre", true))
-                        pl.motak.zamowienia.data.PalType.MOKRE_SCINKI
-                    else pl.motak.zamowienia.data.PalType.SCINKI
-                    val a = whBuiltin(scT)
-                    val c = whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant
-                    Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
-                        Text(pl.motak.zamowienia.data.Warehouse.tileLabel(a), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c)
-                    }
-                } } else null,
-            )
             if (form.assortment == Assortment.PALETY) warehouseHint?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                     color = if (it.startsWith("⚠")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)

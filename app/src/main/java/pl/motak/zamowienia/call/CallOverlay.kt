@@ -652,16 +652,15 @@ object CallOverlay {
         splitRow.addView(finePill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f))
         splitRow.addView(coarsePill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
         gDrewno.addView(splitRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
-        // Palety: ilość sztuk + długość
-        gPal.addView(label("Ilość palet (szt.)"))
-        val palField = input("np. 6", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        gPal.addView(palField, fieldLp())
-        gPal.addView(label("Długość"))
-        val (length2Row, length2Value, length2Set) = choiceRow(TitleParts.LENGTHS)
-        gPal.addView(length2Row)
-        // Palety: Suche / Mokre (dwa przyciski, jeden wybrany)
+        // Palety: ilość 1–4 + Inne, pod spodem Suche/Mokre, potem dostępne rodzaje/długości
+        gPal.addView(label("Ilość palet"))
+        val (palQtyRow, palQtyValue, palQtySet) = choiceRow(TitleParts.PAL_QTY)
+        gPal.addView(palQtyRow)
         gPal.addView(label("Rodzaj"))
         var dry = "suche"
+        var palletLength = ""
+        var palletWoodKind = ""
+        var palletScinki = false
         val dryPills = listOf("suche" to "Suche", "mokre" to "Mokre").map { (k, l) -> k to pill(ctx, l, pal.surface, pal.onTonal) }
         fun refreshDry() = dryPills.forEach { (k, v) ->
             val on = k == dry
@@ -670,25 +669,22 @@ object CallOverlay {
         }
         val dryRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
         dryPills.forEachIndexed { i, (k, v) ->
-            v.setOnClickListener { dry = k; refreshDry(); refreshWarehouseUi() }
-            dryRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 6) })
+            v.setOnClickListener {
+                if (dry != k) {
+                    dry = k
+                    palletWoodKind = ""
+                    palletScinki = false
+                    palletLength = ""
+                }
+                refreshDry(); refreshWarehouseUi()
+            }
+            dryRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { if (i > 0) leftMargin = dp(ctx, 6) })
         }
         refreshDry()
         gPal.addView(dryRow)
-        val palletWood = input("Gatunek (opcjonalnie, np. olcha)", InputType.TYPE_CLASS_TEXT)
-        gPal.addView(palletWood, fieldLp())
-        var palletScinki = false
-        val scinkiToggle = pill(ctx, "Ze ścinkami", pal.surface, pal.onTonal)
-        scinkiToggle.setOnClickListener {
-            palletScinki = !palletScinki
-            if (palletScinki) palletWood.setText("")
-            refreshWarehouseUi()
-        }
-        gPal.addView(scinkiToggle)
-        // Gatunki: wybór + licznik jak chipy magazynu w formularzu głównym, bez listy stanów.
-        val palletWoodChoices = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        gPal.addView(palletWoodChoices)
-        val woodCounterButtons = mutableMapOf<pl.motak.zamowienia.data.StockId.Wood, TextView>()
+        val palletTypeChoices = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        gPal.addView(palletTypeChoices, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
+        var palletTypeSignature: String? = null
 
         // Ścinki: ilość (mp)
         gScinki.addView(label("Ilość ścinek (mp)"))
@@ -705,7 +701,7 @@ object CallOverlay {
         qtyRow.addView(iunitField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
         gInne.addView(qtyRow, fieldLp())
         listOf(gDrewno, gPal, gScinki, gInne).forEach { quick.addView(it) }
-        fields += listOf(palField, descField, iqtyField, iunitField)
+        fields += listOf(descField, iqtyField, iunitField)
         refreshAssortment()
 
         // VIP, cena własna, płatność
@@ -1011,7 +1007,7 @@ object CallOverlay {
         var freeDate: java.time.LocalDate? = null
         fun currentTitle(): String = when (assortment) {
             Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine, coarse = coarse)
-            Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry, woodKind = palletWood.text.toString().trim(), palScinki = palletScinki)
+            Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(palletLength), palQty = palQtyValue(), dry = dry, woodKind = palletWoodKind, palScinki = palletScinki)
             Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
             Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
         }.title
@@ -1021,60 +1017,54 @@ object CallOverlay {
             if (assortment != Assortment.PALETY) return
             val warehouse = pl.motak.zamowienia.data.Warehouse
             val available = warehouse.availableForForm(warehouseOrders, warehouse.load(ctx), null)
-            fun decorate(view: TextView, label: String, count: Double?) {
-                view.text = label + "\n" + warehouse.tileLabel(count)
-                view.isSingleLine = false
-                view.maxLines = 2
-                view.textSize = 13f
-                view.contentDescription = label + ", dostępne " + warehouse.tileLabel(count)
-                // Jak w głównym formularzu: zero/ujemny – czerwony, mało – pomarańczowy; brak danych neutralny.
-                val color = when (count?.let { warehouse.level(it) }) {
-                    2 -> pal.error
-                    1 -> 0xFFE08300.toInt()
-                    else -> null
+            val known = warehouse.knownWoodNorms(warehouse.load(ctx))
+            val titleNowPal = OrderTitle(Assortment.PALETY, length = TitleParts.normalizeLength(palletLength), palQty = palQtyValue().ifBlank { "1" }, dry = dry, woodKind = palletWoodKind, palScinki = palletScinki).title
+            val currentId = warehouse.stockId(titleNowPal, known)
+            val choices = warehouse.palletChoices(available, dry == "mokre", currentId)
+            val sig = dry + "|" + currentId?.key.orEmpty() + "|" + choices.joinToString { it.id.key + ":" + it.free }
+            if (sig == palletTypeSignature) return
+            palletTypeSignature = sig
+            palletTypeChoices.removeAllViews()
+            choices.forEach { ch ->
+                val sel = currentId?.key == ch.id.key
+                val button = pill(ctx, "", if (sel) pal.primary else pal.surface, if (sel) pal.onPrimary else pal.onTonal)
+                val countTxt = warehouse.tileLabel(ch.free)
+                val color = when {
+                    sel -> (if (sel) pal.onPrimary else pal.onTonal)
+                    warehouse.level(ch.free) == 2 -> pal.error
+                    warehouse.level(ch.free) == 1 -> 0xFFE08300.toInt()
+                    else -> pal.onTonal
                 }
-                if (color != null) {
-                    val text = android.text.SpannableString(view.text)
-                    text.setSpan(android.text.style.ForegroundColorSpan(color), label.length, text.length, 0)
-                    view.text = text
+                val line = ch.label + "\n" + countTxt
+                val text = android.text.SpannableString(line)
+                if (!sel && warehouse.level(ch.free) != 0) {
+                    text.setSpan(android.text.style.ForegroundColorSpan(color), ch.label.length, line.length, 0)
                 }
-            }
-            TitleParts.LENGTHS.forEachIndexed { i, len ->
-                val type = if (dry == "mokre") pl.motak.zamowienia.data.PalType.wetForLength(len)
-                    else pl.motak.zamowienia.data.PalType.forLength(len)
-                (length2Row.getChildAt(i) as? TextView)?.let { button ->
-                    decorate(button, len, type?.let { available[pl.motak.zamowienia.data.StockId.builtin(it)] })
-                    button.setTextColor(if (length2Value() == len) pal.onPrimary else pal.onTonal)
-                    button.layoutParams = button.layoutParams.apply { height = dp(ctx, 60) }
-                }
-            }
-            val scType = if (dry == "mokre") pl.motak.zamowienia.data.PalType.MOKRE_SCINKI else pl.motak.zamowienia.data.PalType.SCINKI
-            decorate(scinkiToggle, (if (palletScinki) "✓ " else "") + "Ze ścinkami", available[pl.motak.zamowienia.data.StockId.builtin(scType)])
-            dryPills.forEach { (k, button) ->
-                val type = if (k == "mokre") pl.motak.zamowienia.data.PalType.wetForLength(length2Value()) else pl.motak.zamowienia.data.PalType.forLength(length2Value())
-                decorate(button, if (k == "mokre") "Mokre" else "Suche", type?.let { available[pl.motak.zamowienia.data.StockId.builtin(it)] })
-            }
-            val woods = available.entries.mapNotNull { (id, count) ->
-                if (id is pl.motak.zamowienia.data.StockId.Wood && count != null) id else null
-            }.sortedWith(compareBy({ it.norm }, { !it.wet }))
-            if (woodCounterButtons.keys.toSet() != woods.toSet()) {
-                palletWoodChoices.removeAllViews()
-                woodCounterButtons.clear()
-                woods.forEach { w ->
-                    val button = pill(ctx, w.short, pal.surface, pal.onTonal)
-                    button.setOnClickListener {
-                        dry = if (w.wet) "mokre" else "suche"
-                        palletScinki = false
-                        length2Set("")
-                        palletWood.setText(w.name)
+                button.text = text
+                button.isSingleLine = false
+                button.maxLines = 2
+                button.textSize = 13f
+                button.gravity = Gravity.CENTER
+                button.setTextColor(if (sel) pal.onPrimary else pal.onTonal)
+                button.background = rounded(ctx, if (sel) pal.primary else pal.surface, 8, if (sel) null else pal.outline)
+                button.alpha = if (ch.exhausted && !sel) 0.45f else 1f
+                button.contentDescription = ch.label + ", dostępne " + countTxt
+                button.setOnClickListener {
+                    if (sel) {
+                        palletWoodKind = ""; palletScinki = false; palletLength = ""
+                    } else {
+                        palletWoodKind = ch.woodKind
+                        palletScinki = ch.scinki
+                        palletLength = ch.length
+                        dry = if (ch.wet) "mokre" else "suche"
+                        if (palQtyValue().isBlank()) palQtySet("1")
                         refreshDry()
-                        refreshWarehouseUi()
                     }
-                    woodCounterButtons[w] = button
-                    palletWoodChoices.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)))
+                    palletTypeSignature = null
+                    refreshWarehouseUi()
                 }
+                palletTypeChoices.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 56)).apply { bottomMargin = dp(ctx, 6) })
             }
-            woodCounterButtons.forEach { (w, button) -> decorate(button, w.short.replaceFirstChar { it.uppercase() }, available[w]) }
         }
         refreshWarehouseUi = { refreshPalletStocks() }
         // Room + wersja magazynu po synchronizacji: obserwuj tylko przez czas obecności formularza.
@@ -1322,7 +1312,7 @@ object CallOverlay {
         refreshPay()
         quick.addView(payHead, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)))
         quick.addView(payList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 10) })
-        fields += listOf(palletWood, phoneField, addressField, notesField, warningField, vipDescField, orderNoteField)
+        fields += listOf(phoneField, addressField, notesField, warningField, vipDescField, orderNoteField)
 
         val save = pill(ctx, "Zapisz zamówienie", pal.primary, pal.onPrimary)
         val saveFooter = LinearLayout(ctx).apply {
@@ -1354,7 +1344,7 @@ object CallOverlay {
             if (!save.isEnabled) return@saveAction
             val t = when (assortment) {
                 Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine, coarse = coarse)
-                Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry, woodKind = palletWood.text.toString().trim(), palScinki = palletScinki)
+                Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(palletLength), palQty = palQtyValue(), dry = dry, woodKind = palletWoodKind, palScinki = palletScinki)
                 Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
                 Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
             }.title
