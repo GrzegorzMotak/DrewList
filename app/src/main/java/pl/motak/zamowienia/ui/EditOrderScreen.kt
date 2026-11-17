@@ -600,10 +600,11 @@ fun EditOrderContent(
                 if (palChoices.isEmpty()) {
                     Text("Brak stanu", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
+                    val countFallback = MaterialTheme.colorScheme.onSurfaceVariant
                     PalletStockGrid(
                         choices = palChoices,
                         selectedKey = currentId?.key,
-                        countColor = { a -> whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant },
+                        countColor = { a -> whColor(a) ?: countFallback },
                         onToggle = { ch, sel ->
                             if (sel) {
                                 form.woodKind = ""
