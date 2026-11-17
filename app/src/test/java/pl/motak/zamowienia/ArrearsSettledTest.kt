@@ -8,6 +8,7 @@ import pl.motak.zamowienia.data.ArrearsSettled
 import pl.motak.zamowienia.data.Installments
 import pl.motak.zamowienia.data.NotesFields
 import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.isCancelled
 import pl.motak.zamowienia.data.OrderGroups
 import pl.motak.zamowienia.data.Prices
 import java.time.LocalDate

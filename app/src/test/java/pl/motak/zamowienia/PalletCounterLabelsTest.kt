@@ -28,13 +28,15 @@ class PalletCounterLabelsTest {
         status = if (done) Order.STATUS_DONE else Order.STATUS_OPEN,
     )
     private fun b(t: PalType) = StockId.builtin(t)
+    private fun stock(vararg p: Pair<StockId, StockEntry>): Map<StockId, StockEntry> = mapOf(*p)
+    private fun availMap(vararg p: Pair<StockId, Double>): Map<StockId, Double?> = mapOf(*p)
     private val since = java.time.Instant.parse("2026-11-01T10:00:00Z").toEpochMilli()
     private val before = "2026-10-20T10:00:00Z"
     private val after = "2026-11-02T10:00:00Z"
 
     @Test fun formShowsStockMinusOpenOrdersEvenIfOrderedBeforeStock() {
         // jak w Magazynie: stan 33, zamówione 10 (sprzed wpisania stanu) → na przycisku 23 szt.
-        val stock = mapOf(b(PalType.P33) to StockEntry(33.0, since))
+        val stock = stock(b(PalType.P33) to StockEntry(33.0, since))
         val orders = listOf(o(1, "10pal 33cm", before))
         val avail = Warehouse.availableForForm(orders, stock, null)
         assertEquals(23.0, avail[b(PalType.P33)]!!, 1e-9)
@@ -46,7 +48,7 @@ class PalletCounterLabelsTest {
     }
 
     @Test fun formAlsoSubtractsOpenOrdersAfterStockAndCompletedAfterStock() {
-        val stock = mapOf(b(PalType.P25) to StockEntry(33.0, since))
+        val stock = stock(b(PalType.P25) to StockEntry(33.0, since))
         val orders = listOf(
             o(1, "5pal 25cm", after, done = true),
             o(2, "10pal 25cm", after),
@@ -61,7 +63,7 @@ class PalletCounterLabelsTest {
     }
 
     @Test fun editingOrderAddsItsOwnQtyBack() {
-        val stock = mapOf(b(PalType.P33) to StockEntry(33.0, since))
+        val stock = stock(b(PalType.P33) to StockEntry(33.0, since))
         val mine = o(1, "10pal 33cm", before)
         val other = o(2, "5pal 33cm", before)
         val all = listOf(mine, other)
@@ -73,16 +75,16 @@ class PalletCounterLabelsTest {
     }
 
     @Test fun formAvailabilityNeverNegativeAndNullWithoutStock() {
-        val stock = mapOf(b(PalType.SCINKI) to StockEntry(5.0, since))
+        val stock = stock(b(PalType.SCINKI) to StockEntry(5.0, since))
         val orders = listOf(o(1, "10pal ścinki", before), o(2, "3pal ścinki", after))
         assertEquals(0.0, Warehouse.availableForForm(orders, stock, null)[b(PalType.SCINKI)]!!, 1e-9)
         assertEquals("0 szt.", Warehouse.tileLabel(0.0))
-        assertNull(Warehouse.availableForForm(orders, emptyMap(), null)[b(PalType.SCINKI)])
+        assertNull(Warehouse.availableForForm(orders, emptyMap<StockId, StockEntry>(), null)[b(PalType.SCINKI)])
         assertEquals("— szt.", Warehouse.tileLabel(null))
     }
 
     @Test fun dryWetScinkiAndWoodUseTheSameFreeCount() {
-        val stock = mapOf(
+        val stock = stock(
             b(PalType.MOKRE25) to StockEntry(12.0, since),
             b(PalType.MOKRE_SCINKI) to StockEntry(8.0, since),
             StockId.wood("olcha", wet = true) to StockEntry(6.0, since),
@@ -101,7 +103,7 @@ class PalletCounterLabelsTest {
     @Test fun palletChoicesOnlyStockForSelectedDryness() {
         val olcha = StockId.wood("olcha", wet = false)
         val olchaWet = StockId.wood("olcha", wet = true)
-        val avail = mapOf(
+        val avail = availMap(
             b(PalType.P25) to 23.0,
             b(PalType.P33) to 0.0,
             b(PalType.SCINKI) to 5.0,
@@ -128,7 +130,7 @@ class PalletCounterLabelsTest {
     }
 
     @Test fun palletChoicesKeepsCurrentEvenWithoutStock() {
-        val avail = mapOf(b(PalType.P25) to 10.0)
+        val avail = availMap(b(PalType.P25) to 10.0)
         val cur = b(PalType.P33)
         val list = Warehouse.palletChoices(avail, wet = false, current = cur)
         assertEquals(listOf("25 cm", "33 cm"), list.map { it.label })
