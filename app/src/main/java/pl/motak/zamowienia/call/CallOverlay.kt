@@ -1055,45 +1055,71 @@ object CallOverlay {
                 })
                 return
             }
-            choices.forEach { ch ->
-                val sel = currentId?.key == ch.id.key
-                val button = pill(ctx, "", if (sel) pal.primary else pal.surface, if (sel) pal.onPrimary else pal.onTonal)
-                val countTxt = warehouse.tileLabel(ch.free)
-                val color = when {
-                    sel -> (if (sel) pal.onPrimary else pal.onTonal)
-                    warehouse.level(ch.free) == 2 -> pal.error
-                    warehouse.level(ch.free) == 1 -> 0xFFE08300.toInt()
-                    else -> pal.onTonal
-                }
-                val line = ch.label + "\n" + countTxt
-                val text = android.text.SpannableString(line)
-                if (!sel && warehouse.level(ch.free) != 0) {
-                    text.setSpan(android.text.style.ForegroundColorSpan(color), ch.label.length, line.length, 0)
-                }
-                button.text = text
-                button.isSingleLine = false
-                button.maxLines = 2
-                button.textSize = 13f
-                button.gravity = Gravity.CENTER
-                button.setTextColor(if (sel) pal.onPrimary else pal.onTonal)
-                button.background = rounded(ctx, if (sel) pal.primary else pal.surface, 8, if (sel) null else pal.outline)
-                button.alpha = if (ch.exhausted && !sel) 0.45f else 1f
-                button.contentDescription = ch.label + ", dostępne " + countTxt
-                button.setOnClickListener {
-                    if (sel) {
-                        palletWoodKind = ""; palletScinki = false; palletLength = ""
-                    } else {
-                        palletWoodKind = ch.woodKind
-                        palletScinki = ch.scinki
-                        palletLength = ch.length
-                        dry = if (ch.wet) "mokre" else "suche"
-                        if (palQtyValue().isBlank()) palQtySet("1")
-                        refreshDry()
+            choices.chunked(2).forEach { rowItems ->
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                rowItems.forEachIndexed { i, ch ->
+                    val sel = currentId?.key == ch.id.key
+                    val countTxt = warehouse.tileLabel(ch.free)
+                    val color = when {
+                        sel -> pal.onPrimary
+                        warehouse.level(ch.free) == 2 -> pal.error
+                        warehouse.level(ch.free) == 1 -> 0xFFE08300.toInt()
+                        else -> pal.onTonal
                     }
-                    palletTypeSignature = null
-                    refreshWarehouseUi()
+                    val cell = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = rounded(ctx, if (sel) pal.primary else pal.surface, 11, if (sel) null else pal.outline)
+                        alpha = if (ch.exhausted && !sel) 0.45f else 1f
+                        setPadding(dp(ctx, 10), 0, dp(ctx, 8), 0)
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = ch.label + ", dostępne " + countTxt
+                        setOnClickListener {
+                            if (sel) {
+                                palletWoodKind = ""; palletScinki = false; palletLength = ""
+                            } else {
+                                palletWoodKind = ch.woodKind
+                                palletScinki = ch.scinki
+                                palletLength = ch.length
+                                dry = if (ch.wet) "mokre" else "suche"
+                                if (palQtyValue().isBlank()) palQtySet("1")
+                                refreshDry()
+                            }
+                            palletTypeSignature = null
+                            refreshWarehouseUi()
+                        }
+                    }
+                    cell.addView(TextView(ctx).apply {
+                        text = ch.label
+                        textSize = 17f
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        setTextColor(if (sel) pal.onPrimary else pal.onTonal)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(ctx, 6) })
+                    val countBg = android.graphics.Color.argb(
+                        if (sel) 56 else 46,
+                        android.graphics.Color.red(color),
+                        android.graphics.Color.green(color),
+                        android.graphics.Color.blue(color),
+                    )
+                    cell.addView(TextView(ctx).apply {
+                        text = countTxt
+                        textSize = 15f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(color)
+                        background = rounded(ctx, countBg, 50)
+                        setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3))
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    val lp = if (rowItems.size == 1) {
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 60))
+                    } else {
+                        LinearLayout.LayoutParams(0, dp(ctx, 60), 1f).apply { if (i > 0) leftMargin = dp(ctx, 8) }
+                    }
+                    row.addView(cell, lp)
                 }
-                palletTypeChoices.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 56)).apply { bottomMargin = dp(ctx, 6) })
+                palletTypeChoices.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
             }
         }
         refreshWarehouseUi = { refreshPalletStocks() }

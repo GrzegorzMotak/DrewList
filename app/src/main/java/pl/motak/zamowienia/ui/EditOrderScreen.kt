@@ -600,39 +600,26 @@ fun EditOrderContent(
                 if (palChoices.isEmpty()) {
                     Text("Brak stanu", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        palChoices.forEach { ch ->
-                            val sel = currentId?.key == ch.id.key
-                            val c = whColor(ch.free) ?: MaterialTheme.colorScheme.onSurfaceVariant
-                            androidx.compose.material3.FilterChip(
-                                selected = sel,
-                                onClick = {
-                                    if (sel) {
-                                        form.woodKind = ""
-                                        form.palScinki = false
-                                        form.lengthChoice = ""; form.lengthCustom = ""
-                                    } else {
-                                        form.woodKind = ch.woodKind
-                                        form.palScinki = ch.scinki
-                                        form.dry = if (ch.wet) "mokre" else "suche"
-                                        if (ch.length.isNotBlank()) form.setLength(ch.length)
-                                        else { form.lengthChoice = ""; form.lengthCustom = "" }
-                                        form.fine = false; form.coarse = false
-                                        if (form.palQty.isBlank()) form.palQty = "1"
-                                    }
-                                },
-                                enabled = true,
-                                modifier = Modifier.then(if (ch.exhausted && !sel) Modifier.alpha(0.45f) else Modifier),
-                                label = { Text(ch.label) },
-                                trailingIcon = {
-                                    Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
-                                        Text(pl.motak.zamowienia.data.Warehouse.tileLabel(ch.free), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c)
-                                    }
-                                },
-                            )
-                        }
-                    }
+                    PalletStockGrid(
+                        choices = palChoices,
+                        selectedKey = currentId?.key,
+                        countColor = { a -> whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant },
+                        onToggle = { ch, sel ->
+                            if (sel) {
+                                form.woodKind = ""
+                                form.palScinki = false
+                                form.lengthChoice = ""; form.lengthCustom = ""
+                            } else {
+                                form.woodKind = ch.woodKind
+                                form.palScinki = ch.scinki
+                                form.dry = if (ch.wet) "mokre" else "suche"
+                                if (ch.length.isNotBlank()) form.setLength(ch.length)
+                                else { form.lengthChoice = ""; form.lengthCustom = "" }
+                                form.fine = false; form.coarse = false
+                                if (form.palQty.isBlank()) form.palQty = "1"
+                            }
+                        },
+                    )
                 }
             }
             if (form.assortment == Assortment.PALETY) warehouseHint?.let {
@@ -976,6 +963,79 @@ fun PalletQtyPicker(qty: String, onQty: (String) -> Unit) {
         shape = MaterialTheme.shapes.small,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
+}
+
+/** Typy i długości palet: dwa duże przyciski w wierszu na pełną szerokość; nieparzysty ostatni zajmuje cały wiersz. */
+@Composable
+fun PalletStockGrid(
+    choices: List<pl.motak.zamowienia.data.PalletChoice>,
+    selectedKey: String?,
+    countColor: (Double?) -> androidx.compose.ui.graphics.Color,
+    onToggle: (pl.motak.zamowienia.data.PalletChoice, Boolean) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        choices.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { ch ->
+                    val sel = selectedKey == ch.id.key
+                    PalletStockButton(
+                        choice = ch,
+                        selected = sel,
+                        countColor = countColor(ch.free),
+                        modifier = if (row.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f),
+                        onClick = { onToggle(ch, sel) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PalletStockButton(
+    choice: pl.motak.zamowienia.data.PalletChoice,
+    selected: Boolean,
+    countColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val p = LocalAppPalette.current
+    val bg = if (selected) pc(p.accent) else pc(p.glass)
+    val fg = if (selected) pc(p.onAccent) else MaterialTheme.colorScheme.onSurface
+    val countFg = if (selected) fg else countColor
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(11.dp),
+        color = bg,
+        contentColor = fg,
+        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, pc(p.glassBorder)),
+        modifier = modifier.height(60.dp).then(if (choice.exhausted && !selected) Modifier.alpha(0.45f) else Modifier),
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                choice.label,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
+            )
+            Surface(shape = RoundedCornerShape(50), color = countFg.copy(alpha = if (selected) 0.22f else 0.18f)) {
+                Text(
+                    pl.motak.zamowienia.data.Warehouse.tileLabel(choice.free),
+                    Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = countFg,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
 }
 
 /** Termin: wyraźny kafel „Wybierz datę” (ok. 80 dp, zawsze złote obramowanie 3 dp) + szybkie wybory Dziś / Jutro / +tydzień / +2 tygodnie / +miesiąc. */

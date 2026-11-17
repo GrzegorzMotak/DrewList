@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+Przygotowane (wersja przy kompilacji)
+• Formularz palet: przyciski długości i rodzajów (25 cm, 33 cm, ścinki, gatunki) są większe (60 dp, napis 17 sp i widoczna liczba wolnych sztuk), po dwa w wierszu na pełną szerokość; nieparzysty ostatni zajmuje cały wiersz. To samo w panelu połączenia.
+
 v1.82 (versionCode 83)
 • Formularz palet: ilość to wyraźny szybki wybór 1 / 2 / 3 / 4, a pod spodem osobne pole „Inne”; zaraz potem Suche / Mokre i lista typów z magazynu. Gdy nie ma wpisanego stanu – komunikat „Brak stanu” (układ widać zawsze). To samo w panelu połączenia.
 • Termin: kafel daty ma stałe złote obramowanie 3 dp (#D4A017) we wszystkich motywach i w panelu połączenia.
