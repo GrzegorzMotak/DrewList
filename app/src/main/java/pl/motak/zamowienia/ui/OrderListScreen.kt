@@ -1305,7 +1305,9 @@ internal fun GroupHeader(title: String, overdue: Boolean, count: Int, mp: String
                 modifier = Modifier.weight(1f),
             )
             if (loadColor != null) { LoadDot(loadColor); Spacer(Modifier.width(6.dp)) }
-            Text(("$count$mp").uppercase(), style = MaterialTheme.typography.labelMedium.copy(letterSpacing = ls), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (count > 0 || mp.isNotBlank()) {
+                Text(("$count$mp").uppercase(), style = MaterialTheme.typography.labelMedium.copy(letterSpacing = ls), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

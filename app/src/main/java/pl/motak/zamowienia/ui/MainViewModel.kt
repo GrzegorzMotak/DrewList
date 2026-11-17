@@ -150,6 +150,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { d -> AppDatabase.get(app).orders().observeDone(sinceIso(d)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Zrealizowane z wpłatą / „Zapłacono” – do wirtualnych wierszy „Rozliczone zaległości” także poza zakresem dat realizacji. */
+    val paidNotesOrders: StateFlow<List<Order>> = AppDatabase.get(app).orders().observePaidNotes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     /** Zrealizowane z "Zapłaci później" (wszystkie daty). */
     val unpaidOrders: StateFlow<List<Order>> = AppDatabase.get(app).orders().observeUnpaidCandidates()
         .map { l -> l.filter { pl.motak.zamowienia.data.NotesFields.isPayLater(it.notes) && !pl.motak.zamowienia.data.NotesFields.isCancelled(it.notes) } }

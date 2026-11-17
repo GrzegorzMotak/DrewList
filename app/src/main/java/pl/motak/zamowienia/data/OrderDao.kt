@@ -38,6 +38,10 @@ interface OrderDao {
     @Query("SELECT * FROM orders WHERE deleted = 0 AND status = 'completed' AND notes LIKE '%później%' ORDER BY completedAt DESC")
     fun observeUnpaidCandidates(): Flow<List<Order>>
 
+    /** Zrealizowane z linią wpłaty albo „Zapłacono:” – źródło wirtualnych wierszy zaległości (także starszych niż zakres dat realizacji). */
+    @Query("SELECT * FROM orders WHERE deleted = 0 AND status = 'completed' AND (notes LIKE '%Wpłata:%' OR notes LIKE '%wpłata:%' OR notes LIKE '%Zapłacono:%') ORDER BY completedAt DESC")
+    fun observePaidNotes(): Flow<List<Order>>
+
     @Query("SELECT * FROM orders WHERE dirty = 1")
     suspend fun dirty(): List<Order>
 
