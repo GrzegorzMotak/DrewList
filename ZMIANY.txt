@@ -1,7 +1,7 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
-Przygotowane (wersja przy kompilacji)
+v1.82 (versionCode 83)
 • Formularz palet: ilość to wyraźny szybki wybór 1 / 2 / 3 / 4, a pod spodem osobne pole „Inne”; zaraz potem Suche / Mokre i lista typów z magazynu. Gdy nie ma wpisanego stanu – komunikat „Brak stanu” (układ widać zawsze). To samo w panelu połączenia.
 • Termin: kafel daty ma stałe złote obramowanie 3 dp (#D4A017) we wszystkich motywach i w panelu połączenia.
 
