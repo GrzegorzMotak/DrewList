@@ -103,10 +103,18 @@ data class StockRow(
     val deducted: Double,
     val ordered: Double,
     val orderedN: Int,
+    /** Część [ordered] już wliczona w [deducted] (otwarte zamówienia po wpisaniu stanu). */
+    val deductedOpen: Double = 0.0,
 ) {
     val available: Double get() = entered - deducted
     val negative: Boolean get() = since > 0 && available < 0
     val type: PalType? get() = (id as? StockId.Builtin)?.type
+    /**
+     * Ile sztuk można jeszcze wziąć w formularzu: stan po odjęciu zamówień po wpisaniu stanu
+     * oraz wszystkich otwartych rezerwacji (także starszych niż stan). Nigdy ujemne.
+     * null = brak wpisanego stanu.
+     */
+    val free: Double? get() = if (since <= 0) null else (available - (ordered - deductedOpen)).coerceAtLeast(0.0)
 }
 
 /**
@@ -197,9 +205,11 @@ object Warehouse {
     private fun rowFor(id: StockId, all: List<Order>, stock: Map<StockId, StockEntry>, known: Set<String>): StockRow {
         val mine = all.filter { sameId(stockId(it.title, known), id) }
         val e = stock[id] ?: StockEntry()
-        val deducted = if (e.since <= 0) 0.0 else mine.filter { (effectiveCreatedMs(it, all) ?: 0L) >= e.since }.sumOf { qty(it.title) }
+        val afterStock = if (e.since <= 0) emptyList() else mine.filter { (effectiveCreatedMs(it, all) ?: 0L) >= e.since }
+        val deducted = afterStock.sumOf { qty(it.title) }
         val open = mine.filter { !it.isCompleted }
-        return StockRow(id, e.base, e.since, deducted, open.sumOf { qty(it.title) }, open.size)
+        val deductedOpen = afterStock.filter { !it.isCompleted }.sumOf { qty(it.title) }
+        return StockRow(id, e.base, e.since, deducted, open.sumOf { qty(it.title) }, open.size, deductedOpen)
     }
 
     private fun sameId(a: StockId?, b: StockId): Boolean = a != null && a.key == b.key
@@ -222,14 +232,13 @@ object Warehouse {
         if (e.since <= 0) return null
         val others = orders.filter { editing == null || (it.localId != editing.localId && (editing.remoteId == null || it.remoteId != editing.remoteId)) }
         val row = rows(others, stock).first { sameId(it.id, t) }
-        val created = editing?.let { effectiveCreatedMs(it, orders) } ?: now
-        val add = if (created >= e.since) qty(newTitle) else 0.0
-        return t to (row.available - add)
+        val left = row.free ?: return null
+        return t to (left - qty(newTitle))
     }
 
     fun availableForForm(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?): Map<StockId, Double?> {
         val others = orders.filter { editing == null || (it.localId != editing.localId && (editing.remoteId == null || it.remoteId != editing.remoteId)) }
-        return rows(others, stock).associate { it.id to (if (it.since > 0) it.available else null) }
+        return rows(others, stock).associate { it.id to it.free }
     }
 
     fun availableBuiltins(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?): Map<PalType, Double?> =

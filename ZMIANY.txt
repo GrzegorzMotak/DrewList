@@ -6,6 +6,7 @@ Przygotowane (wersja przy kompilacji)
 • Dojazd: osobne progi dopłat dla małego (do 5 mp) i dużego (do 10 mp) auta w Ustawieniach. Obie tabele startują z dotychczasowych stawek użytkownika (albo domyślnych 15/0, 20/50, 30/100). Ponad 10 mp: dotychczasowe ostrzeżenie, propozycja według dużego auta.
 • Dostawa: kwota nie wpisuje się sama. Pod polem propozycja (np. „Proponowana dopłata: 50 zł (małe auto, ok. 18 km)”) i przycisk „Wstaw”; można zmienić ręcznie. Edycja istniejącego zamówienia nie nadpisuje zapisanej kwoty. Powyżej ostatniego progu – wpis ręczny, bez propozycji.
 • VIP przy połączeniu: gdy dzwoni klient z flagą VIP (to samo źródło co kafelki: notatki „VIP: tak”, opis i kolor), okno nakładki / pasek ikonki i powiadomienie (w tym ekran blokady) pokazują etykietę „★ VIP” z opisem jak na zamówieniach. Okienko ma tło i obramowanie w kolorze VIP klienta (domyślnie złocisty/pomarańczowy). Ostrzeżenie zostaje i jest pierwsze, gdy jest i VIP, i ostrzeżenie. Zwykłe połączenia bez zmian.
+• Formularz zamówienia (aplikacja i panel połączenia): liczniki palet na przyciskach pokazują dostępne sztuki (stan magazynu minus otwarte zamówienia rezerwujące ten asortyment), a nie sam wpisany stan. Przy edycji ilość tego zamówienia wraca do puli. Nigdy nie pokazuje liczby ujemnej (0 szt.).
 
 v1.80 (versionCode 81)
 • Palety: zamiast osobnej listy stanów liczby dostępnych sztuk na przyciskach długości, Suche/Mokre, Ze ścinkami oraz wyboru gatunków. Te same availableForForm/tileLabel co w głównym formularzu; odświeżanie po zmianie wyboru i synchronizacji.

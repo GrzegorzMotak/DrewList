@@ -111,6 +111,9 @@ class WarehouseTest {
         assertEquals(10.0, r.getValue(b(PalType.P25)).available, 0.001)
         assertEquals(11.0, r.getValue(b(PalType.P25)).ordered, 0.001)
         assertEquals(2, r.getValue(b(PalType.P25)).orderedN)
+        assertEquals(5.0, r.getValue(b(PalType.P25)).free!!, 0.001) // 20 − 10 po stanie − 5 otwartych sprzed stanu
+        assertEquals(0.0, r.getValue(b(PalType.P33)).free!!, 0.001) // 2 w stanie, 2 otwarte sprzed stanu
+        assertEquals(0.0, r.getValue(b(PalType.SCINKI)).free!!, 0.001) // ujemne dostępne → 0 na formularzu
         assertEquals(0.0, r.getValue(b(PalType.P33)).deducted, 0.001)
         assertEquals(2.0, r.getValue(b(PalType.P33)).ordered, 0.001)
         assertEquals(-2.0, r.getValue(b(PalType.SCINKI)).available, 0.001)
@@ -166,11 +169,14 @@ class WarehouseTest {
 
     @Test fun previewForForm() {
         val o1 = orders.first { it.localId == 1L && it.localUpdatedAt == 5L }
-        assertEquals(b(PalType.P25) to 8.0, Warehouse.preview(orders, stock, o1, "8pal 25cm"))
+        // wolne na formularzu = 11 (stan 20 − 4 zrealizowane po stanie − 5 otwartych sprzed stanu); po 8 pal zostanie 3
+        assertEquals(b(PalType.P25) to 3.0, Warehouse.preview(orders, stock, o1, "8pal 25cm"))
         val now = Instant.parse("2026-11-04T10:00:00Z").toEpochMilli()
-        assertEquals(b(PalType.P25) to -5.0, Warehouse.preview(orders, stock, null, "15pal 25cm", now))
+        // wolne 5 (20 − 10 po stanie − 5 sprzed stanu) − 15 = -10 (ostrzeżenie może być ujemne)
+        assertEquals(b(PalType.P25) to -10.0, Warehouse.preview(orders, stock, null, "15pal 25cm", now))
         val o3 = orders.first { it.localId == 3L }
-        assertEquals(b(PalType.P25) to 10.0, Warehouse.preview(orders, stock, o3, "9pal 25cm"))
+        // edycja o3 (5 pal sprzed stanu): jego ilość wraca do puli, po wpisaniu 9 zostaje 1
+        assertEquals(b(PalType.P25) to 1.0, Warehouse.preview(orders, stock, o3, "9pal 25cm"))
         assertNull(Warehouse.preview(orders, stock, null, "10mp 25cm"))
         assertEquals(w("olcha") to 1.0, Warehouse.preview(orders, stock, null, "2pal olcha", now))
         assertEquals(b(PalType.MOKRE25) to 3.0, Warehouse.preview(orders, stock, null, "3pal 25cm mokre", now))
@@ -257,7 +263,7 @@ class WarehouseTest {
         val all = listOf(o1, o2, o3)
         val fresh = Warehouse.availableForForm(all, stock, null)
         assertEquals(14.0, fresh[b(PalType.P25)]!!, 1e-9)
-        assertEquals(-1.0, fresh[b(PalType.SCINKI)]!!, 1e-9)
+        assertEquals(0.0, fresh[b(PalType.SCINKI)]!!, 1e-9)
         assertNull(fresh[b(PalType.P33)])
         assertEquals(5.0, fresh[b(PalType.MOKRE25)]!!, 1e-9)
         assertEquals(1.0, fresh[w("olcha")]!!, 1e-9)
