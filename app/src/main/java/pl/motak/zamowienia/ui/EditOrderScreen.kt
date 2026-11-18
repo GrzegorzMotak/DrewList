@@ -224,9 +224,9 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         pl.motak.zamowienia.data.Warehouse.availableForForm(whOpen + whDone, whStock, loaded)
     }
     val whTitle = form.title
-    val warehouseHint = remember(whOpen, whDone, whStock, whTitle, loaded) {
+    val warehouseHint = remember(warehouseAvail, whStock, whTitle, form.assortment) {
         if (form.assortment != Assortment.PALETY) null
-        else pl.motak.zamowienia.data.Warehouse.preview(whOpen + whDone, whStock, loaded, whTitle)?.let { (sid, left) ->
+        else pl.motak.zamowienia.data.Warehouse.previewFromAvailable(warehouseAvail, whStock, whTitle)?.let { (sid, left) ->
             if (left < 0) "⚠ Magazyn: brak palet ${sid.short} – po tym zamówieniu stan ${pl.motak.zamowienia.data.Warehouse.fmt(left)} pal"
             else "Magazyn: po tym zamówieniu zostanie ${pl.motak.zamowienia.data.Warehouse.fmt(left)} pal ${sid.short}"
         }
@@ -248,7 +248,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 form.cancelled = o.isCompleted && NotesFields.isCancelled(o.notes)
                 form.starred = o.starred
                 form.payMode = NotesFields.payMode(o.notes)
-                form.delivery = NotesFields.delivery(o.notes)?.let { Stats.fmtNum(it).replace(Regex("[\\s\\u00a0\\u202f]"), "") } ?: ""
+                form.delivery = NotesFields.delivery(o.notes)?.let { Stats.compactNum(Stats.fmtNum(it)) } ?: ""
                 form.vehicle = NotesFields.vehicle(o.notes)
                 NotesFields.doc(o.notes).let { d -> form.docKind = d?.kind; form.nip = d?.nip?.let { pl.motak.zamowienia.data.Nip.format(it) }.orEmpty(); form.firma = d?.firma.orEmpty() }
                 form.notes = NotesFields.withoutExtra(NotesFields.withoutPayLines(NotesFields.withoutStarLine(NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes)))))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
@@ -708,7 +708,7 @@ fun EditOrderContent(
             }
             val est = remember(form.title, prefs.price, prefs.price20, prefs.price25, prefs.price33, prefs.pricePallet, prefs.pricePalletScinki, prefs.priceScinki) { Stats.estimate(form.title, pl.motak.zamowienia.data.Prices.from(prefs)) }
             est?.let { (txt, total) ->
-                val totalTxt = Stats.fmtNum(total).replace(Regex("[\\s\\u00a0\\u202f]"), "")
+                val totalTxt = Stats.compactNum(Stats.fmtNum(total))
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     androidx.compose.material3.AssistChip(onClick = {}, label = { Text("Cena orientacyjna: $txt") })
                     if (form.price != totalTxt) androidx.compose.material3.TextButton(onClick = { form.price = totalTxt }) { Text("Wstaw do ceny") }

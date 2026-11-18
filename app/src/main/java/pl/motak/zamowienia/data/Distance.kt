@@ -80,7 +80,7 @@ object Dojazd {
      */
     fun applySurcharge(priceText: String?, defaultTotal: Double, surcharge: Double): String? {
         val base = priceText?.takeIf { it.isNotBlank() }?.let { Prices.parse(it) } ?: defaultTotal.takeIf { it > 0 } ?: return null
-        return Stats.fmtNum(base + surcharge).replace(Regex("[\\s\\u00a0\\u202f]"), "")
+        return Stats.compactNum(Stats.fmtNum(base + surcharge))
     }
 
     /** Cena domyślna zamówienia (ilość × cena z Ustawień); 0 gdy nieznana. */

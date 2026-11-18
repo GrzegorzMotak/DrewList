@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter
 
 object Format {
     private val pl = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+    private val plDayMonth = DateTimeFormatter.ofPattern("dd.MM")
 
     fun dueDate(due: String?): LocalDate? = try {
         if (due.isNullOrBlank()) null else LocalDate.parse(due.take(10))
@@ -25,7 +26,7 @@ object Format {
     fun savedText(title: String, address: String?, due: String?): String = buildString {
         append("Zapisano: ").append(title.ifBlank { "zamówienie" })
         address?.takeIf { it.isNotBlank() }?.let { append(", ").append(it.trim()) }
-        dueDate(due)?.let { append(", na ").append(it.format(DateTimeFormatter.ofPattern("dd.MM"))) }
+        dueDate(due)?.let { append(", na ").append(it.format(plDayMonth)) }
     }
 
     fun summary(o: Order): String = buildString {
@@ -37,7 +38,7 @@ object Format {
     /** v1.55: termin otwartego zamówienia w oknie połączenia: „📅 na 16.10 (za 2 dni)”, „⚠️ zaległe 3 dni (termin 11.10)”, „bez terminu”. second = zaległe. */
     fun dueStatus(due: String?, today: LocalDate = LocalDate.now()): Pair<String, Boolean> {
         val d = dueDate(due) ?: return "bez terminu" to false
-        val dm = d.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))
+        val dm = d.format(plDayMonth)
         val n = java.time.temporal.ChronoUnit.DAYS.between(today, d)
         return when {
             n < 0 -> "⚠️ zaległe ${-n} ${if (n == -1L) "dzień" else "dni"} (termin $dm)" to true

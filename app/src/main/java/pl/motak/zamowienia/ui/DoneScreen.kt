@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -69,13 +68,18 @@ fun DoneScreen(vm: MainViewModel, listId: String?) {
     val days by vm.doneDays.collectAsStateWithLifecycle()
     val p by vm.prefsState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
-    val names = remember { mutableStateMapOf<Long, String>() }
+    var names by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
     LaunchedEffect(done, paidNotes) {
-        (done + paidNotes).distinctBy { it.localId }.forEach { o ->
-            if (names[o.localId] != null) return@forEach
+        val ids = (done + paidNotes).distinctBy { it.localId }
+        val next = names.toMutableMap()
+        var changed = false
+        for (o in ids) {
+            if (next[o.localId] != null) continue
             val ph = PhoneUtils.fromColumn(o.phones).firstOrNull()
-            names[o.localId] = ph?.let { vm.contactName(it) } ?: ArrearsSettled.defaultWho(o)
+            next[o.localId] = ph?.let { vm.contactName(it) } ?: ArrearsSettled.defaultWho(o)
+            changed = true
         }
+        if (changed) names = next
     }
     var historyFor by remember { mutableStateOf<Order?>(null) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
@@ -124,15 +128,15 @@ fun DoneContent(
     val paidOnList = remember(paidNotes, pages, current) { paidNotes.filter(::onList) }
     val today = remember { java.time.LocalDate.now() }
     val prices = LocalPrices.current ?: Prices.from(prefs)
-    val groups = remember(orders) { OrderGroups.group(orders, today) }
-    val nameSnap = names.toMap()
-    val arrears = remember(paidOnList, prices, nameSnap, days, today) {
-        val all = (paidOnList + orders).distinctBy { it.remoteId ?: "local:${it.localId}" }
-        ArrearsSettled.inWindow(ArrearsSettled.list(all, prices, nameOf = { nameSnap[it.localId] ?: ArrearsSettled.defaultWho(it) }), today, days)
+    val firstModel = remember(orders, paidOnList, prices, names, days, today) { DoneListModel.build(orders, paidOnList, prices, names, days, today) }
+    val model by androidx.compose.runtime.produceState(firstModel, orders, paidOnList, prices, names, days, today) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            DoneListModel.build(orders, paidOnList, prices, names, days, today)
+        }
     }
-    val byId = remember(paidOnList, orders) { (paidOnList + orders).associateBy { it.localId } }
-    val daysList = remember(groups, arrears, today) { ArrearsSettled.mergeDays(groups, arrears, today) }
-    val totalMp = remember(orders) { Stats.mpSuffix(orders) }
+    val byId = model.byId
+    val daysList = model.daysList
+    val totalMp = model.totalMp
     val title = pages.firstOrNull { it.first == current }?.second
     var deleteTarget by remember { mutableStateOf<Order?>(null) }
     deleteTarget?.let { t ->
@@ -183,13 +187,13 @@ fun DoneContent(
                 EmptyState("Brak zrealizowanych", if (days != null) "Brak zrealizowanych z ostatnich $days dni na tej liście." else "Zrealizowane zamówienia z tej listy pojawią się tutaj.")
             }
             daysList.forEach { g ->
-                stickyHeader(key = "h_${g.key}") {
-                    GroupHeader(g.title.removePrefix("Zrealizowane – ").replaceFirstChar { it.uppercase() }, false, g.orders.size, Stats.mpSuffix(g.orders))
+                stickyHeader(key = "h_${g.key}", contentType = "header") {
+                    GroupHeader(g.title.removePrefix("Zrealizowane – ").replaceFirstChar { it.uppercase() }, false, g.orders.size, model.headerMp[g.key].orEmpty())
                 }
-                itemsIndexed(g.arrears, key = { i, it -> "arr_${it.orderId}_${it.paidOn}_${it.amount}_${it.cash}_$i" }) { _, e ->
+                itemsIndexed(g.arrears, key = { i, it -> "arr_${it.orderId}_${it.paidOn}_${it.amount}_${it.cash}_$i" }, contentType = { _, _ -> "arrears" }) { _, e ->
                     ArrearsSettledRow(e, onClick = { byId[e.orderId]?.let(onOpen) })
                 }
-                itemsIndexed(g.orders, key = { _, it -> it.localId }) { i, o ->
+                itemsIndexed(g.orders, key = { _, it -> it.localId }, contentType = { _, _ -> "order" }) { i, o ->
                     SwipeableOrderCard(
                         o, first = i == 0, last = i == g.orders.lastIndex, listName = null,
                         onClick = { onOpen(o) },
@@ -262,6 +266,38 @@ internal fun ArrearsSettledRow(e: ArrearsSettled, onClick: () -> Unit) {
         androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(end = 12.dp, top = 8.dp, bottom = 8.dp)) {
             Text(e.line(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = fg)
             Text(e.orderDateLabel(), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.8f))
+        }
+    }
+}
+
+@androidx.compose.runtime.Immutable
+private data class DoneListModel(
+    val byId: Map<Long, Order>,
+    val daysList: List<ArrearsSettled.Companion.Day>,
+    val totalMp: String,
+    val headerMp: Map<String, String>,
+) {
+    companion object {
+        fun build(
+            orders: List<Order>,
+            paidOnList: List<Order>,
+            prices: Prices,
+            names: Map<Long, String>,
+            days: Int?,
+            today: java.time.LocalDate,
+        ): DoneListModel {
+            val groups = OrderGroups.group(orders, today)
+            val all = (paidOnList + orders).distinctBy { it.remoteId ?: "local:${it.localId}" }
+            val arrears = ArrearsSettled.inWindow(
+                ArrearsSettled.list(all, prices, nameOf = { names[it.localId] ?: ArrearsSettled.defaultWho(it) }),
+                today,
+                days,
+            )
+            val byId = (paidOnList + orders).associateBy { it.localId }
+            val daysList = ArrearsSettled.mergeDays(groups, arrears, today)
+            val totalMp = Stats.mpSuffix(orders)
+            val headerMp = daysList.associate { it.key to Stats.mpSuffix(it.orders) }
+            return DoneListModel(byId, daysList, totalMp, headerMp)
         }
     }
 }

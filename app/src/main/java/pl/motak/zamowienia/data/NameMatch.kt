@@ -7,6 +7,10 @@ import java.text.Normalizer
  * Dopasowanie bez wielkości liter i polskich znaków, słowa min. 3 litery, prefiks („kowal” → „Kowalski”).
  */
 object NameMatch {
+    private val MARKS = Regex("\\p{M}+")
+    private val NON_LETTER = Regex("[^a-z]+")
+    private val SPACES = Regex("\\s+")
+
     data class Phone(val phone: String, val label: String)
     data class Result(val phones: List<Phone>, val addresses: List<String>) { val isEmpty get() = phones.isEmpty() && addresses.isEmpty() }
     data class Doc(val localId: Long, val text: String, val phones: List<String>, val addresses: List<String>, val at: Long, val label: String)
@@ -21,9 +25,9 @@ object NameMatch {
     )
 
     fun fold(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "").replace('ł', 'l')
+        .replace(MARKS, "").replace('ł', 'l')
 
-    fun tokens(text: String?): List<String> = fold(text.orEmpty()).split(Regex("[^a-z]+"))
+    fun tokens(text: String?): List<String> = fold(text.orEmpty()).split(NON_LETTER)
         .filter { it.length >= 3 && it !in STOP }.distinct()
 
     /** Ile słów zapytania występuje (prefiksem) w tekście dokumentu. */
@@ -42,7 +46,7 @@ object NameMatch {
             .map { it.first }.toList()
         val phones = hits.flatMap { d -> d.phones.map { Phone(it, d.label) } }
             .distinctBy { PhoneUtils.normalize(it.phone) ?: it.phone }.take(max)
-        val addrs = hits.flatMap { it.addresses }.map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }
+        val addrs = hits.flatMap { it.addresses }.map { it.trim().replace(SPACES, " ") }.filter { it.isNotEmpty() }
             .distinctBy { fold(it) }.take(max)
         return Result(phones, addrs)
     }
@@ -58,7 +62,7 @@ object NameMatch {
             .filter { d -> d.phones.any { ph -> parts.any { q -> PhoneUtils.digitsMatch(ph, q) } } }
             .sortedByDescending { it.at }
             .toList()
-        return hits.flatMap { it.addresses }.map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }
+        return hits.flatMap { it.addresses }.map { it.trim().replace(SPACES, " ") }.filter { it.isNotEmpty() }
             .distinctBy { fold(it) }.take(max)
     }
 

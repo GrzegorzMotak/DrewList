@@ -253,12 +253,16 @@ object Warehouse {
     fun otherOpen(orders: List<Order>, stock: Map<StockId, StockEntry> = emptyMap()): Double =
         otherOpenOrders(orders, stock).sumOf { qty(it.title) }
 
-    fun preview(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?, newTitle: String, now: Long = System.currentTimeMillis()): Pair<StockId, Double>? {
+    fun preview(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?, newTitle: String, now: Long = System.currentTimeMillis()): Pair<StockId, Double>? =
+        previewFromAvailable(availableForForm(orders, stock, editing), stock, newTitle)
+
+    /** Jak [preview], ale na wcześniej wyliczonej mapie wolnych sztuk (bez ponownego [rows] przy każdej zmianie tytułu). */
+    fun previewFromAvailable(available: Map<StockId, Double?>, stock: Map<StockId, StockEntry>, newTitle: String): Pair<StockId, Double>? {
         val known = knownWoodNorms(stock)
         val t = stockId(newTitle, known) ?: return null
         val e = stock[t] ?: return null
         if (e.since <= 0) return null
-        val left = availableForForm(orders, stock, editing)[t] ?: return null
+        val left = available[t] ?: return null
         return t to (left - qty(newTitle))
     }
 

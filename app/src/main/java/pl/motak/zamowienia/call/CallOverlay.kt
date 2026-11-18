@@ -29,6 +29,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.motak.zamowienia.MainActivity
@@ -1034,11 +1036,24 @@ object CallOverlay {
         }.title
         titleNow[0] = { currentTitle() }
         var warehouseOrders: List<Order> = emptyList()
+        var warehouseStock = emptyMap<pl.motak.zamowienia.data.StockId, pl.motak.zamowienia.data.StockEntry>()
+        var warehouseAvail = emptyMap<pl.motak.zamowienia.data.StockId, Double?>()
+        var warehouseKnown = emptySet<String>()
+        var warehouseCacheReady = false
+        fun ensureWarehouseCache() {
+            if (warehouseCacheReady) return
+            val warehouse = pl.motak.zamowienia.data.Warehouse
+            warehouseStock = warehouse.load(ctx)
+            warehouseAvail = warehouse.availableForForm(warehouseOrders, warehouseStock, null)
+            warehouseKnown = warehouse.knownWoodNorms(warehouseStock)
+            warehouseCacheReady = true
+        }
         fun refreshPalletStocks() {
             if (assortment != Assortment.PALETY) return
+            ensureWarehouseCache()
             val warehouse = pl.motak.zamowienia.data.Warehouse
-            val available = warehouse.availableForForm(warehouseOrders, warehouse.load(ctx), null)
-            val known = warehouse.knownWoodNorms(warehouse.load(ctx))
+            val available = warehouseAvail
+            val known = warehouseKnown
             val titleNowPal = OrderTitle(Assortment.PALETY, length = TitleParts.normalizeLength(palletLength), palQty = palQtyValue().ifBlank { "1" }, dry = dry, woodKind = palletWoodKind, palScinki = palletScinki).title
             val currentId = warehouse.stockId(titleNowPal, known)
             val choices = warehouse.palletChoices(available, dry == "mokre", currentId)
@@ -1132,10 +1147,21 @@ object CallOverlay {
                     kotlinx.coroutines.flow.combine(
                         pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().observeAll(),
                         pl.motak.zamowienia.data.Warehouse.version,
-                    ) { orders, _ -> orders }.collect { orders ->
-                        warehouseOrders = orders
-                        refreshPalletStocks()
-                    }
+                    ) { orders, _ -> orders }
+                        .map { orders ->
+                            val warehouse = pl.motak.zamowienia.data.Warehouse
+                            val stock = warehouse.load(ctx)
+                            Triple(orders, stock, warehouse.availableForForm(orders, stock, null) to warehouse.knownWoodNorms(stock))
+                        }
+                        .flowOn(Dispatchers.Default)
+                        .collect { (orders, stock, availKnown) ->
+                            warehouseOrders = orders
+                            warehouseStock = stock
+                            warehouseAvail = availKnown.first
+                            warehouseKnown = availKnown.second
+                            warehouseCacheReady = true
+                            refreshPalletStocks()
+                        }
                 }
             }
             override fun onViewDetachedFromWindow(v: View) { stockJob?.cancel(); stockJob = null }
@@ -1267,10 +1293,10 @@ object CallOverlay {
             if (e == null) { estView.visibility = View.GONE; estBtn.visibility = View.GONE; return }
             estTotal = e.second
             estView.text = "Cena orientacyjna: " + e.first; estView.visibility = View.VISIBLE
-            val totalTxt = Stats.fmtNum(e.second).replace(Regex("[\\s\\u00a0\\u202f]"), "")
+            val totalTxt = Stats.compactNum(Stats.fmtNum(e.second))
             estBtn.visibility = if (priceField.text.toString() == totalTxt) View.GONE else View.VISIBLE
         }
-        estBtn.setOnClickListener { priceField.setText(Stats.fmtNum(estTotal).replace(Regex("[\\s\\u00a0\\u202f]"), "")); refreshEst() }
+        estBtn.setOnClickListener { priceField.setText(Stats.compactNum(Stats.fmtNum(estTotal))); refreshEst() }
         var estAttached = false
         val estTick = object : Runnable {
             override fun run() {

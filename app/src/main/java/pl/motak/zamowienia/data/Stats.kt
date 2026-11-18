@@ -55,15 +55,21 @@ data class Prices(val base: Double?, val p25: Double?, val p33: Double?, val pal
     }
 
     companion object {
-        fun parse(s: String): Double? = s.trim().replace(Regex("[\\s\\u00a0\\u202f]"), "").replace(',', '.').toDoubleOrNull()
+        fun parse(s: String): Double? = s.trim().replace(NUM_SPACES, "").replace(',', '.').toDoubleOrNull()
         fun from(prefs: Prefs) = Prices(parse(prefs.price), parse(prefs.price25), parse(prefs.price33), parse(prefs.pricePallet), parse(prefs.priceScinki), parse(prefs.price20), parse(prefs.pricePalletScinki))
         fun from(p: pl.motak.zamowienia.ui.PrefsState) = Prices(parse(p.price), parse(p.price25), parse(p.price33), parse(p.pricePallet), parse(p.priceScinki), parse(p.price20), parse(p.pricePalletScinki))
     }
 }
 
+/** Spacje (zwykłe, twarde, wąskie) w liczbach wpisywanych przez użytkownika. */
+internal val NUM_SPACES = Regex("[\\s\\u00a0\\u202f]")
+
 object Stats {
     // "10mp", "7,5 mp", "10mp25cm" (bez spacji – dawniej dawało 0), "10 MP."
     private val mpToken = Regex("""(\d+(?:[.,]\d+)?)\s*mp(?![a-ząćęłńóśźż])""", RegexOption.IGNORE_CASE)
+
+    /** Usuwa spacje z liczby, np. "1 200" / "1\u00a0200" -> "1200". */
+    fun compactNum(s: String): String = s.replace(NUM_SPACES, "")
     private val pl = DecimalFormatSymbols(Locale.forLanguageTag("pl-PL"))
 
     /** "10mp 25cm" -> 10.0, "7,5mp" -> 7.5; brak -> 0. */
