@@ -47,37 +47,54 @@ class PalletCounterLabelsTest {
         assertEquals(23.0, row.free!!, 1e-9)
     }
 
-    @Test fun formSubtractsOnlyOpenOrdersNotCompleted() {
-        val stock = stock(b(PalType.P25) to StockEntry(33.0, since))
-        val orders = listOf(
-            o(1, "5pal 25cm", after, done = true),
-            o(2, "10pal 25cm", after),
-        )
-        // stan 33 − 10 otwartych; 5 zrealizowanych nie odejmuje się drugi raz
-        assertEquals(23.0, Warehouse.availableForForm(orders, stock, null)[b(PalType.P25)]!!, 1e-9)
-        val mixed = listOf(
-            o(1, "5pal 25cm", after, done = true),
-            o(2, "10pal 25cm", before),
-        )
-        assertEquals(23.0, Warehouse.availableForForm(mixed, stock, null)[b(PalType.P25)]!!, 1e-9)
+    @Test fun formEqualsWarehousePoZamowieniachMinusOpenNotAlreadyDeducted() {
+        val id = b(PalType.P25)
+        // wpisany 36, 10 zrealizowanych po wpisie → „Po zamówieniach” 26; 10 otwartych sprzed wpisu → formularz 16
+        val stock = stock(id to StockEntry(36.0, since))
+        val beforeOpen = o(1, "10pal 25cm", before)
+        val completedAfter = o(2, "10pal 25cm", after, done = true)
+        val rows = Warehouse.rows(listOf(beforeOpen, completedAfter), stock)
+        val row = rows.first { it.id == id }
+        assertEquals(26.0, row.available, 1e-9)
+        assertEquals(10.0, row.ordered, 1e-9)
+        assertEquals(0.0, row.deductedOpen, 1e-9)
+        val expected = (row.available - (row.ordered - row.deductedOpen)).coerceAtLeast(0.0)
+        assertEquals(16.0, expected, 1e-9)
+        assertEquals(expected, row.free!!, 1e-9)
+        assertEquals(16.0, Warehouse.availableForForm(listOf(beforeOpen, completedAfter), stock, null)[id]!!, 1e-9)
+        assertEquals("16 szt.", Warehouse.tileLabel(16.0))
+
+        // te 10 otwartych jest już w „Po zamówieniach” — nie odejmujemy ich drugi raz (16, nie 6)
+        val openAfter = o(3, "10pal 25cm", after)
+        val afterRow = Warehouse.rows(listOf(completedAfter, openAfter), stock).first { it.id == id }
+        assertEquals(16.0, afterRow.available, 1e-9)
+        assertEquals(10.0, afterRow.ordered, 1e-9)
+        assertEquals(10.0, afterRow.deductedOpen, 1e-9)
+        assertEquals(afterRow.available, afterRow.free!!, 1e-9)
+        assertEquals(16.0, Warehouse.availableForForm(listOf(completedAfter, openAfter), stock, null)[id]!!, 1e-9)
     }
 
     @Test fun formShows26Minus10OpenCreatedBeforeStockAs16() {
         val stock = stock(b(PalType.P25) to StockEntry(26.0, since))
         val orders = listOf(o(1, "10pal 25cm", before))
+        val row = Warehouse.rows(orders, stock).first { it.id == b(PalType.P25) }
+        assertEquals(26.0, row.available, 1e-9) // „Po zamówieniach”
+        assertEquals(10.0, row.ordered, 1e-9)
         assertEquals(16.0, Warehouse.availableForForm(orders, stock, null)[b(PalType.P25)]!!, 1e-9)
         assertEquals("16 szt.", Warehouse.tileLabel(16.0))
         for (title in listOf("10 pal 25cm", "10 palet 25cm", "10 palety 25cm", "Palety 10 25cm", "Palety: 10 25cm")) {
             assertEquals(title, 10.0, Assortment.pallets(title), 1e-9)
             assertEquals(title, 16.0, Warehouse.availableForForm(listOf(o(1, title, before)), stock, null)[b(PalType.P25)]!!, 1e-9)
         }
-        // anulowane i zrealizowane nie zmniejszają puli formularza
+        // anulowane nie zmniejszają puli; zrealizowane po wpisie zmniejszają „Po zamówieniach”
         val extras = listOf(
             o(1, "10pal 25cm", before),
             o(2, "4pal 25cm", after, done = true),
             o(3, "3pal 25cm", before, done = true).copy(notes = "Status: Rezygnacja"),
         )
-        assertEquals(16.0, Warehouse.availableForForm(extras, stock, null)[b(PalType.P25)]!!, 1e-9)
+        val ex = Warehouse.rows(extras, stock).first { it.id == b(PalType.P25) }
+        assertEquals(22.0, ex.available, 1e-9)
+        assertEquals(12.0, Warehouse.availableForForm(extras, stock, null)[b(PalType.P25)]!!, 1e-9)
     }
 
     @Test fun editingOrderAddsItsOwnQtyBack() {

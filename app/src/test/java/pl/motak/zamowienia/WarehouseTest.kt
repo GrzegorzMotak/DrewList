@@ -111,7 +111,7 @@ class WarehouseTest {
         assertEquals(10.0, r.getValue(b(PalType.P25)).available, 0.001)
         assertEquals(11.0, r.getValue(b(PalType.P25)).ordered, 0.001)
         assertEquals(2, r.getValue(b(PalType.P25)).orderedN)
-        assertEquals(9.0, r.getValue(b(PalType.P25)).free!!, 0.001) // 20 − 11 otwartych (zrealizowane nie odejmowane w formularzu)
+        assertEquals(5.0, r.getValue(b(PalType.P25)).free!!, 0.001) // „Po zamówieniach” 10 − 5 otwartych sprzed stanu
         assertEquals(0.0, r.getValue(b(PalType.P33)).free!!, 0.001) // 2 w stanie, 2 otwarte sprzed stanu
         assertEquals(0.0, r.getValue(b(PalType.SCINKI)).free!!, 0.001) // ujemne dostępne → 0 na formularzu
         assertEquals(0.0, r.getValue(b(PalType.P33)).deducted, 0.001)
@@ -169,14 +169,14 @@ class WarehouseTest {
 
     @Test fun previewForForm() {
         val o1 = orders.first { it.localId == 1L && it.localUpdatedAt == 5L }
-        // wolne = 20 − 5 otwartych (bez edytowanego o1); po 8 pal zostanie 7
-        assertEquals(b(PalType.P25) to 7.0, Warehouse.preview(orders, stock, o1, "8pal 25cm"))
+        // bez o1: „Po zamówieniach” 16 (20 − 4 zrealizowane), otwarte sprzed stanu 5 → wolne 11; po 8 zostaje 3
+        assertEquals(b(PalType.P25) to 3.0, Warehouse.preview(orders, stock, o1, "8pal 25cm"))
         val now = Instant.parse("2026-11-04T10:00:00Z").toEpochMilli()
-        // wolne 9 (20 − 11 otwartych) − 15 = -6 (ostrzeżenie może być ujemne)
-        assertEquals(b(PalType.P25) to -6.0, Warehouse.preview(orders, stock, null, "15pal 25cm", now))
+        // wolne 5 („Po zamówieniach” 10 − 5 sprzed stanu) − 15 = -10
+        assertEquals(b(PalType.P25) to -10.0, Warehouse.preview(orders, stock, null, "15pal 25cm", now))
         val o3 = orders.first { it.localId == 3L }
-        // edycja o3 (5 pal): jego ilość wraca do puli (zostaje 6 otwartych), po wpisaniu 9 zostaje 5
-        assertEquals(b(PalType.P25) to 5.0, Warehouse.preview(orders, stock, o3, "9pal 25cm"))
+        // edycja o3: 5 sprzed stanu wraca do puli, wolne = „Po zamówieniach” 10; po 9 zostaje 1
+        assertEquals(b(PalType.P25) to 1.0, Warehouse.preview(orders, stock, o3, "9pal 25cm"))
         assertNull(Warehouse.preview(orders, stock, null, "10mp 25cm"))
         assertEquals(w("olcha") to 1.0, Warehouse.preview(orders, stock, null, "2pal olcha", now))
         assertEquals(b(PalType.MOKRE25) to 3.0, Warehouse.preview(orders, stock, null, "3pal 25cm mokre", now))

@@ -110,13 +110,17 @@ data class StockRow(
     val negative: Boolean get() = since > 0 && available < 0
     val type: PalType? get() = (id as? StockId.Builtin)?.type
     /**
-     * Ile sztuk można jeszcze wziąć w formularzu: wpisany stan magazynu minus ilość
-     * we wszystkich otwartych (niezrealizowanych, nieanulowanych) zamówieniach tego
-     * rodzaju — niezależnie od daty wpisania stanu. Zrealizowane nie są odejmowane
-     * (stan to bieżąca liczba na placu; nie odejmujemy ich drugi raz). Nigdy ujemne.
-     * null = brak wpisanego stanu.
+     * Otwarte zamówienia sprzed wpisania stanu — nie są jeszcze w [available]
+     * („Po zamówieniach”), bo odjęcie liczy tylko zamówienia od chwili wpisu.
      */
-    val free: Double? get() = if (since <= 0) null else (entered - ordered).coerceAtLeast(0.0)
+    val openBeforeStock: Double get() = (ordered - deductedOpen).coerceAtLeast(0.0)
+    /**
+     * Liczba na przyciskach formularza: to samo „Po zamówieniach” co w Magazynie
+     * ([available] = wpisany − odjęte od tej chwili, w tym zrealizowane i otwarte
+     * po wpisie) minus otwarte sprzed wpisania stanu. Otwartych po wpisie nie
+     * odejmujemy drugi raz. Nigdy ujemne. null = brak wpisanego stanu.
+     */
+    val free: Double? get() = if (since <= 0) null else (available - openBeforeStock).coerceAtLeast(0.0)
 }
 
 /** Pozycja do przycisku w formularzu palet (długość, ścinki albo gatunek). */
@@ -266,6 +270,11 @@ object Warehouse {
         return t to (left - qty(newTitle))
     }
 
+    /**
+     * Wolne sztuki na formularzu (i w panelu połączenia): ta sama logika co wiersz
+     * Magazynu — [StockRow.free] = „Po zamówieniach” minus „Zamówione (otwarte)”
+     * jeszcze nie ujęte w tym stanie. Przy edycji ilość tego zamówienia wraca do puli.
+     */
     fun availableForForm(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?): Map<StockId, Double?> {
         val others = orders.filter { editing == null || (it.localId != editing.localId && (editing.remoteId == null || it.remoteId != editing.remoteId)) }
         return rows(others, stock).associate { it.id to it.free }
