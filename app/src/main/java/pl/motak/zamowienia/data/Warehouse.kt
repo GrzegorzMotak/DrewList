@@ -110,11 +110,13 @@ data class StockRow(
     val negative: Boolean get() = since > 0 && available < 0
     val type: PalType? get() = (id as? StockId.Builtin)?.type
     /**
-     * Ile sztuk można jeszcze wziąć w formularzu: stan po odjęciu zamówień po wpisaniu stanu
-     * oraz wszystkich otwartych rezerwacji (także starszych niż stan). Nigdy ujemne.
+     * Ile sztuk można jeszcze wziąć w formularzu: wpisany stan magazynu minus ilość
+     * we wszystkich otwartych (niezrealizowanych, nieanulowanych) zamówieniach tego
+     * rodzaju — niezależnie od daty wpisania stanu. Zrealizowane nie są odejmowane
+     * (stan to bieżąca liczba na placu; nie odejmujemy ich drugi raz). Nigdy ujemne.
      * null = brak wpisanego stanu.
      */
-    val free: Double? get() = if (since <= 0) null else (available - (ordered - deductedOpen)).coerceAtLeast(0.0)
+    val free: Double? get() = if (since <= 0) null else (entered - ordered).coerceAtLeast(0.0)
 }
 
 /** Pozycja do przycisku w formularzu palet (długość, ścinki albo gatunek). */

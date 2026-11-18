@@ -47,19 +47,37 @@ class PalletCounterLabelsTest {
         assertEquals(23.0, row.free!!, 1e-9)
     }
 
-    @Test fun formAlsoSubtractsOpenOrdersAfterStockAndCompletedAfterStock() {
+    @Test fun formSubtractsOnlyOpenOrdersNotCompleted() {
         val stock = stock(b(PalType.P25) to StockEntry(33.0, since))
         val orders = listOf(
             o(1, "5pal 25cm", after, done = true),
             o(2, "10pal 25cm", after),
         )
-        assertEquals(18.0, Warehouse.availableForForm(orders, stock, null)[b(PalType.P25)]!!, 1e-9)
-        // 5 zrealizowanych po stanie + 10 otwartych sprzed stanu
+        // stan 33 − 10 otwartych; 5 zrealizowanych nie odejmuje się drugi raz
+        assertEquals(23.0, Warehouse.availableForForm(orders, stock, null)[b(PalType.P25)]!!, 1e-9)
         val mixed = listOf(
             o(1, "5pal 25cm", after, done = true),
             o(2, "10pal 25cm", before),
         )
-        assertEquals(18.0, Warehouse.availableForForm(mixed, stock, null)[b(PalType.P25)]!!, 1e-9)
+        assertEquals(23.0, Warehouse.availableForForm(mixed, stock, null)[b(PalType.P25)]!!, 1e-9)
+    }
+
+    @Test fun formShows26Minus10OpenCreatedBeforeStockAs16() {
+        val stock = stock(b(PalType.P25) to StockEntry(26.0, since))
+        val orders = listOf(o(1, "10pal 25cm", before))
+        assertEquals(16.0, Warehouse.availableForForm(orders, stock, null)[b(PalType.P25)]!!, 1e-9)
+        assertEquals("16 szt.", Warehouse.tileLabel(16.0))
+        for (title in listOf("10 pal 25cm", "10 palet 25cm", "10 palety 25cm", "Palety 10 25cm", "Palety: 10 25cm")) {
+            assertEquals(title, 10.0, Assortment.pallets(title), 1e-9)
+            assertEquals(title, 16.0, Warehouse.availableForForm(listOf(o(1, title, before)), stock, null)[b(PalType.P25)]!!, 1e-9)
+        }
+        // anulowane i zrealizowane nie zmniejszają puli formularza
+        val extras = listOf(
+            o(1, "10pal 25cm", before),
+            o(2, "4pal 25cm", after, done = true),
+            o(3, "3pal 25cm", before, done = true).copy(notes = "Status: Rezygnacja"),
+        )
+        assertEquals(16.0, Warehouse.availableForForm(extras, stock, null)[b(PalType.P25)]!!, 1e-9)
     }
 
     @Test fun editingOrderAddsItsOwnQtyBack() {

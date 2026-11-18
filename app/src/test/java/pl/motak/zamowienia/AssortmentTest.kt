@@ -23,6 +23,29 @@ class AssortmentTest {
         assertEquals(Assortment.INNE, Assortment.of("Pellet 3 worki", "Asortyment: Inne"))
     }
 
+    @Test fun palletQtyFromRealTitleFormats() {
+        val cases = listOf(
+            "10pal 25cm" to 10.0,
+            "10 pal 25cm suche" to 10.0,
+            "10 pal. 33cm" to 10.0,
+            "10 palet 25cm" to 10.0,
+            "10 palety 25cm mokre" to 10.0,
+            "10 paleta 25cm" to 10.0,
+            "Palety 10" to 10.0,
+            "Palety 10 25cm" to 10.0,
+            "Palety: 10 25cm" to 10.0,
+            "6pal 25cm" to 6.0,
+            "2,5pal 33cm" to 2.5,
+        )
+        for ((t, n) in cases) {
+            assertEquals(t, Assortment.PALETY, Assortment.ofTitle(t))
+            assertEquals(t, n, Assortment.pallets(t), 1e-9)
+            assertEquals(t, n, OrderTitle.parse(t, Assortment.PALETY).palQty.replace(',', '.').toDouble(), 1e-9)
+        }
+        assertEquals(0.0, Assortment.pallets("10mp 25cm"), 1e-9)
+        assertEquals(Assortment.DREWNO, Assortment.ofTitle("10mp 25cm"))
+    }
+
     @Test fun titleRoundTrip() {
         for ((a, t) in listOf(Assortment.DREWNO to "10mp 25cm", Assortment.PALETY to "6pal 25cm",
             Assortment.SCINKI to "5mp ścinki", Assortment.INNE to "Pellet • 3 worki")) {
