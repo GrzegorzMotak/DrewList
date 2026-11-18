@@ -2,7 +2,7 @@ DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
 Przygotowane (wersja przy kompilacji)
-• Formularz palet: liczba dostępnych sztuk to ta sama wartość „Po zamówieniach” co w Magazynie, minus otwarte zamówienia jeszcze nie ujęte w tym stanie (sprzed wpisania stanu). Zrealizowane po wpisie są już w „Po zamówieniach”; otwartych po wpisie nie odejmuje się drugi raz. Przy edycji ilość tego zamówienia wraca do puli. To samo w panelu połączenia.
+• Formularz palet: liczba dostępnych sztuk to dokładnie „Po zamówieniach” z karty Magazynu minus „Zamówione (otwarte)” (np. 26 − 10 = 16, a nie 41 − 10). Gdy „Po zamówieniach” jest 0 i nie ma otwartych – przycisk pokazuje 0, nie wpisany stan. Przy edycji ilość tego zamówienia wraca do puli. To samo w panelu połączenia.
 
 v1.84 (versionCode 85)
 • Formularz palet: liczba dostępnych sztuk to wpisany stan magazynu minus ilość we wszystkich otwartych (niezrealizowanych, nieanulowanych) zamówieniach tego rodzaju — także tych sprzed wpisania stanu. Zrealizowane nie są odejmowane drugi raz. Przy edycji ilość tego zamówienia wraca do puli. To samo w panelu połączenia. Tytuły w stylu „10 pal”, „10 palet”, „Palety 10” też są liczone.

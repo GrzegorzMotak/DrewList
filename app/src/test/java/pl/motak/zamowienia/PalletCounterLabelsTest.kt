@@ -47,31 +47,45 @@ class PalletCounterLabelsTest {
         assertEquals(23.0, row.free!!, 1e-9)
     }
 
-    @Test fun formEqualsWarehousePoZamowieniachMinusOpenNotAlreadyDeducted() {
-        val id = b(PalType.P25)
-        // wpisany 36, 10 zrealizowanych po wpisie → „Po zamówieniach” 26; 10 otwartych sprzed wpisu → formularz 16
-        val stock = stock(id to StockEntry(36.0, since))
-        val beforeOpen = o(1, "10pal 25cm", before)
-        val completedAfter = o(2, "10pal 25cm", after, done = true)
-        val rows = Warehouse.rows(listOf(beforeOpen, completedAfter), stock)
-        val row = rows.first { it.id == id }
-        assertEquals(26.0, row.available, 1e-9)
-        assertEquals(10.0, row.ordered, 1e-9)
-        assertEquals(0.0, row.deductedOpen, 1e-9)
-        val expected = (row.available - (row.ordered - row.deductedOpen)).coerceAtLeast(0.0)
-        assertEquals(16.0, expected, 1e-9)
-        assertEquals(expected, row.free!!, 1e-9)
-        assertEquals(16.0, Warehouse.availableForForm(listOf(beforeOpen, completedAfter), stock, null)[id]!!, 1e-9)
-        assertEquals("16 szt.", Warehouse.tileLabel(16.0))
+    @Test fun formEqualsWarehouseCardPoZamowieniachMinusOrdered() {
+        // jak na karcie „Palety Buk 25 cm”: Wpisany 41, Odjęte −15, Po zamówieniach 26, Zamówione (otwarte) 10 pal (4) → formularz 16, nie 31
+        val row25 = StockRow(b(PalType.P25), entered = 41.0, since = since, deducted = 15.0, ordered = 10.0, orderedN = 4)
+        assertEquals(26.0, row25.available, 1e-9)
+        assertEquals(16.0, row25.free!!, 1e-9)
+        assertEquals("16 szt.", Warehouse.tileLabel(row25.free))
 
-        // te 10 otwartych jest już w „Po zamówieniach” — nie odejmujemy ich drugi raz (16, nie 6)
-        val openAfter = o(3, "10pal 25cm", after)
-        val afterRow = Warehouse.rows(listOf(completedAfter, openAfter), stock).first { it.id == id }
-        assertEquals(16.0, afterRow.available, 1e-9)
-        assertEquals(10.0, afterRow.ordered, 1e-9)
-        assertEquals(10.0, afterRow.deductedOpen, 1e-9)
-        assertEquals(afterRow.available, afterRow.free!!, 1e-9)
-        assertEquals(16.0, Warehouse.availableForForm(listOf(completedAfter, openAfter), stock, null)[id]!!, 1e-9)
+        // te same liczby z zamówień: 15 zrealizowanych po wpisie + 10 otwartych sprzed wpisu
+        val stock25 = stock(b(PalType.P25) to StockEntry(41.0, since))
+        val orders25 = listOf(
+            o(1, "4pal 25cm", after, done = true),
+            o(2, "5pal 25cm", after, done = true),
+            o(3, "6pal 25cm", after, done = true),
+            o(4, "3pal 25cm", before),
+            o(5, "3pal 25cm", before),
+            o(6, "2pal 25cm", before),
+            o(7, "2pal 25cm", before),
+        )
+        val fromOrders = Warehouse.rows(orders25, stock25).first { it.id == b(PalType.P25) }
+        assertEquals(15.0, fromOrders.deducted, 1e-9)
+        assertEquals(26.0, fromOrders.available, 1e-9)
+        assertEquals(10.0, fromOrders.ordered, 1e-9)
+        assertEquals(4, fromOrders.orderedN)
+        assertEquals(16.0, fromOrders.free!!, 1e-9)
+        assertEquals(16.0, Warehouse.availableForForm(orders25, stock25, null)[b(PalType.P25)]!!, 1e-9)
+        assertEquals(19.0, Warehouse.availableForForm(orders25, stock25, orders25[3])[b(PalType.P25)]!!, 1e-9) // +3 z edytowanego
+
+        // Buk 33 cm: Wpisany 2, Odjęte 2, Po zamówieniach 0, otwarte 0 → formularz 0 (nie 2)
+        val row33 = StockRow(b(PalType.P33), entered = 2.0, since = since, deducted = 2.0, ordered = 0.0, orderedN = 0)
+        assertEquals(0.0, row33.available, 1e-9)
+        assertEquals(0.0, row33.free!!, 1e-9)
+        val stock33 = stock(b(PalType.P33) to StockEntry(2.0, since))
+        val orders33 = listOf(o(8, "2pal 33cm", after, done = true))
+        val r33 = Warehouse.rows(orders33, stock33).first { it.id == b(PalType.P33) }
+        assertEquals(0.0, r33.available, 1e-9)
+        assertEquals(0.0, r33.ordered, 1e-9)
+        assertEquals(0.0, r33.free!!, 1e-9)
+        assertEquals(0.0, Warehouse.availableForForm(orders33, stock33, null)[b(PalType.P33)]!!, 1e-9)
+        assertEquals("0 szt.", Warehouse.tileLabel(0.0))
     }
 
     @Test fun formShows26Minus10OpenCreatedBeforeStockAs16() {
@@ -131,7 +145,7 @@ class PalletCounterLabelsTest {
         )
         val avail = Warehouse.availableForForm(orders, stock, null)
         assertEquals(8.0, avail[b(PalType.MOKRE25)]!!, 1e-9)
-        assertEquals(5.0, avail[b(PalType.MOKRE_SCINKI)]!!, 1e-9)
+        assertEquals(2.0, avail[b(PalType.MOKRE_SCINKI)]!!, 1e-9) // Po zam. 5 − otwarte 3
         assertEquals(4.0, avail[StockId.wood("olcha", wet = true)]!!, 1e-9)
     }
 

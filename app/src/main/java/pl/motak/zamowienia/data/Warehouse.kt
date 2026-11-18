@@ -110,17 +110,11 @@ data class StockRow(
     val negative: Boolean get() = since > 0 && available < 0
     val type: PalType? get() = (id as? StockId.Builtin)?.type
     /**
-     * Otwarte zamówienia sprzed wpisania stanu — nie są jeszcze w [available]
-     * („Po zamówieniach”), bo odjęcie liczy tylko zamówienia od chwili wpisu.
+     * Liczba na przyciskach formularza: dokładnie „Po zamówieniach” z karty Magazynu
+     * ([available]) minus „Zamówione (otwarte)” ([ordered]). Nigdy ujemne.
+     * null = brak wpisanego stanu.
      */
-    val openBeforeStock: Double get() = (ordered - deductedOpen).coerceAtLeast(0.0)
-    /**
-     * Liczba na przyciskach formularza: to samo „Po zamówieniach” co w Magazynie
-     * ([available] = wpisany − odjęte od tej chwili, w tym zrealizowane i otwarte
-     * po wpisie) minus otwarte sprzed wpisania stanu. Otwartych po wpisie nie
-     * odejmujemy drugi raz. Nigdy ujemne. null = brak wpisanego stanu.
-     */
-    val free: Double? get() = if (since <= 0) null else (available - openBeforeStock).coerceAtLeast(0.0)
+    val free: Double? get() = if (since <= 0) null else (available - ordered).coerceAtLeast(0.0)
 }
 
 /** Pozycja do przycisku w formularzu palet (długość, ścinki albo gatunek). */
@@ -264,20 +258,24 @@ object Warehouse {
         val t = stockId(newTitle, known) ?: return null
         val e = stock[t] ?: return null
         if (e.since <= 0) return null
-        val others = orders.filter { editing == null || (it.localId != editing.localId && (editing.remoteId == null || it.remoteId != editing.remoteId)) }
-        val row = rows(others, stock).first { sameId(it.id, t) }
-        val left = row.free ?: return null
+        val left = availableForForm(orders, stock, editing)[t] ?: return null
         return t to (left - qty(newTitle))
     }
 
     /**
-     * Wolne sztuki na formularzu (i w panelu połączenia): ta sama logika co wiersz
-     * Magazynu — [StockRow.free] = „Po zamówieniach” minus „Zamówione (otwarte)”
-     * jeszcze nie ujęte w tym stanie. Przy edycji ilość tego zamówienia wraca do puli.
+     * Wolne sztuki na formularzu (i w panelu połączenia): te same liczby co karta
+     * Magazynu — [StockRow.free] = „Po zamówieniach” minus „Zamówione (otwarte)”.
+     * Przy edycji ilość tego zamówienia jest dodawana z powrotem raz.
      */
     fun availableForForm(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?): Map<StockId, Double?> {
-        val others = orders.filter { editing == null || (it.localId != editing.localId && (editing.remoteId == null || it.remoteId != editing.remoteId)) }
-        return rows(others, stock).associate { it.id to it.free }
+        val result = rows(orders, stock).associate { it.id to it.free }.toMutableMap()
+        if (editing != null) {
+            val known = knownWoodNorms(stock)
+            val id = stockId(editing.title, known)
+            val cur = if (id != null) result[id] else null
+            if (id != null && cur != null) result[id] = cur + qty(editing.title)
+        }
+        return result
     }
 
     fun availableBuiltins(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?): Map<PalType, Double?> =

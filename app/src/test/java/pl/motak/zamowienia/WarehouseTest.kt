@@ -111,7 +111,7 @@ class WarehouseTest {
         assertEquals(10.0, r.getValue(b(PalType.P25)).available, 0.001)
         assertEquals(11.0, r.getValue(b(PalType.P25)).ordered, 0.001)
         assertEquals(2, r.getValue(b(PalType.P25)).orderedN)
-        assertEquals(5.0, r.getValue(b(PalType.P25)).free!!, 0.001) // „Po zamówieniach” 10 − 5 otwartych sprzed stanu
+        assertEquals(0.0, r.getValue(b(PalType.P25)).free!!, 0.001) // „Po zamówieniach” 10 − 11 zamówionych (otwartych)
         assertEquals(0.0, r.getValue(b(PalType.P33)).free!!, 0.001) // 2 w stanie, 2 otwarte sprzed stanu
         assertEquals(0.0, r.getValue(b(PalType.SCINKI)).free!!, 0.001) // ujemne dostępne → 0 na formularzu
         assertEquals(0.0, r.getValue(b(PalType.P33)).deducted, 0.001)
@@ -169,18 +169,21 @@ class WarehouseTest {
 
     @Test fun previewForForm() {
         val o1 = orders.first { it.localId == 1L && it.localUpdatedAt == 5L }
-        // bez o1: „Po zamówieniach” 16 (20 − 4 zrealizowane), otwarte sprzed stanu 5 → wolne 11; po 8 zostaje 3
-        assertEquals(b(PalType.P25) to 3.0, Warehouse.preview(orders, stock, o1, "8pal 25cm"))
+        // karta: wolne 0 (10 − 11); edycja o1 dodaje 6, po 8 zostaje -2
+        assertEquals(b(PalType.P25) to -2.0, Warehouse.preview(orders, stock, o1, "8pal 25cm"))
         val now = Instant.parse("2026-11-04T10:00:00Z").toEpochMilli()
-        // wolne 5 („Po zamówieniach” 10 − 5 sprzed stanu) − 15 = -10
-        assertEquals(b(PalType.P25) to -10.0, Warehouse.preview(orders, stock, null, "15pal 25cm", now))
+        // wolne 0 − 15 = -15
+        assertEquals(b(PalType.P25) to -15.0, Warehouse.preview(orders, stock, null, "15pal 25cm", now))
         val o3 = orders.first { it.localId == 3L }
-        // edycja o3: 5 sprzed stanu wraca do puli, wolne = „Po zamówieniach” 10; po 9 zostaje 1
-        assertEquals(b(PalType.P25) to 1.0, Warehouse.preview(orders, stock, o3, "9pal 25cm"))
+        // edycja o3 dodaje 5, po 9 zostaje -4
+        assertEquals(b(PalType.P25) to -4.0, Warehouse.preview(orders, stock, o3, "9pal 25cm"))
         assertNull(Warehouse.preview(orders, stock, null, "10mp 25cm"))
-        assertEquals(w("olcha") to 1.0, Warehouse.preview(orders, stock, null, "2pal olcha", now))
-        assertEquals(b(PalType.MOKRE25) to 3.0, Warehouse.preview(orders, stock, null, "3pal 25cm mokre", now))
-        assertEquals(w("olcha", wet = true) to 0.0, Warehouse.preview(orders, stock, null, "2pal olcha mokre", now))
+        // olcha: Po zam. 3 − otwarte 5 = 0; po 2 zostaje -2
+        assertEquals(w("olcha") to -2.0, Warehouse.preview(orders, stock, null, "2pal olcha", now))
+        // mokre 25: Po zam. 6 − otwarte 4 = 2; po 3 zostaje -1
+        assertEquals(b(PalType.MOKRE25) to -1.0, Warehouse.preview(orders, stock, null, "3pal 25cm mokre", now))
+        // olcha mokre: Po zam. 2 − otwarte 2 = 0; po 2 zostaje -2
+        assertEquals(w("olcha", wet = true) to -2.0, Warehouse.preview(orders, stock, null, "2pal olcha mokre", now))
     }
 
     private fun ms(s: String) = java.time.Instant.parse(s).toEpochMilli()
@@ -262,18 +265,19 @@ class WarehouseTest {
         val o3 = Order(localId = 3, remoteId = "c", title = "2pal olcha", createdAt = "2026-11-02T12:00:00Z")
         val all = listOf(o1, o2, o3)
         val fresh = Warehouse.availableForForm(all, stock, null)
-        assertEquals(14.0, fresh[b(PalType.P25)]!!, 1e-9)
+        // P25: Po zam. 14 − otwarte 6 = 8; ścinki: −1 − 3 → 0; olcha: 1 − 2 → 0
+        assertEquals(8.0, fresh[b(PalType.P25)]!!, 1e-9)
         assertEquals(0.0, fresh[b(PalType.SCINKI)]!!, 1e-9)
         assertNull(fresh[b(PalType.P33)])
         assertEquals(5.0, fresh[b(PalType.MOKRE25)]!!, 1e-9)
-        assertEquals(1.0, fresh[w("olcha")]!!, 1e-9)
+        assertEquals(0.0, fresh[w("olcha")]!!, 1e-9)
         assertEquals(4.0, fresh[w("olcha", wet = true)]!!, 1e-9)
         val editing = Warehouse.availableForForm(all, stock, o1)
-        assertEquals(20.0, editing[b(PalType.P25)]!!, 1e-9)
+        assertEquals(14.0, editing[b(PalType.P25)]!!, 1e-9) // 8 + 6 z edytowanego
         val woods = Warehouse.availableWoods(all, stock, null)
         assertEquals(2, woods.size)
         assertTrue(woods.any { it.first.wet && it.first.norm == "olcha" && it.second == 4.0 })
-        assertTrue(woods.any { !it.first.wet && it.first.norm == "olcha" && it.second == 1.0 })
+        assertTrue(woods.any { !it.first.wet && it.first.norm == "olcha" && it.second == 0.0 })
         assertEquals("— szt.", Warehouse.tileLabel(null))
         assertEquals(PalType.P33, PalType.forLength("33cm"))
         assertEquals(PalType.MOKRE25, PalType.wetForLength("25cm"))
