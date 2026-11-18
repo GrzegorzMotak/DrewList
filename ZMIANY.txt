@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.86 (versionCode 87)
+• Optymalizacja płynności list, Zrealizowanych, formularza i okna połączenia (to samo zachowanie i wygląd).
+
 v1.85 (versionCode 86)
 • Formularz palet: liczba dostępnych sztuk to dokładnie „Po zamówieniach” z karty Magazynu minus „Zamówione (otwarte)” (np. 26 − 10 = 16, a nie 41 − 10). Gdy „Po zamówieniach” jest 0 i nie ma otwartych – przycisk pokazuje 0, nie wpisany stan. Przy edycji ilość tego zamówienia wraca do puli. To samo w panelu połączenia.
 
