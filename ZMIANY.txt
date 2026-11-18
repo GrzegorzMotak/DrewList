@@ -1,7 +1,7 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
-Przygotowane (wersja przy kompilacji)
+v1.84 (versionCode 85)
 • Formularz palet: liczba dostępnych sztuk to wpisany stan magazynu minus ilość we wszystkich otwartych (niezrealizowanych, nieanulowanych) zamówieniach tego rodzaju — także tych sprzed wpisania stanu. Zrealizowane nie są odejmowane drugi raz. Przy edycji ilość tego zamówienia wraca do puli. To samo w panelu połączenia. Tytuły w stylu „10 pal”, „10 palet”, „Palety 10” też są liczone.
 
 v1.83 (versionCode 84)
