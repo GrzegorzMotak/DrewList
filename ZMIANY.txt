@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.87 (versionCode 88)
+• Formularz i panel połączenia: po wpisaniu numeru telefonu pod polem adresu pojawia się lista wcześniejszych adresów tego numeru (także z zrealizowanych zamówień), bez duplikatów, najnowsze pierwsze. Wybór uzupełnia adres; nic nie wpisuje się samo.
+
 v1.86 (versionCode 87)
 • Optymalizacja płynności list, Zrealizowanych, formularza i okna połączenia (to samo zachowanie i wygląd).
 
