@@ -1,6 +1,9 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.89 (versionCode 90)
+• Pływająca ikonka nie wchodzi pod pasek nawigacji ani pasek stanu: zostaje w całości w polu widzenia (gesty, 3 przyciski, obrót ekranu). Po puszczeniu wraca w widoczny obszar; zapisana pozycja poza ekranem też jest poprawiana.
+
 v1.88 (versionCode 89)
 • Magazyn: prosta lista wolnych palet (Suche/Mokre). Liczba to sztuki wolne po otwartych zamówieniach. Nowe zamówienie odejmuje je samo, anulowanie oddaje, ukończenie nie rusza stanu. Synchronizacja nie odejmuje drugi raz.
 • Formularz i panel połączenia: po wpisaniu numeru telefonu pod polem adresu pojawia się lista wcześniejszych adresów tego numeru (także z zrealizowanych zamówień), bez duplikatów, najnowsze pierwsze. Wybór uzupełnia adres; nic nie wpisuje się samo.
