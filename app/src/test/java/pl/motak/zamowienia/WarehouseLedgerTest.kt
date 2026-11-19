@@ -100,7 +100,7 @@ class WarehouseLedgerTest {
 
     @Test fun migrateUsesOldFreeAndBaselinesOpenOrders() {
         val since = now
-        val stock = mapOf(id to StockEntry(41.0, since))
+        val stock: Map<StockId, StockEntry> = mapOf(id to StockEntry(41.0, since))
         val orders = listOf(
             o(1, "4pal 25cm", after, done = true),
             o(2, "5pal 25cm", after, done = true),
@@ -159,7 +159,7 @@ class WarehouseLedgerTest {
     }
 
     @Test fun formInLedgerModeUsesRowNumberPlusEditingQty() {
-        val stock = mapOf(id to StockEntry(5.0, now))
+        val stock: Map<StockId, StockEntry> = mapOf(id to StockEntry(5.0, now))
         val cur = o(1, "3pal 25cm", after)
         val avail = Warehouse.availableForForm(listOf(cur), stock, cur, ledger = true)
         assertEquals(8.0, avail[id]!!, 1e-9)
