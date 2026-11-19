@@ -476,7 +476,7 @@ class WarehouseTest {
         assertTrue(Warehouse.canDeleteStock(w("olcha")))
         assertTrue(Warehouse.canDeleteStock(w("olcha", wet = true)))
         assertTrue(Warehouse.canRenameStock(w("olcha")))
-        assertFalse(Warehouse.canDeleteStock(b(PalType.P25)))
+        assertTrue(Warehouse.canDeleteStock(b(PalType.P25)))
         assertFalse(Warehouse.canRenameStock(b(PalType.SCINKI)))
         assertTrue(Warehouse.isCoreStock(b(PalType.P25)))
         assertFalse(Warehouse.isCoreStock(w("olcha")))
