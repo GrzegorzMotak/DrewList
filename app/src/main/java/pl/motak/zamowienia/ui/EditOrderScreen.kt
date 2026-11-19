@@ -222,10 +222,11 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     val whOpen by vm.allOpen.collectAsStateWithLifecycle()
     val whDone by vm.allDone.collectAsStateWithLifecycle()
     val whVer by pl.motak.zamowienia.data.Warehouse.version.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { pl.motak.zamowienia.data.Warehouse.ensureLedger(whCtx) }
     val whStock = remember(whVer) { pl.motak.zamowienia.data.Warehouse.load(whCtx) }
     // v1.69: wolne palety na kafelkach długości (bez tego zamówienia przy edycji)
-    val warehouseAvail = remember(whOpen, whDone, whStock, loaded) {
-        pl.motak.zamowienia.data.Warehouse.availableForForm(whOpen + whDone, whStock, loaded)
+    val warehouseAvail = remember(whOpen, whDone, whStock, loaded, whVer) {
+        pl.motak.zamowienia.data.Warehouse.availableForForm(whCtx, whOpen + whDone, loaded)
     }
     val whTitle = form.title
     val warehouseHint = remember(warehouseAvail, whStock, whTitle, form.assortment) {

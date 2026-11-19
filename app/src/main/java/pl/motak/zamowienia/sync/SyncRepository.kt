@@ -190,7 +190,10 @@ class SyncRepository(private val context: Context) {
                 }
                 if (t.deleted == true) {
                     // usunięte w Google – usuń lokalnie (statystyki zostają), chyba że są lokalne zmiany
-                    if (local != null && !local.dirty) dao.delete(local)
+                    if (local != null && !local.dirty) {
+                        Warehouse.onOrderChanged(context, local, local.copy(deleted = true))
+                        dao.delete(local)
+                    }
                     continue
                 }
                 seen += t.id
@@ -212,8 +215,10 @@ class SyncRepository(private val context: Context) {
                 pl.motak.zamowienia.data.WarningNotes.importFrom(context, listOf(merged))
                 if (local == merged) continue
                 val localId = if (local == null) dao.insert(merged) else { dao.update(merged); local.localId }
+                val saved = merged.copy(localId = localId)
                 // lokalne statystyki (nie są wysyłane do Google)
-                deliveryLog.onOrderState(merged.copy(localId = localId))
+                deliveryLog.onOrderState(saved)
+                Warehouse.onOrderChanged(context, local, saved)
             }
             if (full) {
                 // usunięte zdalnie (pełna lista – brak = usunięte)
@@ -224,6 +229,7 @@ class SyncRepository(private val context: Context) {
                         val doneAt = o.completedAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
                         if (doneAt == null || doneAt.isBefore(windowStart)) continue
                     }
+                    Warehouse.onOrderChanged(context, o, o.copy(deleted = true))
                     dao.delete(o)
                 }
             }

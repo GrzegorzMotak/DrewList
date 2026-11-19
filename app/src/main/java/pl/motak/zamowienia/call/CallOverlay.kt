@@ -1107,7 +1107,7 @@ object CallOverlay {
             if (warehouseCacheReady) return
             val warehouse = pl.motak.zamowienia.data.Warehouse
             warehouseStock = warehouse.load(ctx)
-            warehouseAvail = warehouse.availableForForm(warehouseOrders, warehouseStock, null)
+            warehouseAvail = warehouse.availableForForm(ctx, warehouseOrders, null)
             warehouseKnown = warehouse.knownWoodNorms(warehouseStock)
             warehouseCacheReady = true
         }
@@ -1207,14 +1207,16 @@ object CallOverlay {
             override fun onViewAttachedToWindow(v: View) {
                 stockJob?.cancel()
                 stockJob = scope.launch {
+                    withContext(Dispatchers.IO) { pl.motak.zamowienia.data.Warehouse.ensureLedger(ctx) }
                     kotlinx.coroutines.flow.combine(
                         pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().observeAll(),
                         pl.motak.zamowienia.data.Warehouse.version,
                     ) { orders, _ -> orders }
                         .map { orders ->
                             val warehouse = pl.motak.zamowienia.data.Warehouse
-                            val stock = warehouse.load(ctx)
-                            Triple(orders, stock, warehouse.availableForForm(orders, stock, null) to warehouse.knownWoodNorms(stock))
+                            val doc = warehouse.loadDoc(ctx)
+                            val stock = doc.entries()
+                            Triple(orders, stock, warehouse.availableForForm(orders, stock, null, doc.ledger) to warehouse.knownWoodNorms(stock))
                         }
                         .flowOn(Dispatchers.Default)
                         .collect { (orders, stock, availKnown) ->
