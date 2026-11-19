@@ -789,21 +789,31 @@ object CallOverlay {
         // telefon (numer dzwoniącego), adres (stały klient), uwagi
         val phoneField = input("Telefon (kilka numerów po przecinku)", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply { setText(PhoneUtils.pretty(number)) }
         // „+” obok pola: kolejne pola (klawiatura jak w głównym), max 4; pierwsze pole = podstawowe
-        fun multiRows(primary: EditText, hintBase: String, type: Int, max: Int): Triple<LinearLayout, () -> List<String>, (String) -> Unit> {
+        fun multiRows(primary: EditText, hintBase: String, type: Int, max: Int, onChange: (() -> Unit)? = null): Triple<LinearLayout, () -> List<String>, (String) -> Unit> {
             val extras = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             val fields = mutableListOf<EditText>()
             val plus = pill(ctx, "+", pal.surface, pal.primary).apply {
                 background = rounded(ctx, pal.surface, 8, pal.primary); gravity = Gravity.CENTER; textSize = 20f; setPadding(0, 0, 0, 0)
             }
             fun refreshPlus() { plus.alpha = if (fields.size + 1 < max) 1f else 0.4f }
+            fun watch(et: EditText) {
+                if (onChange == null) return
+                et.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun afterTextChanged(s: android.text.Editable?) { onChange() }
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                })
+            }
+            watch(primary)
             fun addRow(text: String = "", focus: Boolean = true) {
                 if (fields.size + 1 >= max) return
                 val et = input("$hintBase ${fields.size + 2}", type).apply { setText(text) }
+                watch(et)
                 val rm = pill(ctx, "×", pal.surface, pal.sub).apply { gravity = Gravity.CENTER; textSize = 20f; setPadding(0, 0, 0, 0) }
                 val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 row.addView(et, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 row.addView(rm, LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48)).apply { leftMargin = dp(ctx, 6) })
-                rm.setOnClickListener { fields.remove(et); extras.removeView(row); refreshPlus() }
+                rm.setOnClickListener { fields.remove(et); extras.removeView(row); refreshPlus(); onChange?.invoke() }
                 fields.add(et); extras.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 6) })
                 refreshPlus()
                 if (focus) et.requestFocus()
@@ -818,7 +828,8 @@ object CallOverlay {
             refreshPlus()
             return Triple(box, { fields.map { it.text.toString().trim() }.filter { it.isNotEmpty() } }, { t: String -> addRow(t, focus = false) })
         }
-        val (phoneBox, extraPhones, _) = multiRows(phoneField, "Telefon", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 4)
+        var scheduleAddrSugg: () -> Unit = {}
+        val (phoneBox, extraPhones, _) = multiRows(phoneField, "Telefon", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 4, onChange = { scheduleAddrSugg() })
         quick.addView(label("Telefon")); quick.addView(phoneBox, fieldLp())
         val addressField = input("Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)
         val addressHint = TextView(ctx).apply { textSize = 12f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 4), 0, 0, dp(ctx, 6)) }
@@ -838,7 +849,58 @@ object CallOverlay {
         addressFieldRef[0] = addressField
         phoneFieldRef[0] = phoneField
         val (addressBox, extraAddresses, _) = multiRows(addressField, "Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS, 4)
+        val addrSuggBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        var suggestOrders: List<Order>? = null
+        val suggHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        var suggJob: Runnable? = null
+        fun renderAddrSugg(visible: List<String>) {
+            addrSuggBox.removeAllViews()
+            if (visible.isEmpty()) { addrSuggBox.visibility = View.GONE; return }
+            addressHint.visibility = View.GONE
+            addrSuggBox.visibility = View.VISIBLE
+            addrSuggBox.background = rounded(ctx, pal.surface, 8, pal.outline)
+            visible.forEachIndexed { i, a ->
+                if (i > 0) addrSuggBox.addView(View(ctx).apply { setBackgroundColor(pal.outline) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+                addrSuggBox.addView(TextView(ctx).apply {
+                    text = a
+                    textSize = 16f
+                    setTextColor(pal.text)
+                    setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
+                    minHeight = dp(ctx, 48)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        val next = pl.motak.zamowienia.data.AddressSuggestions.applyToMain(addressField.text.toString(), a)
+                        addressField.setText(next)
+                        addressField.setSelection(next.length)
+                    }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        }
+        scheduleAddrSugg = {
+            suggJob?.let { suggHandler.removeCallbacks(it) }
+            val job = Runnable {
+                val phones = (listOf(phoneField.text.toString()) + extraPhones()).joinToString(", ")
+                scope.launch {
+                    val list = withContext(Dispatchers.Default) {
+                        val src = suggestOrders ?: withContext(Dispatchers.IO) {
+                            pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all()
+                        }.also { suggestOrders = it }
+                        pl.motak.zamowienia.data.AddressSuggestions.fromOrders(src, phones)
+                    }
+                    val now = addressField.text.toString()
+                    renderAddrSugg(pl.motak.zamowienia.data.AddressSuggestions.visible(list, now))
+                }
+            }
+            suggJob = job
+            suggHandler.postDelayed(job, 300)
+        }
+        scope.launch {
+            suggestOrders = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all() }
+            scheduleAddrSugg()
+        }
         quick.addView(label("Adres")); quick.addView(addressBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        quick.addView(addrSuggBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 4); bottomMargin = dp(ctx, 4) })
         quick.addView(addressHint)
         // ---- dojazd: odległość od bazy i dopłata (wyszukiwanie z opóźnieniem, w tle; błędy po cichu)
         var overlayKm: Double? = null
@@ -866,6 +928,7 @@ object CallOverlay {
         }
         addressField.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) {
+                scheduleAddrSugg()
                 distJob?.let { distHandler.removeCallbacks(it) }
                 overlayKm = null; overlayApprox = false; overlayFee = null; distView.visibility = View.GONE; distBtn.visibility = View.GONE
                 proposalView.visibility = View.GONE; insertBtn.visibility = View.GONE

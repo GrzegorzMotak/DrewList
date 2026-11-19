@@ -1,5 +1,8 @@
 package pl.motak.zamowienia.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -72,6 +75,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -318,9 +322,10 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         client = if (h == null && name == null && !Blacklist.isListed(vm.getApplication<android.app.Application>(), n)) null else ClientSuggestion(name, h, n)
     }
 
-    // v1.66: wspólna baza dokumentów + podpowiedzi adresów (po numerze) i telefonów/adresów (po imieniu)
+    // v1.66: wspólna baza dokumentów + podpowiedzi telefonów/adresów (po imieniu)
+    // v1.87: podpowiedzi adresu po numerze liczone z zamówień (allOpen+allDone), poza UI, przy zmianie telefonu
     var orderDocs by remember { mutableStateOf<List<pl.motak.zamowienia.data.NameMatch.Doc>?>(null) }
-    var addrSugg by remember { mutableStateOf<List<String>>(emptyList()) }
+    var phoneAddrSugg by remember { mutableStateOf<List<String>>(emptyList()) }
     var nameSugg by remember { mutableStateOf(pl.motak.zamowienia.data.NameMatch.Result(emptyList(), emptyList())) }
     suspend fun loadDocs(): List<pl.motak.zamowienia.data.NameMatch.Doc> =
         orderDocs ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -328,13 +333,13 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 .map { pl.motak.zamowienia.data.NameMatch.docOf(it) }
         }.also { orderDocs = it }
 
-    LaunchedEffect(form.phone, ready) {
+    val histOrders = remember(whOpen, whDone) { whOpen + whDone }
+    LaunchedEffect(form.phone, histOrders, id, ready) {
         if (!ready) return@LaunchedEffect
-        if (PhoneUtils.queryDigitParts(form.phone).isEmpty()) { addrSugg = emptyList(); return@LaunchedEffect }
+        if (PhoneUtils.splitNumbers(form.phone).isEmpty()) { phoneAddrSugg = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(300)
-        val docs = loadDocs()
-        addrSugg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            pl.motak.zamowienia.data.NameMatch.addressesForPhone(form.phone, docs, excludeLocalId = id, max = 3)
+        phoneAddrSugg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            pl.motak.zamowienia.data.AddressSuggestions.fromOrders(histOrders, form.phone, excludeLocalId = id)
         }
     }
 
@@ -354,7 +359,8 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     EditOrderContent(
         isNew = id == null,
         lastIncomingNumber = vm.prefs.lastIncomingNumber,
-        addressSuggestions = (addrSugg + nameSugg.addresses).distinctBy { pl.motak.zamowienia.data.NameMatch.fold(it.trim()) }.take(3),
+        addressSuggestions = nameSugg.addresses.distinctBy { pl.motak.zamowienia.data.NameMatch.fold(it.trim()) }.take(3),
+        phoneAddressSuggestions = phoneAddrSugg,
         phoneSuggestions = nameSugg.phones.take(3),
         client = client,
         allOrders = allOpen, excludeId = id, onToggleWorkingDay = { vm.toggleWorkingDay(it) },
@@ -428,6 +434,7 @@ fun EditOrderContent(
     defaultVehicle: pl.motak.zamowienia.data.DeliveryCar = pl.motak.zamowienia.data.DeliveryCar.SMALL, vehicleWarn: Boolean = true,
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
     addressSuggestions: List<String> = emptyList(),
+    phoneAddressSuggestions: List<String> = emptyList(),
     phoneSuggestions: List<pl.motak.zamowienia.data.NameMatch.Phone> = emptyList(),
     lastIncomingNumber: String? = null,
     warehouseHint: String? = null,
@@ -664,9 +671,37 @@ fun EditOrderContent(
                 supporting = { null },
                 placeholder = { n -> if (n == 0) derived?.let { "z uwag: $it" } else null },
             )
-            // v1.66: poprzednie adresy (po numerze lub nazwisku) – chipy pod polem adresu
+            val phoneVisible = remember(phoneAddressSuggestions, form.address) {
+                pl.motak.zamowienia.data.AddressSuggestions.visible(phoneAddressSuggestions, form.address)
+            }
+            if (phoneVisible.isNotEmpty()) {
+                val shape = MaterialTheme.shapes.small
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, shape),
+                ) {
+                    phoneVisible.forEachIndexed { i, a ->
+                        if (i > 0) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            a,
+                            Modifier.fillMaxWidth().clickable {
+                                form.address = pl.motak.zamowienia.data.AddressSuggestions.applyToMain(form.address, a)
+                            }.padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+            // v1.66: poprzednie adresy (po nazwisku) – chipy pod polem adresu
             val curAddrs = NotesFields.splitAddresses(form.address).map { pl.motak.zamowienia.data.NameMatch.fold(it.trim()) }
-            val sugg = addressSuggestions.filter { pl.motak.zamowienia.data.NameMatch.fold(it.trim()) !in curAddrs }.take(3)
+            val phoneKeys = phoneAddressSuggestions.map { pl.motak.zamowienia.data.AddressSuggestions.addressKey(it) }.toSet()
+            val sugg = addressSuggestions.filter {
+                val k = pl.motak.zamowienia.data.NameMatch.fold(it.trim())
+                k !in curAddrs && pl.motak.zamowienia.data.AddressSuggestions.addressKey(it) !in phoneKeys
+            }.take(3)
             if (sugg.isNotEmpty() && NotesFields.splitAddresses(form.address).size < 4) {
                 Text("Adresy klienta:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
