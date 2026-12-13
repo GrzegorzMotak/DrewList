@@ -91,4 +91,41 @@ class DojazdTest {
         assertNull(DistanceService(boom, MemoryDistCache(), LatLon(50.0, 20.0)).lookup("Gorlice"))
         assertNull(DistanceService(FakeProvider(LatLon(1.0, 1.0), 1.0), MemoryDistCache(), LatLon(0.0, 0.0)).lookup("  "))
     }
+
+    @Test fun resolveTiersMigratesLegacyWithoutInventingRates() {
+        assertEquals(Dojazd.DEFAULT_TIERS, Dojazd.resolveTiers(null, null))
+        val legacy = listOf(Tier(15.0, 0.0), Tier(20.0, 50.0), Tier(30.0, 100.0))
+        val encoded = Dojazd.encodeTiers(legacy)
+        assertEquals(legacy, Dojazd.resolveTiers(null, encoded))
+        val small = listOf(Tier(10.0, 0.0), Tier(25.0, 40.0))
+        assertEquals(small, Dojazd.resolveTiers(Dojazd.encodeTiers(small), encoded))
+        // osobna tabela dużego nie nadpisuje małego
+        assertEquals(legacy, Dojazd.resolveTiers(null, encoded))
+    }
+
+    @Test fun feeCarUsesLargeAboveTenMp() {
+        assertEquals(DeliveryCar.SMALL, Dojazd.feeCar(5.0, DeliveryCar.SMALL))
+        assertEquals(DeliveryCar.SMALL, Dojazd.feeCar(10.0, DeliveryCar.SMALL))
+        assertEquals(DeliveryCar.LARGE, Dojazd.feeCar(10.01, DeliveryCar.SMALL))
+        assertEquals(DeliveryCar.LARGE, Dojazd.feeCar(12.0, DeliveryCar.LARGE))
+        assertEquals(DeliveryCar.LARGE, Dojazd.feeCar(7.0, DeliveryCar.LARGE))
+    }
+
+    @Test fun proposalUsesSelectedCarTiersAndSkipsManualOrIncluded() {
+        val small = listOf(Tier(15.0, 0.0), Tier(20.0, 50.0), Tier(30.0, 100.0))
+        val large = listOf(Tier(15.0, 0.0), Tier(20.0, 80.0), Tier(30.0, 150.0))
+        val smallFee = Dojazd.feeFor(18.0, small)
+        val largeFee = Dojazd.feeFor(18.0, large)
+        assertEquals(Fee.Surcharge(50.0), smallFee)
+        assertEquals(Fee.Surcharge(80.0), largeFee)
+        assertEquals("Proponowana dopłata: 50 zł (małe auto, ok. 18 km)", Dojazd.proposalLabel(smallFee, DeliveryCar.SMALL, 18.2))
+        assertEquals("Proponowana dopłata: 80 zł (duże auto, ok. 18 km)", Dojazd.proposalLabel(largeFee, DeliveryCar.LARGE, 18.2))
+        assertNull(Dojazd.proposalLabel(Fee.Included, DeliveryCar.SMALL, 10.0))
+        assertNull(Dojazd.proposalLabel(Fee.Manual, DeliveryCar.LARGE, 40.0))
+        assertNull(Dojazd.proposalLabel(null, DeliveryCar.SMALL, 18.0))
+        assertEquals("50", Dojazd.deliveryText(smallFee))
+        // powyżej ostatniego progu – bez propozycji
+        assertEquals(Fee.Manual, Dojazd.feeFor(30.1, small))
+        assertNull(Dojazd.proposalLabel(Dojazd.feeFor(30.1, small), DeliveryCar.SMALL, 30.1))
+    }
 }

@@ -76,15 +76,20 @@ object OrderGroups {
         done.groupBy { it.second }.entries
             .sortedWith(compareByDescending<Map.Entry<LocalDate?, List<Pair<Order, LocalDate?>>>> { it.key ?: LocalDate.MIN })
             .forEach { (d, l) ->
-                val t = when (d) {
-                    null -> "bez daty"
-                    today -> "dziś"
-                    today.minusDays(1) -> "wczoraj"
-                    else -> dayLabel(d)
-                }
-                result += OrderGroup("done$d", "Zrealizowane – $t", false, l.sortedByDescending { it.second ?: LocalDate.MIN }.map { it.first })
+                result += OrderGroup("done$d", doneTitle(d, today), false, l.sortedByDescending { it.second ?: LocalDate.MIN }.map { it.first })
             }
         return result
+    }
+
+    /** „Zrealizowane – dziś / wczoraj / pon., 12 paź”. */
+    fun doneTitle(d: LocalDate?, today: LocalDate): String {
+        val t = when (d) {
+            null -> "bez daty"
+            today -> "dziś"
+            today.minusDays(1) -> "wczoraj"
+            else -> dayLabel(d)
+        }
+        return "Zrealizowane – $t"
     }
 }
 

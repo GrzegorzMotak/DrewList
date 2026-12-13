@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.motak.zamowienia.MainActivity
+import pl.motak.zamowienia.data.CallerVip
 import pl.motak.zamowienia.data.ClientHistory
 import pl.motak.zamowienia.data.ClientHistoryRepo
 import pl.motak.zamowienia.data.NotesFields
@@ -66,6 +68,7 @@ import pl.motak.zamowienia.ui.GlassPanel
 import pl.motak.zamowienia.ui.LocalAppPalette
 import pl.motak.zamowienia.ui.StatTile
 import pl.motak.zamowienia.ui.TonalChip
+import pl.motak.zamowienia.ui.VipBadge
 import pl.motak.zamowienia.ui.ZamowieniaTheme
 import pl.motak.zamowienia.ui.pc
 import java.lang.ref.WeakReference
@@ -163,10 +166,13 @@ fun LockCallContent(
 ) {
     val p = LocalAppPalette.current
     val sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val vip = androidx.compose.runtime.remember(orders, history) { CallerVip.of(orders, history) }
+    val sheetBg = if (vip != null) Color(vip.color.tintOver(p.bg.toInt(), 0.22f)) else MaterialTheme.colorScheme.background
+    val sheetBorder = if (vip != null) Color(vip.color.argb) else pc(p.glassBorder)
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Column(
-        Modifier.fillMaxWidth().clip(sheet).background(MaterialTheme.colorScheme.background)
-            .border(1.dp, pc(p.glassBorder), sheet).navigationBarsPadding().padding(bottom = 12.dp),
+        Modifier.fillMaxWidth().clip(sheet).background(sheetBg)
+            .border(if (vip != null) 2.dp else 1.dp, sheetBorder, sheet).navigationBarsPadding().padding(bottom = 12.dp),
     ) {
         Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(pc(p.sub2)))
@@ -174,14 +180,20 @@ fun LockCallContent(
         pl.motak.zamowienia.ui.rememberBlacklistEntry(listOf(number))?.let {
             pl.motak.zamowienia.ui.BlacklistBanner(it, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp))
         }
+        if (vip != null) VipBadge(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), desc = vip.desc, color = vip.color)
         // nagłówek: avatar, klient, kafelki
-        GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        GlassPanel(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            border = if (vip != null) Color(vip.color.argb) else null,
+            fill = if (vip != null) Color(vip.color.tintOver(p.bg.toInt(), 0.32f)) else null,
+            borderWidth = if (vip != null) 2.dp else 1.dp,
+        ) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val initials = (name ?: "").split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
-                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(pc(p.accent)), contentAlignment = Alignment.Center) {
-                        if (initials.isNotBlank()) Text(initials, color = pc(p.onAccent), fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        else Icon(androidx.compose.material.icons.Icons.Filled.Call, null, tint = pc(p.onAccent))
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(if (vip != null) Color(vip.color.argb) else pc(p.accent)), contentAlignment = Alignment.Center) {
+                        if (initials.isNotBlank()) Text(initials, color = if (vip != null) Color(vip.color.fgArgb) else pc(p.onAccent), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        else Icon(androidx.compose.material.icons.Icons.Filled.Call, null, tint = if (vip != null) Color(vip.color.fgArgb) else pc(p.onAccent))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {

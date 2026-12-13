@@ -16,6 +16,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Lock
@@ -261,7 +263,8 @@ fun SettingsScreen(vm: MainViewModel) {
             CollapsibleSectionCard("Wygląd",
                 (when (p.theme) { pl.motak.zamowienia.data.Prefs.THEME_LIGHT -> "Jasny"; pl.motak.zamowienia.data.Prefs.THEME_DARK -> "Ciemny"; else -> "Systemowy" }) +
                     " • " + AppPalettes.label(p.colorStyle) +
-                    " • " + (when (p.tileSize) { "compact" -> "Kompaktowe"; "large" -> "Duże"; else -> "Normalne" }),
+                    " • " + (when (p.tileSize) { "compact" -> "Kompaktowe"; "large" -> "Duże"; else -> "Normalne" }) +
+                    (if (p.classicView) " • klasyczny: " + ClassicListStyles.label(p.classicListStyle) else ""),
                 androidx.compose.ui.graphics.vector.ImageVector.vectorResource(pl.motak.zamowienia.R.drawable.ic_palette),
                 iconColor = pc(LocalAppPalette.current.accent)) {
                 AppearanceOptions(p.theme, p.colorStyle, p.tileSize,
@@ -273,6 +276,9 @@ fun SettingsScreen(vm: MainViewModel) {
                         Text("Prosta lista jak w Google Tasks: bez kolorów, ramek i etykiet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     androidx.compose.material3.Switch(checked = p.classicView, onCheckedChange = { vm.prefs.classicView = it })
+                }
+                if (p.classicView) {
+                    ClassicListStylePicker(p.classicListStyle) { vm.prefs.classicListStyle = ClassicListStyles.norm(it) }
                 }
             }
 
@@ -590,6 +596,53 @@ fun AppearanceOptions(theme: String, accent: String, tile: String, onTheme: (Str
     ColorStylePicker(accent, onAccent)
     SectionLabel("Wielkość wierszy")
     SegRow(listOf("compact" to "Kompaktowe", "normal" to "Normalne", "large" to "Duże"), tile, onTile)
+}
+
+
+/** v1.78: wygląd widoku klasycznego – dropdown tylko przy włączonym widoku klasycznym. */
+@Composable
+fun ClassicListStylePicker(selected: String, onSelect: (String) -> Unit) {
+    val pal = LocalAppPalette.current
+    var open by remember { mutableStateOf(false) }
+    val cur = ClassicListStyles.norm(selected)
+    SectionLabel("Wygląd widoku klasycznego")
+    Box(Modifier.fillMaxWidth()) {
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp)
+        Row(
+            Modifier.fillMaxWidth().height(44.dp).clip(shape).background(pc(pal.glass))
+                .border(1.dp, pc(if (open) pal.accent else pal.glassBorder), shape)
+                .clickable { open = true }.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(ClassicListStyles.label(cur), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Wybierz styl", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            modifier = Modifier.fillMaxWidth(0.92f),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            ClassicListStyles.ids.forEach { id ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Text(
+                            ClassicListStyles.label(id),
+                            fontWeight = if (id == cur) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                        )
+                    },
+                    onClick = { open = false; onSelect(id) },
+                    trailingIcon = {
+                        if (id == cur) Icon(Icons.Default.Check, null, tint = pc(pal.accent))
+                    },
+                )
+            }
+        }
+    }
+    Text(
+        "Cztery nowoczesne style upraszczają wygląd listy; wszystkie funkcje zamówień zostają. „Dotychczasowy” = obecny widok klasyczny.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
 }
 
 /** Rząd przycisków-segmentów na panelu szkła (wybrany = akcent). */

@@ -58,6 +58,7 @@ class OrderRepository(private val context: Context) {
             notes = NotesFields.withWarning(notes, w.ifEmpty { null })
             warnPropagate = nums.map { it to w.ifEmpty { null } }
         } else if (warnNow != null) notes = NotesFields.withWarning(notes, warnNow)
+        val prev = if (order.localId != 0L) dao.byId(order.localId) else null
         val o = order.copy(
             createdAt = created?.toString(),
             notes = notes,
@@ -68,7 +69,9 @@ class OrderRepository(private val context: Context) {
             completedAt = completed?.toString(),
         )
         val id = if (o.localId == 0L) dao.insert(o) else { dao.update(o); o.localId }
-        DeliveryLog(context).onOrderState(o.copy(localId = id))
+        val saved = o.copy(localId = id)
+        DeliveryLog(context).onOrderState(saved)
+        Warehouse.onOrderChanged(context, prev, saved)
         warnPropagate.forEach { (n, w) -> WarningNotes.propagate(context, n, w) } // pozostałe zamówienia klienta
         if (syncNow && prefs.signedIn) SyncWorker.syncNow(context)
         return id
@@ -145,9 +148,11 @@ class OrderRepository(private val context: Context) {
     }
 
     suspend fun delete(order: Order) {
+        val gone = order.copy(deleted = true, dirty = true, localUpdatedAt = System.currentTimeMillis())
+        Warehouse.onOrderChanged(context, order, gone)
         if (order.remoteId == null) dao.delete(order)
         else {
-            dao.update(order.copy(deleted = true, dirty = true, localUpdatedAt = System.currentTimeMillis()))
+            dao.update(gone)
             if (prefs.signedIn) SyncWorker.syncNow(context)
         }
     }

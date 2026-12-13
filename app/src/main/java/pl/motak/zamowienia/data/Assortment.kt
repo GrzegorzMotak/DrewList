@@ -9,14 +9,23 @@ enum class Assortment(val label: String) {
     DREWNO("Drewno"), PALETY("Palety"), SCINKI("Ścinki"), INNE("Inne");
 
     companion object {
-        private val palToken = Regex("""(\d+(?:[.,]\d+)?)\s*pal\.?(?![a-ząćęłńóśźż])""", RegexOption.IGNORE_CASE)
+        // "10pal", "10 pal", "10 pal.", "10 palet/palety/paleta"
+        private val palAfterNum = Regex("""(\d+(?:[.,]\d+)?)\s*pal(?:ety|eta|et)?\.?(?![a-ząćęłńóśźż])""", RegexOption.IGNORE_CASE)
+        // "Palety 10", "Palety: 10", "Palet 10"
+        private val palBeforeNum = Regex("""(?<![a-ząćęłńóśźż])pal(?:ety|eta|et)\s*[:=\-]?\s*(\d+(?:[.,]\d+)?)""", RegexOption.IGNORE_CASE)
         private val scinkiWord = Regex("""ścink|scink""", RegexOption.IGNORE_CASE)
         private val mpToken = Regex("""(\d+(?:[.,]\d+)?)\s*mp(?![a-ząćęłńóśźż])""", RegexOption.IGNORE_CASE)
+
+        /** Trafienie ilości palet w tytule (cyfry w grupie 1), albo null. */
+        fun palQtyMatch(title: String?): MatchResult? {
+            val t = title.orEmpty()
+            return palAfterNum.find(t) ?: palBeforeNum.find(t)
+        }
 
         fun ofTitle(title: String?): Assortment {
             val t = title.orEmpty()
             return when {
-                palToken.containsMatchIn(t) -> PALETY
+                palQtyMatch(t) != null -> PALETY
                 scinkiWord.containsMatchIn(t) -> SCINKI
                 else -> DREWNO
             }
@@ -26,8 +35,9 @@ enum class Assortment(val label: String) {
             if (NotesFields.isInne(notes)) INNE else ofTitle(title)
 
         private fun num(r: Regex, t: String) = r.find(t)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
-        /** Ilość palet (sztuk) z tytułu "6pal 25cm". */
-        fun pallets(title: String?): Double = if (ofTitle(title) == PALETY) num(palToken, title.orEmpty()) else 0.0
+        private fun num(m: MatchResult?) = m?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+        /** Ilość palet (sztuk) z tytułu: "6pal 25cm", "10 pal", "10 palet", "Palety 10". */
+        fun pallets(title: String?): Double = if (ofTitle(title) == PALETY) num(palQtyMatch(title)) else 0.0
         /** mp ścinek z tytułu "5mp ścinki". */
         fun scinkiMp(title: String?): Double = if (ofTitle(title) == SCINKI) num(mpToken, title.orEmpty()) else 0.0
         /** mp drewna (tylko Drewno). */
@@ -78,14 +88,12 @@ data class OrderTitle(
     }
 
     companion object {
-        private val palQtyRe = Regex("""(\d+(?:[.,]\d+)?)\s*pal\.?""", RegexOption.IGNORE_CASE)
-
         fun parse(title: String?, assortment: Assortment): OrderTitle {
             val t = title.orEmpty().trim()
             return when (assortment) {
                 Assortment.DREWNO -> TitleParts.parse(t).let { OrderTitle(assortment, it.amount, it.length, fine = TitleParts.isFine(t), coarse = !TitleParts.isFine(t) && TitleParts.isCoarse(t)) }
                 Assortment.PALETY -> {
-                    val m = palQtyRe.find(t)
+                    val m = Assortment.palQtyMatch(t)
                     val sc = Regex("""ścink\S*|scink\S*""", RegexOption.IGNORE_CASE)
                     var rest = TitleParts.stripFlags(if (m != null) t.removeRange(m.range) else t).replace(sc, " ").trim()
                     // suchość z TitleParts; potem odetnij mokre/suche z rest

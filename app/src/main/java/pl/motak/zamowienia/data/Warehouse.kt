@@ -89,7 +89,18 @@ sealed class StockId {
         val builtins: List<StockId> = PalType.values().map { Builtin(it) }
         fun wood(name: String, wet: Boolean = false) = Wood(Wood.display(name), wet)
         fun builtin(t: PalType) = Builtin(t)
+        fun fromKey(key: String): StockId? = StockDoc.idOfShortFromKey(key)
     }
+}
+
+/** Krótka nazwa wiersza na liście Magazynu: „Buk 25 cm”, „Ścinki”, „Olcha”. */
+fun StockId.rowName(): String = when (this) {
+    is StockId.Builtin -> when (type) {
+        PalType.P25, PalType.MOKRE25 -> "Buk 25 cm"
+        PalType.P33, PalType.MOKRE33 -> "Buk 33 cm"
+        PalType.SCINKI, PalType.MOKRE_SCINKI -> "Ścinki"
+    }
+    is StockId.Wood -> StockId.Wood.title(name)
 }
 
 /** Wpisany stan jednego rodzaju: [base] sztuk w chwili [since] (ms). */
@@ -103,15 +114,58 @@ data class StockRow(
     val deducted: Double,
     val ordered: Double,
     val orderedN: Int,
+    /** Część [ordered] już wliczona w [deducted] (otwarte zamówienia po wpisaniu stanu). */
+    val deductedOpen: Double = 0.0,
+    /** Gdy ustawione (tryb księgi), [free] to po prostu ta liczba — bez ponownego odejmowania zamówień. */
+    val ledgerFree: Double? = null,
 ) {
     val available: Double get() = entered - deducted
-    val negative: Boolean get() = since > 0 && available < 0
+    val negative: Boolean get() = since > 0 && (ledgerFree ?: available) < 0
     val type: PalType? get() = (id as? StockId.Builtin)?.type
+    /**
+     * Liczba wolnych palet. W starym modelu: „Po zamówieniach” minus otwarte.
+     * W księdze: wpisany stan ([ledgerFree]), bo zamówienia już go zmieniły.
+     * null = brak wpisanego stanu.
+     */
+    val free: Double? get() = when {
+        ledgerFree != null -> ledgerFree
+        since <= 0 -> null
+        else -> (available - ordered).coerceAtLeast(0.0)
+    }
+}
+
+/** Pozycja do przycisku w formularzu palet (długość, ścinki albo gatunek). */
+data class PalletChoice(
+    val id: StockId,
+    val label: String,
+    val free: Double,
+    val length: String = "",
+    val woodKind: String = "",
+    val scinki: Boolean = false,
+    val wet: Boolean = false,
+) {
+    /** Brak wolnych sztuk – przycisk szary, nadal można wybrać. */
+    val exhausted: Boolean get() = free <= 0.0
+    companion object {
+        fun of(id: StockId, free: Double): PalletChoice {
+            val (label, length, wood, scinki) = when (id) {
+                is StockId.Builtin -> when (id.type) {
+                    PalType.P25, PalType.MOKRE25 -> Quad("25 cm", "25cm", "", false)
+                    PalType.P33, PalType.MOKRE33 -> Quad("33 cm", "33cm", "", false)
+                    PalType.SCINKI, PalType.MOKRE_SCINKI -> Quad("Ścinki", "", "", true)
+                }
+                is StockId.Wood -> Quad(StockId.Wood.title(id.name), "", id.name, false)
+            }
+            return PalletChoice(id, label, free, length, wood, scinki, id.isWet)
+        }
+        private data class Quad(val a: String, val b: String, val c: String, val d: Boolean)
+    }
 }
 
 /**
  * Magazyn: suche 25/33, mokre 25/33, ścinki, gatunki mokre→suche.
- * Stan LICZONY: wpisany stan − palety z zamówień dodanych po wpisaniu stanu.
+ * Po migracji do księgi każdy wiersz trzyma jedną liczbę wolnych palet;
+ * nowe zamówienie odejmuje, anulowanie/usunięcie oddaje, ukończenie nie rusza stanu.
  */
 object Warehouse {
     private val scinkiRe = Regex("""ścink|scink""", RegexOption.IGNORE_CASE)
@@ -197,9 +251,11 @@ object Warehouse {
     private fun rowFor(id: StockId, all: List<Order>, stock: Map<StockId, StockEntry>, known: Set<String>): StockRow {
         val mine = all.filter { sameId(stockId(it.title, known), id) }
         val e = stock[id] ?: StockEntry()
-        val deducted = if (e.since <= 0) 0.0 else mine.filter { (effectiveCreatedMs(it, all) ?: 0L) >= e.since }.sumOf { qty(it.title) }
+        val afterStock = if (e.since <= 0) emptyList() else mine.filter { (effectiveCreatedMs(it, all) ?: 0L) >= e.since }
+        val deducted = afterStock.sumOf { qty(it.title) }
         val open = mine.filter { !it.isCompleted }
-        return StockRow(id, e.base, e.since, deducted, open.sumOf { qty(it.title) }, open.size)
+        val deductedOpen = afterStock.filter { !it.isCompleted }.sumOf { qty(it.title) }
+        return StockRow(id, e.base, e.since, deducted, open.sumOf { qty(it.title) }, open.size, deductedOpen)
     }
 
     private fun sameId(a: StockId?, b: StockId): Boolean = a != null && a.key == b.key
@@ -215,21 +271,72 @@ object Warehouse {
     fun otherOpen(orders: List<Order>, stock: Map<StockId, StockEntry> = emptyMap()): Double =
         otherOpenOrders(orders, stock).sumOf { qty(it.title) }
 
-    fun preview(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?, newTitle: String, now: Long = System.currentTimeMillis()): Pair<StockId, Double>? {
+    fun preview(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?, newTitle: String, now: Long = System.currentTimeMillis()): Pair<StockId, Double>? =
+        previewFromAvailable(availableForForm(orders, stock, editing), stock, newTitle)
+
+    /** Jak [preview], ale na wcześniej wyliczonej mapie wolnych sztuk (bez ponownego [rows] przy każdej zmianie tytułu). */
+    fun previewFromAvailable(available: Map<StockId, Double?>, stock: Map<StockId, StockEntry>, newTitle: String): Pair<StockId, Double>? {
         val known = knownWoodNorms(stock)
         val t = stockId(newTitle, known) ?: return null
         val e = stock[t] ?: return null
         if (e.since <= 0) return null
-        val others = orders.filter { editing == null || (it.localId != editing.localId && (editing.remoteId == null || it.remoteId != editing.remoteId)) }
-        val row = rows(others, stock).first { sameId(it.id, t) }
-        val created = editing?.let { effectiveCreatedMs(it, orders) } ?: now
-        val add = if (created >= e.since) qty(newTitle) else 0.0
-        return t to (row.available - add)
+        val left = available[t] ?: return null
+        return t to (left - qty(newTitle))
     }
 
-    fun availableForForm(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?): Map<StockId, Double?> {
-        val others = orders.filter { editing == null || (it.localId != editing.localId && (editing.remoteId == null || it.remoteId != editing.remoteId)) }
-        return rows(others, stock).associate { it.id to (if (it.since > 0) it.available else null) }
+    /**
+     * Wolne sztuki na formularzu (i w panelu połączenia).
+     * [ledger]=false: stary wzór (Po zamówieniach − otwarte) — testy i stan sprzed migracji.
+     * [ledger]=true: liczba z wiersza (już po odjęciach); przy edycji dodajemy z powrotem ilość tego zamówienia.
+     */
+    fun availableForForm(
+        orders: List<Order>,
+        stock: Map<StockId, StockEntry>,
+        editing: Order?,
+        ledger: Boolean = false,
+        deductions: List<StockDeduction> = emptyList(),
+    ): Map<StockId, Double?> {
+        if (ledger) {
+            val result = stock.filter { it.value.since > 0 }.mapValues { it.value.base }.toMutableMap<StockId, Double?>()
+            if (editing != null && !editing.deleted && !editing.isCancelled) {
+                val d = WarehouseLedger.find(deductions, editing)
+                val known = knownWoodNorms(stock)
+                val id = d?.let { StockId.fromKey(it.stockKey) } ?: stockId(editing.title, known)
+                val q = d?.qty ?: qty(editing.title)
+                if (id != null && q > 0) result[id] = (result[id] ?: 0.0) + q
+            }
+            return result
+        }
+        val result = rows(orders, stock).associate { it.id to it.free }.toMutableMap()
+        if (editing != null) {
+            val known = knownWoodNorms(stock)
+            val id = stockId(editing.title, known)
+            val cur = if (id != null) result[id] else null
+            if (id != null && cur != null) result[id] = cur + qty(editing.title)
+        }
+        return result
+    }
+
+    /** Wariant z aktualnego [StockDoc] (po migracji używa księgi). */
+    fun availableForForm(ctx: android.content.Context, orders: List<Order>, editing: Order?): Map<StockId, Double?> {
+        val doc = loadDoc(ctx)
+        return availableForForm(orders, doc.entries(), editing, doc.ledger)
+    }
+
+    /** Wiersze listy Magazynu: tylko wpisane stany, liczba = wolne palety. */
+    fun displayRows(stock: Map<StockId, StockEntry>): List<StockRow> {
+        fun orderKey(id: StockId): String = when (id) {
+            is StockId.Builtin -> when (id.type) {
+                PalType.P25, PalType.MOKRE25 -> "0"
+                PalType.P33, PalType.MOKRE33 -> "1"
+                PalType.SCINKI, PalType.MOKRE_SCINKI -> "2"
+                else -> "9"
+            }
+            is StockId.Wood -> "3:${id.norm}"
+        }
+        return stock.filter { it.value.since > 0 }.map { (id, e) ->
+            StockRow(id, e.base, e.since, deducted = 0.0, ordered = 0.0, orderedN = 0, ledgerFree = e.base)
+        }.sortedWith(compareBy({ it.id.isWet }, { orderKey(it.id) }))
     }
 
     fun availableBuiltins(orders: List<Order>, stock: Map<StockId, StockEntry>, editing: Order?): Map<PalType, Double?> =
@@ -245,6 +352,27 @@ object Warehouse {
     const val LOW = 5.0
     fun tileLabel(available: Double?): String = available?.let { "${fmt(it)} szt." } ?: "— szt."
     fun fmt(v: Double): String = Stats.fmtNum(v)
+
+    /**
+     * Opcje do przycisków w formularzu palet po wyborze Suche/Mokre:
+     * długości 25/33, ścinki i gatunki z wpisanym stanem, z liczbą wolnych sztuk.
+     * [current] – aktualny wybór (np. przy edycji), pokazywany nawet bez stanu w magazynie.
+     */
+    fun palletChoices(avail: Map<StockId, Double?>, wet: Boolean, current: StockId? = null): List<PalletChoice> {
+        val builtins = if (wet) listOf(PalType.MOKRE25, PalType.MOKRE33, PalType.MOKRE_SCINKI)
+            else listOf(PalType.P25, PalType.P33, PalType.SCINKI)
+        val woods = avail.keys.filterIsInstance<StockId.Wood>().filter { it.wet == wet }.sortedBy { it.norm }
+        val ordered: List<StockId> = builtins.map { StockId.builtin(it) } + woods
+        val out = LinkedHashMap<String, PalletChoice>()
+        fun add(id: StockId, free: Double) { out[id.key] = PalletChoice.of(id, free) }
+        for (id in ordered) {
+            val v = avail[id]
+            if (v == null && current?.key != id.key) continue
+            add(id, v ?: 0.0)
+        }
+        if (current != null && current.isWet == wet && current.key !in out) add(current, avail[current] ?: 0.0)
+        return out.values.toList()
+    }
 
     /**
      * Podsumowanie Magazynu (v1.76): tylko asortymenty z wpisanym stanem i dostępne > 0.
@@ -278,7 +406,13 @@ object Warehouse {
         setStock(ctx, StockId.builtin(t), value, now)
 
     fun addDelivery(ctx: Context, id: StockId, n: Double, now: Long = System.currentTimeMillis()) {
-        saveDoc(ctx, loadDoc(ctx).withDelivery(id, n, now)); pushSoon(ctx)
+        var amt = n
+        if (n < 0) {
+            val cur = (loadDoc(ctx).entries()[id]?.base ?: 0.0)
+            amt = -minOf(-n, cur.coerceAtLeast(0.0))
+            if (amt == 0.0) return
+        }
+        saveDoc(ctx, loadDoc(ctx).withDelivery(id, amt, now)); pushSoon(ctx)
     }
     fun addDelivery(ctx: Context, t: PalType, n: Double, now: Long = System.currentTimeMillis()) =
         addDelivery(ctx, StockId.builtin(t), n, now)
@@ -302,8 +436,8 @@ object Warehouse {
     /** Czy wiersz to stały rodzaj (25/33/ścinki/mokre…) – nie usuwa się z listy, tylko czyści stan. */
     fun isCoreStock(id: StockId): Boolean = id is StockId.Builtin
 
-    /** Czy gatunek da się usunąć z magazynu (własne drewno). */
-    fun canDeleteStock(id: StockId): Boolean = id is StockId.Wood
+    /** Z prostej listy można usunąć każdy wiersz (potem „+ Dodaj rodzaj”). */
+    fun canDeleteStock(id: StockId): Boolean = true
 
     /** Czy da się zmienić nazwę (tylko własne gatunki). */
     fun canRenameStock(id: StockId): Boolean = id is StockId.Wood
@@ -319,9 +453,52 @@ object Warehouse {
      * @return null = OK, inaczej komunikat
      */
     fun removeWoodType(ctx: Context, id: StockId, now: Long = System.currentTimeMillis()): String? {
-        val w = id as? StockId.Wood ?: return "Usunąć można tylko własny gatunek drewna"
-        saveDoc(ctx, loadDoc(ctx).withRemoveWood(w, now)); pushSoon(ctx)
+        saveDoc(ctx, loadDoc(ctx).withClear(id, now)); pushSoon(ctx)
         return null
+    }
+
+    /** Usuwa wiersz z listy i kasuje znaczniki odjęć tego rodzaju. */
+    suspend fun removeRow(ctx: Context, id: StockId, now: Long = System.currentTimeMillis()): String? {
+        saveDoc(ctx, loadDoc(ctx).withClear(id, now)); pushSoon(ctx)
+        AppDatabase.get(ctx).stockDeductions().deleteStock(id.key)
+        return null
+    }
+
+    /** Pierwsze otwarcie: stary liczony stan → jedna liczba wolnych + wpisy bazowe otwartych zamówień. */
+    suspend fun ensureLedger(ctx: Context, now: Long = System.currentTimeMillis()) {
+        val doc = loadDoc(ctx)
+        if (doc.ledger) return
+        val db = AppDatabase.get(ctx)
+        val r = WarehouseLedger.migrate(doc, db.orders().all(), now, db.stockDeductions().all())
+        persistLedger(ctx, r)
+    }
+
+    /** Zapis / edycja / anulowanie / usunięcie zamówienia — idempotentne. */
+    suspend fun onOrderChanged(ctx: Context, prev: Order?, current: Order?, now: Long = System.currentTimeMillis()) {
+        ensureLedger(ctx, now)
+        val db = AppDatabase.get(ctx)
+        val r = WarehouseLedger.apply(loadDoc(ctx), db.stockDeductions().all(), prev, current, now)
+        persistLedger(ctx, r)
+    }
+
+    /** Wpisanie liczby wolnych palet (dotknięcie pigułki). Otwarte zamówienia tego wiersza stają się bazą. */
+    suspend fun setFree(ctx: Context, id: StockId, value: Double, orders: List<Order>, now: Long = System.currentTimeMillis()) {
+        ensureLedger(ctx, now)
+        val db = AppDatabase.get(ctx)
+        val r = WarehouseLedger.setFree(loadDoc(ctx), db.stockDeductions().all(), id, value.coerceAtLeast(0.0), orders, now)
+        persistLedger(ctx, r)
+    }
+
+    private suspend fun persistLedger(ctx: Context, r: WarehouseLedger.Result) {
+        if (r.docChanged || r.doc.ledger != loadDoc(ctx).ledger) {
+            saveDoc(ctx, r.doc)
+            if (r.docChanged) pushSoon(ctx)
+        }
+        val dao = AppDatabase.get(ctx).stockDeductions()
+        val have = dao.all().map { it.orderKey }.toSet()
+        val wantKeys = r.deductions.map { it.orderKey }.toSet()
+        for (k in have - wantKeys) dao.deleteKey(k)
+        if (r.deductions.isNotEmpty()) dao.upsertAll(r.deductions)
     }
 
     /**
@@ -409,7 +586,11 @@ data class StockDoc(
     val migrationNote: String? = null,
     /** Tombstones: klucz StockId.key → czas usunięcia/czyszczenia. Sync nie wskrzesza starszych wpisów. */
     val removed: Map<String, Long> = emptyMap(),
+    /** true = liczby to wolne palety (księga), nie stary „wpisany stan”. */
+    val ledger: Boolean = false,
 ) {
+    fun asLedger(): StockDoc = if (ledger) this else copy(ledger = true)
+
     val isEmpty: Boolean get() = sets.isEmpty() && deliveries.isEmpty() && removed.isEmpty()
 
     fun entries(): Map<StockId, StockEntry> = sets.keys.associateWith { id ->
@@ -423,13 +604,13 @@ data class StockDoc(
         val rem = removed.toMutableMap()
         rem.remove(id.key)
         // ustawienie stanu zdejmuje też tombstone pary mokry/suchy tylko dla tego key
-        return StockDoc(sets + (id to StockSet(value, now)), deliveries, migrationNote, rem).normalized()
+        return StockDoc(sets + (id to StockSet(value, now)), deliveries, migrationNote, rem, ledger).normalized()
     }
     fun withSet(t: PalType, value: Double, now: Long) = withSet(StockId.builtin(t), value, now)
     fun withDelivery(id: StockId, n: Double, now: Long): StockDoc {
         if (n == 0.0) return normalized()
         if (sets.keys.none { same(it, id) }) return if (n > 0) withSet(id, n, now) else normalized()
-        return StockDoc(sets, deliveries + StockDelivery(id, n, now), migrationNote, removed).normalized()
+        return StockDoc(sets, deliveries + StockDelivery(id, n, now), migrationNote, removed, ledger).normalized()
     }
     fun withDelivery(t: PalType, n: Double, now: Long) = withDelivery(StockId.builtin(t), n, now)
 
@@ -444,14 +625,14 @@ data class StockDoc(
     fun withClear(id: StockId, now: Long): StockDoc {
         val newSets = sets.filterKeys { it.key != id.key }
         val newDels = deliveries.filter { it.id.key != id.key }
-        return StockDoc(newSets, newDels, migrationNote, removed + (id.key to now)).normalized()
+        return StockDoc(newSets, newDels, migrationNote, removed + (id.key to now), ledger).normalized()
     }
 
     /** Usuwa jeden wiersz własnego gatunku (mokry albo suchy) i stawia tombstone tylko dla niego. */
     fun withRemoveWood(wood: StockId.Wood, now: Long): StockDoc {
         val newSets = sets.filterKeys { it.key != wood.key }
         val newDels = deliveries.filter { it.id.key != wood.key }
-        return StockDoc(newSets, newDels, migrationNote, removed + (wood.key to now)).normalized()
+        return StockDoc(newSets, newDels, migrationNote, removed + (wood.key to now), ledger).normalized()
     }
 
     /** Zmienia nazwę gatunku (mokry + suchy). Stare klucze dostają tombstone. */
@@ -475,7 +656,7 @@ data class StockDoc(
         val rem = removed.toMutableMap()
         rem[fromWet.key] = now; rem[fromDry.key] = now
         rem.remove(toWet.key); rem.remove(toDry.key)
-        return StockDoc(newSets, newDels, migrationNote, rem).normalized()
+        return StockDoc(newSets, newDels, migrationNote, rem, ledger).normalized()
     }
 
     fun normalized(): StockDoc {
@@ -505,11 +686,12 @@ data class StockDoc(
             val s = setByKey[k]
             s == null || at > s.at
         }
-        return StockDoc(setMap, dels, migrationNote, rem)
+        return StockDoc(setMap, dels, migrationNote, rem, ledger)
     }
 
     fun serialize(): String = buildString {
         append("DrewList – stan magazynu palet. Linie zapisuje aplikacja (nie zmieniaj ręcznie).")
+        if (ledger) append("\n").append(LEDGER_LINE)
         migrationNote?.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
         val woodKeys = sets.keys.filterIsInstance<StockId.Wood>()
             .sortedWith(compareBy({ it.norm }, { !it.wet }))
@@ -566,9 +748,12 @@ data class StockDoc(
             else -> null
         }
 
+        const val LEDGER_LINE = "Tryb: wolne palety"
+
         fun parse(notes: String?): StockDoc {
             val raw = notes.orEmpty()
             val legacy = legacyMokreLine.containsMatchIn(raw)
+            val ledger = raw.lineSequence().any { it.trim().equals(LEDGER_LINE, ignoreCase = true) }
             val sets = LinkedHashMap<String, Pair<StockId, StockSet>>()
             val dels = ArrayList<StockDelivery>()
             val rem = LinkedHashMap<String, Long>()
@@ -597,7 +782,7 @@ data class StockDoc(
                 legacy -> Warehouse.LEGACY_MOKRE_NOTE
                 else -> null
             }
-            return StockDoc(sets.values.associate { it.first to it.second }, dels, note, rem).normalized()
+            return StockDoc(sets.values.associate { it.first to it.second }, dels, note, rem, ledger).normalized()
         }
 
         fun merge(a: StockDoc, b: StockDoc): StockDoc {
@@ -616,7 +801,7 @@ data class StockDoc(
                 id to best
             }.toMap()
             val note = a.migrationNote ?: b.migrationNote
-            return StockDoc(sets, a.deliveries + b.deliveries, note, rem).normalized()
+            return StockDoc(sets, a.deliveries + b.deliveries, note, rem, a.ledger || b.ledger).normalized()
         }
     }
 }

@@ -1,6 +1,51 @@
 DrewList (dawniej Zamówienia Dzwonek) – historia zmian
 ======================================================
 
+v1.89 (versionCode 90)
+• Pływająca ikonka nie wchodzi pod pasek nawigacji ani pasek stanu: zostaje w całości w polu widzenia (gesty, 3 przyciski, obrót ekranu). Po puszczeniu wraca w widoczny obszar; zapisana pozycja poza ekranem też jest poprawiana.
+
+v1.88 (versionCode 89)
+• Magazyn: prosta lista wolnych palet (Suche/Mokre). Liczba to sztuki wolne po otwartych zamówieniach. Nowe zamówienie odejmuje je samo, anulowanie oddaje, ukończenie nie rusza stanu. Synchronizacja nie odejmuje drugi raz.
+• Formularz i panel połączenia: po wpisaniu numeru telefonu pod polem adresu pojawia się lista wcześniejszych adresów tego numeru (także z zrealizowanych zamówień), bez duplikatów, najnowsze pierwsze. Wybór uzupełnia adres; nic nie wpisuje się samo.
+
+v1.87 (versionCode 88)
+• Formularz i panel połączenia: po wpisaniu numeru telefonu pod polem adresu pojawia się lista wcześniejszych adresów tego numeru (także z zrealizowanych zamówień), bez duplikatów, najnowsze pierwsze. Wybór uzupełnia adres; nic nie wpisuje się samo.
+
+v1.86 (versionCode 87)
+• Optymalizacja płynności list, Zrealizowanych, formularza i okna połączenia (to samo zachowanie i wygląd).
+
+v1.85 (versionCode 86)
+• Formularz palet: liczba dostępnych sztuk to dokładnie „Po zamówieniach” z karty Magazynu minus „Zamówione (otwarte)” (np. 26 − 10 = 16, a nie 41 − 10). Gdy „Po zamówieniach” jest 0 i nie ma otwartych – przycisk pokazuje 0, nie wpisany stan. Przy edycji ilość tego zamówienia wraca do puli. To samo w panelu połączenia.
+
+v1.84 (versionCode 85)
+• Formularz palet: liczba dostępnych sztuk to wpisany stan magazynu minus ilość we wszystkich otwartych (niezrealizowanych, nieanulowanych) zamówieniach tego rodzaju — także tych sprzed wpisania stanu. Zrealizowane nie są odejmowane drugi raz. Przy edycji ilość tego zamówienia wraca do puli. To samo w panelu połączenia. Tytuły w stylu „10 pal”, „10 palet”, „Palety 10” też są liczone.
+
+v1.83 (versionCode 84)
+• Formularz palet: przyciski długości i rodzajów (25 cm, 33 cm, ścinki, gatunki) są większe (60 dp, napis 17 sp i widoczna liczba wolnych sztuk), po dwa w wierszu na pełną szerokość; nieparzysty ostatni zajmuje cały wiersz. To samo w panelu połączenia.
+
+v1.82 (versionCode 83)
+• Formularz palet: ilość to wyraźny szybki wybór 1 / 2 / 3 / 4, a pod spodem osobne pole „Inne”; zaraz potem Suche / Mokre i lista typów z magazynu. Gdy nie ma wpisanego stanu – komunikat „Brak stanu” (układ widać zawsze). To samo w panelu połączenia.
+• Termin: kafel daty ma stałe złote obramowanie 3 dp (#D4A017) we wszystkich motywach i w panelu połączenia.
+
+v1.81 (versionCode 82)
+• Termin: większy kafel (ok. 80 dp) w formularzu i panelu połączenia – zawsze tło i obramowanie 2 dp w kolorze akcentu, większa etykieta i data, dopisek „dotknij, aby wybrać”, pigułki 48 dp. W panelu usunięta zdublowana etykieta „Termin” nad kafelkiem.
+• Dojazd: osobne progi dopłat dla małego (do 5 mp) i dużego (do 10 mp) auta w Ustawieniach. Obie tabele startują z dotychczasowych stawek użytkownika (albo domyślnych 15/0, 20/50, 30/100). Ponad 10 mp: dotychczasowe ostrzeżenie, propozycja według dużego auta.
+• Dostawa: kwota nie wpisuje się sama. Pod polem propozycja (np. „Proponowana dopłata: 50 zł (małe auto, ok. 18 km)”) i przycisk „Wstaw”; można zmienić ręcznie. Edycja istniejącego zamówienia nie nadpisuje zapisanej kwoty. Powyżej ostatniego progu – wpis ręczny, bez propozycji.
+• VIP przy połączeniu: gdy dzwoni klient z flagą VIP (to samo źródło co kafelki: notatki „VIP: tak”, opis i kolor), okno nakładki / pasek ikonki i powiadomienie (w tym ekran blokady) pokazują etykietę „★ VIP” z opisem jak na zamówieniach. Okienko ma tło i obramowanie w kolorze VIP klienta (domyślnie złocisty/pomarańczowy). Ostrzeżenie zostaje i jest pierwsze, gdy jest i VIP, i ostrzeżenie. Zwykłe połączenia bez zmian.
+• Formularz zamówienia (aplikacja i panel połączenia): liczniki palet na przyciskach pokazują dostępne sztuki (stan magazynu minus otwarte zamówienia rezerwujące ten asortyment), a nie sam wpisany stan. Przy edycji ilość tego zamówienia wraca do puli. Nigdy nie pokazuje liczby ujemnej (0 szt.).
+• Formularz palet (aplikacja i panel połączenia): ilość to szybki wybór 1 / 2 / 3 / 4 oraz „Inne” (klawiatura numeryczna); zaraz pod spodem Suche / Mokre; po wyborze widać tylko wpisane w magazynie długości, ścinki i gatunki z liczbą wolnych palet (szare przy 0). Format tytułu zamówienia bez zmian.
+• Zrealizowane: gdy rozliczysz zaległość albo dodasz ratę do zamówienia z wcześniejszego dnia, na liście w dniu zapłaty pojawia się osobny, turkusowy wiersz „Rozliczone zaległości: … — kwota — gotówka/biuro” (z datą zamówienia). Oryginalne zamówienie zostaje pod datą realizacji. Wiersz nie jest zadaniem Google; dotknięcie otwiera to zamówienie. Sumy w Kasie oraz mp/palety bez zmian.
+
+v1.80 (versionCode 81)
+• Palety: zamiast osobnej listy stanów liczby dostępnych sztuk na przyciskach długości, Suche/Mokre, Ze ścinkami oraz wyboru gatunków. Te same availableForForm/tileLabel co w głównym formularzu; odświeżanie po zmianie wyboru i synchronizacji.
+
+v1.79 (versionCode 80)
+• Panel połączenia: stany palet i podgląd po zamówieniu, gatunki i ścinki tylko dla Palet; stały zapis nad Zamknij, poza przewijanym formularzem.
+• Dodawanie w aplikacji: przycisk ostatniego przychodzącego numeru pod telefonem; bez automatycznego nadpisania, zachowuje dodatkowe numery.
+
+v1.78 (versionCode 79)
+• Widok klasyczny: dropdown „Wygląd widoku klasycznego” (Dotychczasowy + Biel i szałwia, Granat i błękit, Krem i terakota, Grafit i turkus). Kolory akcentu bez zmian. Nowe style upraszczają prezentację listy, zachowując wszystkie funkcje i dane zamówień.
+
 v1.77 (versionCode 78)
 • Magazyn – wiersz „Inne palety (nierozpoznane) – zamówione”: rozwijany; po rozwinięciu lista otwartych zamówień (tytuł, termin, ilość pal), tap otwiera edycję (powrót do Magazynu). Żeby poprawić źle wpisane długości/gatunki (np. 40 cm).
 

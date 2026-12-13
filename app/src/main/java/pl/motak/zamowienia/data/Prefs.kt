@@ -115,6 +115,11 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("last_sync_error", v).apply()
 
     /** Ostatni numer dzwoniący (dla ekranu "po rozmowie"). */
+    /** Ostatni przychodzący numer zaakceptowanej sesji; nie kasowany po zamknięciu panelu. */
+    var lastIncomingNumber: String?
+        get() = sp.getString("last_incoming_number", null)
+        set(v) = sp.edit().putString("last_incoming_number", v).apply()
+
     var lastCallNumber: String?
         get() = sp.getString("last_call_number", null)
         set(v) = sp.edit().putString("last_call_number", v).apply()
@@ -156,6 +161,16 @@ class Prefs(context: Context) {
     var distTiers: String
         get() = sp.getString("distTiers", null) ?: Dojazd.encodeTiers(Dojazd.DEFAULT_TIERS)
         set(v) = sp.edit().putString("distTiers", v).apply()
+    var distTiersSmall: String
+        get() = sp.getString("distTiersSmall", null) ?: distTiers
+        set(v) = sp.edit().putString("distTiersSmall", v).apply()
+    var distTiersLarge: String
+        get() = sp.getString("distTiersLarge", null) ?: distTiers
+        set(v) = sp.edit().putString("distTiersLarge", v).apply()
+    fun distTiersFor(car: DeliveryCar): String = when (car) {
+        DeliveryCar.SMALL -> distTiersSmall
+        DeliveryCar.LARGE -> distTiersLarge
+    }
     /** Domyślne auto do dostaw: "male" (do 5 mp) albo "duze" (do 10 mp). */
     var defaultVehicle: String
         get() = sp.getString("defaultVehicle", "male") ?: "male"
@@ -176,6 +191,11 @@ class Prefs(context: Context) {
     var classicView: Boolean
         get() = sp.getBoolean("classic_view", false)
         set(v) = sp.edit().putBoolean("classic_view", v).apply()
+
+    /** v1.78: wygląd widoku klasycznego – legacy / sage / navy / terracotta / graphite (domyślnie dotychczasowy). */
+    var classicListStyle: String
+        get() = sp.getString("classic_list_style", "legacy") ?: "legacy"
+        set(v) = sp.edit().putString("classic_list_style", v).apply()
 
     var labelsBottom: Boolean
         get() = sp.getString("labels_pos", "top") == "bottom"

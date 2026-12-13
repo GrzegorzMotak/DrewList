@@ -238,7 +238,13 @@ fun OrderListContent(
     cancelTarget?.let { t ->
         CancelDialog(t.title, onConfirm = { cancelTarget = null; onCancel(t, true) }, onDismiss = { cancelTarget = null })
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView) {
+    // v1.78: opcjonalna paleta stylu klasycznego tylko na liście (akcent globalny bez zmian)
+    val classicPal = if (prefs.classicView) ClassicListStyles.palette(prefs.classicListStyle) else null
+    val listUi: @Composable (@Composable () -> Unit) -> Unit = { content ->
+        if (classicPal != null) ClassicThemed(classicPal, content) else content()
+    }
+    listUi {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView, LocalClassicListStyle provides prefs.classicListStyle) {
     val buzzUndo = rememberBuzz(undo = true)
     // obliczenia list zapamiętane – nie powtarzane przy każdej rekompozycji
     val pageSplit = remember(orders, pages) { List(pageCount) { ordersOf(it) } }
@@ -416,10 +422,10 @@ fun OrderListContent(
                 val pageOrders = pageSplit.getOrElse(page) { emptyList() }
                 val pageDone = doneSplit.getOrElse(page) { emptyList() }
                 // grupy i obciążenie dni: pierwszy raz od razu, kolejne przeliczenia w tle (Dispatchers.Default) – bez pracy na wątku UI przy przewijaniu
-                val firstPage = remember(page) { PageModel(OrderGroups.group(pageOrders), pl.motak.zamowienia.data.Capacity.loadByDay(pageOrders)) }
-                val model by androidx.compose.runtime.produceState(firstPage, pageOrders) {
+                val firstPage = remember(page, prefs.limit) { PageModel.build(pageOrders, prefs.limit) }
+                val model by androidx.compose.runtime.produceState(firstPage, pageOrders, prefs.limit) {
                     val m = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        PageModel(OrderGroups.group(pageOrders), pl.motak.zamowienia.data.Capacity.loadByDay(pageOrders))
+                        PageModel.build(pageOrders, prefs.limit)
                     }
                     if (m != value) value = m
                 }
@@ -459,16 +465,11 @@ fun OrderListContent(
                     }
                     groups.forEach { g ->
                       stickyHeader(key = "h_${g.key}", contentType = "header") {
-                          val dated = !g.overdue && (g.key == "today" || g.key == "tomorrow" || g.key.startsWith("d"))
-                          // obciążenie dnia liczy też zamówienia z gwiazdką (są w grupie „Ważne”, ale zajmują swój dzień)
-                          val dayDate = when { !dated -> null; g.key == "today" -> java.time.LocalDate.now(); g.key == "tomorrow" -> java.time.LocalDate.now().plusDays(1)
-                              else -> runCatching { java.time.LocalDate.parse(g.key.drop(1)) }.getOrNull() }
-                          val dayMp = dayDate?.let { model.dayLoad[it] } ?: 0.0
+                          val extra = model.headers[g.key]
+                          val dayMp = extra?.dayMp ?: 0.0
                           GroupHeader(g.title, g.overdue, g.orders.size,
-                              if (dated && dayMp > 0) " • ${pl.motak.zamowienia.data.Stats.fmtNum(dayMp)} / ${pl.motak.zamowienia.data.Stats.fmtNum(prefs.limit)} mp" +
-                                  pl.motak.zamowienia.data.Stats.qtySum(g.orders).let { q -> listOfNotNull(q.pal.takeIf { it > 0 }?.let { " • ${pl.motak.zamowienia.data.Stats.fmtNum(it)} pal" }).joinToString("") }
-                              else pl.motak.zamowienia.data.Stats.mpSuffix(g.orders),
-                              loadColor = if (dated && dayMp > 0) LoadColors.of(dayMp, prefs.limit, true) else null)
+                              extra?.suffix ?: "",
+                              loadColor = if (dayMp > 0) LoadColors.of(dayMp, prefs.limit, true) else null)
                       }
                       itemsIndexed(g.orders, key = { _, it -> it.localId }, contentType = { _, _ -> "order" }) { i, o ->
                         SwipeableOrderCard(
@@ -497,6 +498,7 @@ fun OrderListContent(
                 }
             }
         }
+    }
     }
     }
 }
@@ -721,21 +723,38 @@ internal fun SwipeableOrderCard(
 ) {
     // celowe, długie przesunięcie: próg 60 % szerokości, prędkość "rzutu" ignorowana,
     // ikona rośnie podczas przeciągania, wibracja po przekroczeniu progu, puszczenie wcześniej = powrót
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val offset = remember { androidx.compose.animation.core.Animatable(0f) }
+    // Przesuwanie trzyma przesunięcie w mutableFloatStateOf (bez coroutines na każdy ruch);
+    // Animatable tylko do sprężystego powrotu po puszczeniu – ten sam próg i sprężyna.
+    val onClickS = androidx.compose.runtime.rememberUpdatedState(onClick)
+    val onToggleS = androidx.compose.runtime.rememberUpdatedState(onToggle)
+    val onCallS = androidx.compose.runtime.rememberUpdatedState(onCall)
+    val onCancelS = androidx.compose.runtime.rememberUpdatedState(onCancel)
+    val onDeleteS = androidx.compose.runtime.rememberUpdatedState(onDelete)
+    val onStarS = androidx.compose.runtime.rememberUpdatedState(onStar)
+    val stableClick = remember { { onClickS.value() } }
+    val stableToggle = remember { { onToggleS.value() } }
+    val stableCall = remember { { n: String -> onCallS.value(n) } }
+    val stableCancel = remember { { c: Boolean -> onCancelS.value(c) } }
+    val stableDelete = remember { { onDeleteS.value() } }
+    val stableStar = remember { { onStarS.value() } }
+    var dragOffset by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val settle = remember { androidx.compose.animation.core.Animatable(0f) }
+    var settling by remember { mutableStateOf(false) }
     var width by remember { androidx.compose.runtime.mutableIntStateOf(1) }
     var armed by remember { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val hapticsOn = LocalHaptics.current
     val swipeDone = LocalDoneMode.current != "circle" // tryb "Kółko": przesunięcie w prawo wyłączone (w lewo = edycja zostaje)
     val buzz = rememberBuzz()
-    val toggle = { buzz(); onToggle() }
+    val buzzS = androidx.compose.runtime.rememberUpdatedState(buzz)
+    val toggle = remember { { buzzS.value(); stableToggle() } }
     val threshold = width * SWIPE_THRESHOLD
     val c = LocalStatusColors.current
     val shape = rowShape(first, last)
     val classic = LocalClassicView.current
+    val shown = if (settling) settle.value else dragOffset
     Box((if (classic) modifier else modifier.padding(horizontal = 12.dp, vertical = 3.dp).clip(shape)).onSizeChanged { width = it.width.coerceAtLeast(1) }) {
-        val v = offset.value
+        val v = shown
         if (v != 0f) {
             val progress = (kotlin.math.abs(v) / threshold).coerceIn(0f, 1f)
             val right = v > 0
@@ -770,55 +789,103 @@ internal fun SwipeableOrderCard(
         }
         Box(
             Modifier
-                .offset { androidx.compose.ui.unit.IntOffset(offset.value.roundToInt(), 0) }
+                .offset { androidx.compose.ui.unit.IntOffset((if (settling) settle.value else dragOffset).roundToInt(), 0) }
                 .draggable(
                     orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
                     state = androidx.compose.foundation.gestures.rememberDraggableState { d ->
-                        val nv = (offset.value + d).coerceIn(-width.toFloat(), if (swipeDone) width.toFloat() else 0f)
-                        scope.launch { offset.snapTo(nv) }
-                        val nowArmed = kotlin.math.abs(nv) >= threshold
+                        dragOffset = (dragOffset + d).coerceIn(-width.toFloat(), if (swipeDone) width.toFloat() else 0f)
+                        val nowArmed = kotlin.math.abs(dragOffset) >= threshold
                         if (nowArmed != armed) {
                             armed = nowArmed
                             if (nowArmed && hapticsOn) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         }
                     },
                     onDragStopped = { _ -> // prędkość celowo pomijana
-                        val end = offset.value
+                        val end = dragOffset
                         armed = false
                         when {
                             end >= threshold -> toggle()
-                            end <= -threshold -> onClick() // w lewo = edycja
+                            end <= -threshold -> stableClick() // w lewo = edycja
                         }
-                        offset.animateTo(0f, androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+                        settling = true
+                        settle.snapTo(end)
+                        settle.animateTo(0f, androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+                        dragOffset = 0f
+                        settling = false
                     },
                 ),
         ) {
-            OrderCard(o, listName, onClick, toggle, onCall, onCancel, onDelete, onStar, startExpanded, last = last)
+            OrderCard(o, listName, stableClick, toggle, stableCall, stableCancel, stableDelete, stableStar, startExpanded, last = last)
         }
     }
 }
 
-/** Widok klasyczny: minimalny wiersz jak w Google Tasks (kółko, tytuł, szara linia, gwiazdka, ⋮), bez kolorów i etykiet. */
+/** Widok klasyczny: wiersz Tasks; style v1.78 – czytelniejsza hierarchia (wszystkie dane i akcje zostają). */
 @Composable
-private fun ClassicOrderRow(o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCancel: (Boolean) -> Unit, onDelete: () -> Unit, onStar: () -> Unit) {
+private fun ClassicOrderRow(
+    o: Order, onClick: () -> Unit, onToggle: () -> Unit, onCancel: (Boolean) -> Unit, onDelete: () -> Unit, onStar: () -> Unit,
+    onCall: (String) -> Unit = {},
+) {
     val info = remember(o.notes, o.phones, o.completedAt, o.status) { TileInfo.of(o) }
     val bl = rememberBlacklistEntry(info.numbers)
     val note = if (o.isCompleted) null else pl.motak.zamowienia.data.NotesFields.note(o.notes)
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
+    val styleId = LocalClassicListStyle.current
+    val themed = ClassicListStyles.isThemed(styleId)
+    val titleMain = o.title.ifBlank { "(bez tytułu)" }
+    val due = Format.due(o.due)?.let { d -> Format.dueDate(o.due)?.takeIf { !o.isCompleted }?.let { d + overdueSuffix(it) } ?: d }
+    val phone = info.numbers.firstOrNull()
+    val phoneShort = phone?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }
+    val doc = info.doc?.takeIf { it.kind == pl.motak.zamowienia.data.DocKind.INVOICE }?.label
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
             CheckCircle(o, onToggle)
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                val prefix = listOfNotNull(bl?.let { "⚠ " + it.reason.ifBlank { "ostrzeżenie" } }, note?.let { "📝 $it" }).joinToString(" • ")
-                if (prefix.isNotEmpty()) Text(prefix, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).padding(vertical = if (themed) 10.dp else 8.dp)) {
+                val alerts = listOfNotNull(
+                    bl?.let { "⚠ " + it.reason.ifBlank { "ostrzeżenie" } },
+                    if (info.vip) "★ VIP" + (info.vipDesc?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") else null,
+                    note?.let { "📝 $it" },
+                )
+                if (alerts.isNotEmpty()) {
+                    Text(
+                        alerts.joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (bl != null) MaterialTheme.colorScheme.error else sub,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
-                    listOf(o.title.ifBlank { "(bez tytułu)" }, info.preview.replace('\n', ' ')).filter { it.isNotBlank() }.joinToString(" • "),
-                    style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    if (themed) titleMain else listOf(titleMain, info.preview.replace('\n', ' ')).filter { it.isNotBlank() }.joinToString(" • "),
+                    style = if (themed) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (themed) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis,
                     color = if (o.isCompleted) sub else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (o.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                 )
-                val second = listOfNotNull(Format.due(o.due)?.let { d -> Format.dueDate(o.due)?.takeIf { !o.isCompleted }?.let { d + overdueSuffix(it) } ?: d }, info.address, info.numbers.firstOrNull()?.let { pl.motak.zamowienia.data.PhoneUtils.short(it) }, info.doc?.takeIf { it.kind == pl.motak.zamowienia.data.DocKind.INVOICE }?.label).joinToString(" • ")
-                if (second.isNotEmpty()) Text(second, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (themed && info.preview.isNotBlank()) {
+                    Text(info.preview.replace('\n', ' '), style = MaterialTheme.typography.bodyMedium, color = sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (themed) {
+                    if (!info.address.isNullOrBlank()) {
+                        Text(info.address, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    val meta = listOfNotNull(due, doc).joinToString(" • ")
+                    if (meta.isNotEmpty()) {
+                        Text(meta, style = MaterialTheme.typography.labelMedium, color = pc(LocalAppPalette.current.accentText), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (phone != null && phoneShort != null) {
+                        Text(
+                            "Zadzwoń · $phoneShort",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = pc(LocalAppPalette.current.accentText),
+                            modifier = Modifier.padding(top = 2.dp).clickable { onCall(phone) },
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    val second = listOfNotNull(due, info.address?.takeIf { it.isNotBlank() }, phoneShort, doc).joinToString(" • ")
+                    if (second.isNotEmpty()) Text(second, style = MaterialTheme.typography.bodySmall, color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             StarButton(o.starred, onStar)
             OrderMenu(o, onClick, onToggle, onCancel, onDelete, onStar)
@@ -867,7 +934,7 @@ internal fun InstallmentDialog(total: Double, notes: String, onSave: (Double, Bo
                 androidx.compose.material3.OutlinedTextField(amt, { amt = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
                     label = { Text("Kwota (zł)") }, singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
-                if (rest > 0) androidx.compose.material3.TextButton(onClick = { amt = pl.motak.zamowienia.data.Stats.fmtNum(rest).replace(Regex("[\\s\\u00a0\\u202f]"), "") }) { Text("Całość: " + pl.motak.zamowienia.data.Settlement.fmtZl(rest)) }
+                if (rest > 0) androidx.compose.material3.TextButton(onClick = { amt = pl.motak.zamowienia.data.Stats.compactNum(pl.motak.zamowienia.data.Stats.fmtNum(rest)) }) { Text("Całość: " + pl.motak.zamowienia.data.Settlement.fmtZl(rest)) }
                 Text("Miejsce wpłaty", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.FilterChip(selected = cash, onClick = { cash = true }, label = { Text("Saszetka") })
@@ -931,7 +998,7 @@ internal fun CheckCircle(o: Order, onToggle: () -> Unit) {
 @Composable
 fun OrderCard(o: Order, listName: String?, onClick: () -> Unit, onToggle: () -> Unit, onCall: (String) -> Unit, onCancel: (Boolean) -> Unit = {}, onDelete: () -> Unit = {}, onStar: () -> Unit = {}, startExpanded: Boolean = false, last: Boolean = true) {
     // dotknięcie wiersza = rozwiń / zwiń (edycja: przesunięcie w lewo albo menu ⋮); kółko = zrealizowane
-    if (LocalClassicView.current) { ClassicOrderRow(o, onClick, onToggle, onCancel, onDelete, onStar); return }
+    if (LocalClassicView.current) { ClassicOrderRow(o, onClick, onToggle, onCancel, onDelete, onStar, onCall); return }
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(o.localId) { mutableStateOf(startExpanded) }
     val toggleExpand = { expanded = !expanded }
     val due = Format.dueDate(o.due)
@@ -1253,7 +1320,9 @@ internal fun GroupHeader(title: String, overdue: Boolean, count: Int, mp: String
                 modifier = Modifier.weight(1f),
             )
             if (loadColor != null) { LoadDot(loadColor); Spacer(Modifier.width(6.dp)) }
-            Text(("$count$mp").uppercase(), style = MaterialTheme.typography.labelMedium.copy(letterSpacing = ls), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (count > 0 || mp.isNotBlank()) {
+                Text(("$count$mp").uppercase(), style = MaterialTheme.typography.labelMedium.copy(letterSpacing = ls), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -1368,9 +1437,41 @@ fun KmLabel(o: Order, lift: androidx.compose.ui.unit.Dp = 8.dp) {
 }
 
 
-/** Wynik przeliczenia strony listy: grupy dni + obciążenie mp na dzień (liczone raz, poza wątkiem UI). */
+/** Wynik przeliczenia strony listy: grupy dni + obciążenie mp na dzień + tekst nagłówka (liczone raz, poza wątkiem UI). */
 @androidx.compose.runtime.Immutable
-data class PageModel(val groups: List<pl.motak.zamowienia.data.OrderGroup>, val dayLoad: Map<LocalDate, Double>)
+data class PageHeader(val suffix: String, val dayMp: Double)
+
+@androidx.compose.runtime.Immutable
+data class PageModel(
+    val groups: List<pl.motak.zamowienia.data.OrderGroup>,
+    val dayLoad: Map<LocalDate, Double>,
+    val headers: Map<String, PageHeader> = emptyMap(),
+) {
+    companion object {
+        fun build(orders: List<Order>, limit: Double, today: LocalDate = LocalDate.now()): PageModel {
+            val groups = OrderGroups.group(orders, today)
+            val dayLoad = pl.motak.zamowienia.data.Capacity.loadByDay(orders)
+            val headers = groups.associate { g ->
+                val dated = !g.overdue && (g.key == "today" || g.key == "tomorrow" || g.key.startsWith("d"))
+                val dayDate = when {
+                    !dated -> null
+                    g.key == "today" -> today
+                    g.key == "tomorrow" -> today.plusDays(1)
+                    else -> runCatching { LocalDate.parse(g.key.drop(1)) }.getOrNull()
+                }
+                val dayMp = dayDate?.let { dayLoad[it] } ?: 0.0
+                val suffix = if (dated && dayMp > 0) {
+                    " • ${pl.motak.zamowienia.data.Stats.fmtNum(dayMp)} / ${pl.motak.zamowienia.data.Stats.fmtNum(limit)} mp" +
+                        pl.motak.zamowienia.data.Stats.qtySum(g.orders).let { q ->
+                            listOfNotNull(q.pal.takeIf { it > 0 }?.let { " • ${pl.motak.zamowienia.data.Stats.fmtNum(it)} pal" }).joinToString("")
+                        }
+                } else pl.motak.zamowienia.data.Stats.mpSuffix(g.orders)
+                g.key to PageHeader(suffix, if (dated && dayMp > 0) dayMp else 0.0)
+            }
+            return PageModel(groups, dayLoad, headers)
+        }
+    }
+}
 
 /** Dane kafelka wyliczone raz na zmianę zamówienia (nie przy każdej rekompozycji). */
 @androidx.compose.runtime.Immutable

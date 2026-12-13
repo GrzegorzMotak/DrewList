@@ -1,5 +1,8 @@
 package pl.motak.zamowienia.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -70,9 +74,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.motak.zamowienia.call.Format
 import pl.motak.zamowienia.data.Order
@@ -214,15 +222,16 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     val whOpen by vm.allOpen.collectAsStateWithLifecycle()
     val whDone by vm.allDone.collectAsStateWithLifecycle()
     val whVer by pl.motak.zamowienia.data.Warehouse.version.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { pl.motak.zamowienia.data.Warehouse.ensureLedger(whCtx) }
     val whStock = remember(whVer) { pl.motak.zamowienia.data.Warehouse.load(whCtx) }
     // v1.69: wolne palety na kafelkach długości (bez tego zamówienia przy edycji)
-    val warehouseAvail = remember(whOpen, whDone, whStock, loaded) {
-        pl.motak.zamowienia.data.Warehouse.availableForForm(whOpen + whDone, whStock, loaded)
+    val warehouseAvail = remember(whOpen, whDone, whStock, loaded, whVer) {
+        pl.motak.zamowienia.data.Warehouse.availableForForm(whCtx, whOpen + whDone, loaded)
     }
     val whTitle = form.title
-    val warehouseHint = remember(whOpen, whDone, whStock, whTitle, loaded) {
+    val warehouseHint = remember(warehouseAvail, whStock, whTitle, form.assortment) {
         if (form.assortment != Assortment.PALETY) null
-        else pl.motak.zamowienia.data.Warehouse.preview(whOpen + whDone, whStock, loaded, whTitle)?.let { (sid, left) ->
+        else pl.motak.zamowienia.data.Warehouse.previewFromAvailable(warehouseAvail, whStock, whTitle)?.let { (sid, left) ->
             if (left < 0) "⚠ Magazyn: brak palet ${sid.short} – po tym zamówieniu stan ${pl.motak.zamowienia.data.Warehouse.fmt(left)} pal"
             else "Magazyn: po tym zamówieniu zostanie ${pl.motak.zamowienia.data.Warehouse.fmt(left)} pal ${sid.short}"
         }
@@ -244,7 +253,7 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 form.cancelled = o.isCompleted && NotesFields.isCancelled(o.notes)
                 form.starred = o.starred
                 form.payMode = NotesFields.payMode(o.notes)
-                form.delivery = NotesFields.delivery(o.notes)?.let { Stats.fmtNum(it).replace(Regex("[\\s\\u00a0\\u202f]"), "") } ?: ""
+                form.delivery = NotesFields.delivery(o.notes)?.let { Stats.compactNum(Stats.fmtNum(it)) } ?: ""
                 form.vehicle = NotesFields.vehicle(o.notes)
                 NotesFields.doc(o.notes).let { d -> form.docKind = d?.kind; form.nip = d?.nip?.let { pl.motak.zamowienia.data.Nip.format(it) }.orEmpty(); form.firma = d?.firma.orEmpty() }
                 form.notes = NotesFields.withoutExtra(NotesFields.withoutPayLines(NotesFields.withoutStarLine(NotesFields.withoutMeta(NotesFields.withoutStatusLine(NotesFields.withoutAddressLine(o.notes)))))); form.due = o.due; form.done = o.isCompleted; form.listId = o.listId
@@ -259,13 +268,12 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val dojPrefs = remember { pl.motak.zamowienia.data.Prefs(ctx) }
     var dist by remember { mutableStateOf<pl.motak.zamowienia.data.DistResult?>(null) }
-    var surchargeDone by remember { mutableStateOf(false) }
     var loadedAddress by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(ready) { if (ready && loadedAddress == null) loadedAddress = form.address }
     LaunchedEffect(form.address, ready) {
         if (!ready) return@LaunchedEffect
         val a = form.address.trim()
-        dist = null; surchargeDone = false
+        dist = null
         if (a != loadedAddress?.trim()) form.km = null
         if (a.length < 6) return@LaunchedEffect
         kotlinx.coroutines.delay(900)
@@ -274,15 +282,10 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         dist = r
         if (r != null) form.km = pl.motak.zamowienia.data.Dojazd.kmInt(r.km)
     }
-    var autoDelivery by remember { mutableStateOf<String?>(null) }
     val defVehicle = remember { pl.motak.zamowienia.data.DeliveryCar.of(dojPrefs.defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL }
-    val distFee = dist?.let { pl.motak.zamowienia.data.Dojazd.feeFor(it.km, pl.motak.zamowienia.data.Dojazd.parseTiers(dojPrefs.distTiers)) }
-    // dostawa: kwota z progu dopłaty wpisuje się sama, dopóki użytkownik jej nie zmieni ręcznie
-    LaunchedEffect(distFee, ready) {
-        if (!ready) return@LaunchedEffect
-        val t = pl.motak.zamowienia.data.Dojazd.deliveryText(distFee)
-        if (distFee != null && (form.delivery.isBlank() || form.delivery == autoDelivery)) { form.delivery = t; autoDelivery = t.ifBlank { null } }
-    }
+    val feeCar = pl.motak.zamowienia.data.Dojazd.feeCar(Capacity.mpOf(form.title), form.vehicle ?: defVehicle)
+    val distFee = dist?.let { pl.motak.zamowienia.data.Dojazd.feeFor(it.km, pl.motak.zamowienia.data.Dojazd.parseTiers(dojPrefs.distTiersFor(feeCar))) }
+    val deliveryProposal = dist?.let { pl.motak.zamowienia.data.Dojazd.proposalLabel(distFee, feeCar, it.km) }
     // stały klient: karta historii / ostrzeżenie (bez auto-uzupełniania zamówienia – usunięte w v1.66)
     var client by remember { mutableStateOf<ClientSuggestion?>(null) }
     var autoClientFor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -320,9 +323,10 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
         client = if (h == null && name == null && !Blacklist.isListed(vm.getApplication<android.app.Application>(), n)) null else ClientSuggestion(name, h, n)
     }
 
-    // v1.66: wspólna baza dokumentów + podpowiedzi adresów (po numerze) i telefonów/adresów (po imieniu)
+    // v1.66: wspólna baza dokumentów + podpowiedzi telefonów/adresów (po imieniu)
+    // v1.87: podpowiedzi adresu po numerze liczone z zamówień (allOpen+allDone), poza UI, przy zmianie telefonu
     var orderDocs by remember { mutableStateOf<List<pl.motak.zamowienia.data.NameMatch.Doc>?>(null) }
-    var addrSugg by remember { mutableStateOf<List<String>>(emptyList()) }
+    var phoneAddrSugg by remember { mutableStateOf<List<String>>(emptyList()) }
     var nameSugg by remember { mutableStateOf(pl.motak.zamowienia.data.NameMatch.Result(emptyList(), emptyList())) }
     suspend fun loadDocs(): List<pl.motak.zamowienia.data.NameMatch.Doc> =
         orderDocs ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -330,13 +334,13 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
                 .map { pl.motak.zamowienia.data.NameMatch.docOf(it) }
         }.also { orderDocs = it }
 
-    LaunchedEffect(form.phone, ready) {
+    val histOrders = remember(whOpen, whDone) { whOpen + whDone }
+    LaunchedEffect(form.phone, histOrders, id, ready) {
         if (!ready) return@LaunchedEffect
-        if (PhoneUtils.queryDigitParts(form.phone).isEmpty()) { addrSugg = emptyList(); return@LaunchedEffect }
+        if (PhoneUtils.splitNumbers(form.phone).isEmpty()) { phoneAddrSugg = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(300)
-        val docs = loadDocs()
-        addrSugg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            pl.motak.zamowienia.data.NameMatch.addressesForPhone(form.phone, docs, excludeLocalId = id, max = 3)
+        phoneAddrSugg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            pl.motak.zamowienia.data.AddressSuggestions.fromOrders(histOrders, form.phone, excludeLocalId = id)
         }
     }
 
@@ -355,21 +359,16 @@ fun EditOrderScreen(vm: MainViewModel, id: Long?, initialPhone: String?, initial
 
     EditOrderContent(
         isNew = id == null,
-        addressSuggestions = (addrSugg + nameSugg.addresses).distinctBy { pl.motak.zamowienia.data.NameMatch.fold(it.trim()) }.take(3),
+        lastIncomingNumber = vm.prefs.lastIncomingNumber,
+        addressSuggestions = nameSugg.addresses.distinctBy { pl.motak.zamowienia.data.NameMatch.fold(it.trim()) }.take(3),
+        phoneAddressSuggestions = phoneAddrSugg,
         phoneSuggestions = nameSugg.phones.take(3),
         client = client,
         allOrders = allOpen, excludeId = id, onToggleWorkingDay = { vm.toggleWorkingDay(it) },
         distText = dist?.let { d -> pl.motak.zamowienia.data.Dojazd.chipText(d.km, d.approx, distFee!!) },
-        canAddSurcharge = false,
+        deliveryProposal = deliveryProposal,
+        onInsertDelivery = { form.delivery = pl.motak.zamowienia.data.Dojazd.deliveryText(distFee) },
         defaultVehicle = defVehicle, vehicleWarn = remember { dojPrefs.vehicleWarn },
-        onAddSurcharge = {
-            (distFee as? pl.motak.zamowienia.data.Fee.Surcharge)?.let { f ->
-                val def = pl.motak.zamowienia.data.Dojazd.defaultTotal(form.title, pl.motak.zamowienia.data.Prices.from(dojPrefs))
-                val np = pl.motak.zamowienia.data.Dojazd.applySurcharge(form.price, def, f.amount)
-                if (np != null) form.price = np else form.notes = (form.notes.trim() + "\n" + pl.motak.zamowienia.data.Dojazd.surchargeNote(f.amount)).trim()
-                surchargeDone = true
-            }
-        },
         ready = ready,
         form = form,
         prefs = p,
@@ -432,10 +431,13 @@ fun EditOrderContent(
     createdText: String? = null, completedText: String? = null,
     client: ClientSuggestion? = null,
     distText: String? = null, canAddSurcharge: Boolean = false, onAddSurcharge: () -> Unit = {},
+    deliveryProposal: String? = null, onInsertDelivery: () -> Unit = {},
     defaultVehicle: pl.motak.zamowienia.data.DeliveryCar = pl.motak.zamowienia.data.DeliveryCar.SMALL, vehicleWarn: Boolean = true,
     allOrders: List<Order> = emptyList(), excludeId: Long? = null, onToggleWorkingDay: (java.time.LocalDate) -> Unit = {},
     addressSuggestions: List<String> = emptyList(),
+    phoneAddressSuggestions: List<String> = emptyList(),
     phoneSuggestions: List<pl.motak.zamowienia.data.NameMatch.Phone> = emptyList(),
+    lastIncomingNumber: String? = null,
     warehouseHint: String? = null,
     warehouseAvail: Map<pl.motak.zamowienia.data.StockId, Double?>? = null,
     installmentSummary: String? = null, installmentHistory: List<String> = emptyList(), onInstallment: (() -> Unit)? = null,
@@ -534,11 +536,9 @@ fun EditOrderContent(
                 onCustom = { v -> form.amountCustom = v; form.amountChoice = if (v.isBlank()) "" else TitleParts.OTHER },
                 height = 48.dp,
             )
-            if (form.assortment == Assortment.PALETY) OutlinedTextField(
-                form.palQty, { form.palQty = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
-                label = { Text("Ilość palet (szt.)") }, singleLine = true, shape = MaterialTheme.shapes.small,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            )
+            if (form.assortment == Assortment.PALETY) {
+                PalletQtyPicker(form.palQty) { form.palQty = it }
+            }
             if (form.assortment == Assortment.INNE) {
                 OutlinedTextField(
                     form.innerDesc, { form.innerDesc = it }, Modifier.fillMaxWidth(),
@@ -552,7 +552,6 @@ fun EditOrderContent(
                         singleLine = true, shape = MaterialTheme.shapes.small)
                 }
             }
-            val palTiles = form.assortment == Assortment.PALETY && warehouseAvail != null
             val whRed = MaterialTheme.colorScheme.error
             val whColor: (Double?) -> androidx.compose.ui.graphics.Color? = { a ->
                 when (a?.let { pl.motak.zamowienia.data.Warehouse.level(it) }) {
@@ -561,63 +560,12 @@ fun EditOrderContent(
                     else -> null
                 }
             }
-            fun whBuiltin(t: pl.motak.zamowienia.data.PalType): Double? =
-                warehouseAvail?.get(pl.motak.zamowienia.data.StockId.builtin(t))
-            val woodAvail = remember(warehouseAvail) {
-                warehouseAvail?.entries?.mapNotNull { (k, v) ->
-                    if (k is pl.motak.zamowienia.data.StockId.Wood && v != null) k to v else null
-                }.orEmpty().sortedWith(compareBy({ it.first.norm }, { !it.first.wet }))
-            }
-            // v1.76: chipy Magazyn tylko w formularzu palet (nie w drewnie mp)
-            if (form.assortment == Assortment.PALETY && woodAvail.isNotEmpty()) {
-                Text("Drewno na paletach (magazyn):", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    woodAvail.forEach { (w, a) ->
-                        val sameWood = form.assortment == Assortment.PALETY &&
-                            pl.motak.zamowienia.data.StockId.Wood.normalize(form.woodKind) == w.norm
-                        val sel = sameWood && ((w.wet && form.dry == "mokre") || (!w.wet && form.dry != "mokre"))
-                        val c = whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant
-                        androidx.compose.material3.FilterChip(
-                            selected = sel,
-                            onClick = {
-                                if (sel) {
-                                    form.woodKind = ""
-                                    form.dry = "suche"
-                                } else {
-                                    form.assortment = Assortment.PALETY
-                                    form.woodKind = w.name
-                                    form.dry = if (w.wet) "mokre" else "suche"
-                                    form.lengthChoice = ""; form.lengthCustom = ""
-                                    form.palScinki = false
-                                    form.fine = false; form.coarse = false
-                                    if (form.palQty.isBlank()) form.palQty = "1"
-                                }
-                            },
-                            label = { Text(w.short.replaceFirstChar { it.uppercase() }) },
-                            trailingIcon = {
-                                Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
-                                    Text(pl.motak.zamowienia.data.Warehouse.tileLabel(a), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c)
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-            // długość: ukryta gdy wybrany własny gatunek (tytuł „Npal olcha”)
-            if ((form.assortment == Assortment.DREWNO || form.assortment == Assortment.PALETY) && form.woodKind.isBlank()) ChoiceRowWithField(
+            // długość drewna (mp); palety mają własną listę po Suche/Mokre
+            if (form.assortment == Assortment.DREWNO) ChoiceRowWithField(
                 TitleParts.LENGTHS, form.lengthChoice, if (form.lengthChoice == TitleParts.OTHER) form.lengthCustom else "", "cm",
                 onSelect = { form.lengthChoice = it; form.lengthCustom = ""; form.woodKind = "" },
                 onCustom = { v -> form.lengthCustom = v; form.lengthChoice = if (v.isBlank()) "" else TitleParts.OTHER; if (v.isNotBlank()) form.woodKind = "" },
-                height = if (palTiles) 60.dp else 48.dp,
-                subLabels = if (!palTiles) null else TitleParts.LENGTHS.associateWith { len ->
-                    val t = if (form.dry == "mokre")
-                        pl.motak.zamowienia.data.PalType.wetForLength(len)
-                    else
-                        pl.motak.zamowienia.data.PalType.forLength(len)
-                    val a = t?.let { whBuiltin(it) }
-                    pl.motak.zamowienia.data.Warehouse.tileLabel(a) to whColor(a)
-                },
+                height = 48.dp,
             )
             if (form.assortment == Assortment.DREWNO) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.FilterChip(
@@ -631,45 +579,58 @@ fun EditOrderContent(
                     leadingIcon = if (form.coarse) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
                 )
             }
-            if (form.assortment == Assortment.PALETY && form.woodKind.isBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("suche" to "Suche", "mokre" to "Mokre").forEach { (k, l) ->
-                    val mokreBadge = k == "mokre" && palTiles
-                    androidx.compose.material3.FilterChip(
-                        selected = form.dry == k,
-                        onClick = { form.dry = k; form.woodKind = "" },
-                        label = { Text(l, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        trailingIcon = if (mokreBadge) { {
-                            val wetT = pl.motak.zamowienia.data.PalType.wetForLength(form.length)
-                            val a = wetT?.let { whBuiltin(it) }
-                            val c = whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant
-                            Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
-                                Text(pl.motak.zamowienia.data.Warehouse.tileLabel(a), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c)
+            if (form.assortment == Assortment.PALETY) {
+                Text("Rodzaj", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("suche" to "Suche", "mokre" to "Mokre").forEach { (k, l) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = form.dry == k,
+                            onClick = {
+                                if (form.dry != k) {
+                                    form.dry = k
+                                    form.woodKind = ""
+                                    form.palScinki = false
+                                    form.lengthChoice = ""; form.lengthCustom = ""
+                                } else form.dry = k
+                            },
+                            label = { Text(l, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
+                            modifier = Modifier.weight(1f).height(48.dp),
+                        )
+                    }
+                }
+                val wet = form.dry == "mokre"
+                val known = warehouseAvail?.keys?.mapNotNull { (it as? pl.motak.zamowienia.data.StockId.Wood)?.norm }?.toSet().orEmpty()
+                val currentId = pl.motak.zamowienia.data.Warehouse.stockId(form.title, known)
+                val palChoices = remember(warehouseAvail, wet, currentId) {
+                    pl.motak.zamowienia.data.Warehouse.palletChoices(warehouseAvail.orEmpty(), wet, currentId)
+                }
+                Text("Dostępne w magazynie", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (palChoices.isEmpty()) {
+                    Text("Brak stanu", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val countFallback = MaterialTheme.colorScheme.onSurfaceVariant
+                    PalletStockGrid(
+                        choices = palChoices,
+                        selectedKey = currentId?.key,
+                        countColor = { a -> whColor(a) ?: countFallback },
+                        onToggle = { ch, sel ->
+                            if (sel) {
+                                form.woodKind = ""
+                                form.palScinki = false
+                                form.lengthChoice = ""; form.lengthCustom = ""
+                            } else {
+                                form.woodKind = ch.woodKind
+                                form.palScinki = ch.scinki
+                                form.dry = if (ch.wet) "mokre" else "suche"
+                                if (ch.length.isNotBlank()) form.setLength(ch.length)
+                                else { form.lengthChoice = ""; form.lengthCustom = "" }
+                                form.fine = false; form.coarse = false
+                                if (form.palQty.isBlank()) form.palQty = "1"
                             }
-                        } } else null,
+                        },
                     )
                 }
             }
-            if (form.assortment == Assortment.PALETY) androidx.compose.material3.FilterChip(
-                selected = form.palScinki, onClick = {
-                    form.palScinki = !form.palScinki
-                    if (form.palScinki) form.woodKind = "" // ścinki mają własny pool; gatunek zostaje w tytule tylko jako dodatek bez stanu drewna
-                },
-                label = { Text("Ze ścinkami") }, modifier = Modifier.fillMaxWidth().height(48.dp),
-                leadingIcon = if (form.palScinki) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
-                trailingIcon = if (palTiles) { {
-                    val scT = if (form.dry.equals("mokre", true))
-                        pl.motak.zamowienia.data.PalType.MOKRE_SCINKI
-                    else pl.motak.zamowienia.data.PalType.SCINKI
-                    val a = whBuiltin(scT)
-                    val c = whColor(a) ?: MaterialTheme.colorScheme.onSurfaceVariant
-                    Surface(shape = RoundedCornerShape(50), color = c.copy(alpha = 0.18f)) {
-                        Text(pl.motak.zamowienia.data.Warehouse.tileLabel(a), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c)
-                    }
-                } } else null,
-            )
             if (form.assortment == Assortment.PALETY) warehouseHint?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                     color = if (it.startsWith("⚠")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -681,6 +642,11 @@ fun EditOrderContent(
                 icon = Icons.Default.Phone, addDescription = "Dodaj kolejny numer",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
+            if (isNew && PhoneUtils.normalize(lastIncomingNumber) != null) {
+                TextButton(onClick = {
+                    form.phone = PhoneUtils.withLastIncoming(form.phone, lastIncomingNumber)
+                }) { Text("Ostatnie połączenie: " + PhoneUtils.pretty(lastIncomingNumber)) }
+            }
             // v1.66: numery klientów pasujących do imienia / nazwiska – chipy pod polem telefonu
             val curPh = PhoneUtils.splitNumbers(form.phone).mapNotNull { PhoneUtils.normalize(it) }
             val phSugg = phoneSuggestions.filter { (PhoneUtils.normalize(it.phone) ?: it.phone) !in curPh }.take(3)
@@ -706,9 +672,37 @@ fun EditOrderContent(
                 supporting = { null },
                 placeholder = { n -> if (n == 0) derived?.let { "z uwag: $it" } else null },
             )
-            // v1.66: poprzednie adresy (po numerze lub nazwisku) – chipy pod polem adresu
+            val phoneVisible = remember(phoneAddressSuggestions, form.address) {
+                pl.motak.zamowienia.data.AddressSuggestions.visible(phoneAddressSuggestions, form.address)
+            }
+            if (phoneVisible.isNotEmpty()) {
+                val shape = MaterialTheme.shapes.small
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, shape),
+                ) {
+                    phoneVisible.forEachIndexed { i, a ->
+                        if (i > 0) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            a,
+                            Modifier.fillMaxWidth().clickable {
+                                form.address = pl.motak.zamowienia.data.AddressSuggestions.applyToMain(form.address, a)
+                            }.padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+            // v1.66: poprzednie adresy (po nazwisku) – chipy pod polem adresu
             val curAddrs = NotesFields.splitAddresses(form.address).map { pl.motak.zamowienia.data.NameMatch.fold(it.trim()) }
-            val sugg = addressSuggestions.filter { pl.motak.zamowienia.data.NameMatch.fold(it.trim()) !in curAddrs }.take(3)
+            val phoneKeys = phoneAddressSuggestions.map { pl.motak.zamowienia.data.AddressSuggestions.addressKey(it) }.toSet()
+            val sugg = addressSuggestions.filter {
+                val k = pl.motak.zamowienia.data.NameMatch.fold(it.trim())
+                k !in curAddrs && pl.motak.zamowienia.data.AddressSuggestions.addressKey(it) !in phoneKeys
+            }.take(3)
             if (sugg.isNotEmpty() && NotesFields.splitAddresses(form.address).size < 4) {
                 Text("Adresy klienta:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -750,7 +744,7 @@ fun EditOrderContent(
             }
             val est = remember(form.title, prefs.price, prefs.price20, prefs.price25, prefs.price33, prefs.pricePallet, prefs.pricePalletScinki, prefs.priceScinki) { Stats.estimate(form.title, pl.motak.zamowienia.data.Prices.from(prefs)) }
             est?.let { (txt, total) ->
-                val totalTxt = Stats.fmtNum(total).replace(Regex("[\\s\\u00a0\\u202f]"), "")
+                val totalTxt = Stats.compactNum(Stats.fmtNum(total))
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     androidx.compose.material3.AssistChip(onClick = {}, label = { Text("Cena orientacyjna: $txt") })
                     if (form.price != totalTxt) androidx.compose.material3.TextButton(onClick = { form.price = totalTxt }) { Text("Wstaw do ceny") }
@@ -767,7 +761,7 @@ fun EditOrderContent(
             OutlinedTextField(
                 form.delivery, { form.delivery = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, Modifier.fillMaxWidth(),
                 label = { Text("Dostawa, zł") },
-                placeholder = { Text("np. 50 – wypełnia się z odległości, można zmienić") },
+                placeholder = { Text("wpisz albo wstaw propozycję") },
                 supportingText = { Text("Doliczana do kwoty zamówienia i rozliczenia; na kafelku jako +dostawa") },
                 singleLine = true, shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -780,6 +774,12 @@ fun EditOrderContent(
             }
             if (vehicleWarn) pl.motak.zamowienia.data.DeliveryCar.warning(Capacity.mpOf(form.title), vSel)?.let {
                 Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            if (deliveryProposal != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(deliveryProposal, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.TextButton(onClick = onInsertDelivery) { Text("Wstaw") }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 val vipCol = androidx.compose.ui.graphics.Color(form.vipColor.argb)
@@ -965,7 +965,117 @@ fun EditOrderContent(
     }
 }
 
-/** Termin: duży kafel „Wybierz datę” (pokazuje wybraną datę) + szybkie wybory Dziś / Jutro / +tydzień / +2 tygodnie / +miesiąc. */
+/** Ilość palet: duży szybki wybór 1–4, pod spodem pole „Inne”. */
+@Composable
+fun PalletQtyPicker(qty: String, onQty: (String) -> Unit) {
+    val quick = TitleParts.PAL_QTY
+    val isQuick = qty in quick
+    Text("Ilość palet", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Szybki wybór", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        quick.forEach { opt ->
+            val sel = isQuick && qty == opt
+            val bg = if (sel) pc(LocalAppPalette.current.accent) else pc(LocalAppPalette.current.glass)
+            val fg = if (sel) pc(LocalAppPalette.current.onAccent) else MaterialTheme.colorScheme.onSurface
+            Surface(
+                onClick = { onQty(opt) },
+                shape = RoundedCornerShape(11.dp), color = bg, contentColor = fg,
+                border = if (sel) null else androidx.compose.foundation.BorderStroke(1.dp, pc(LocalAppPalette.current.glassBorder)),
+                modifier = Modifier.weight(1f).height(52.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(opt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+    OutlinedTextField(
+        value = if (isQuick) "" else qty,
+        onValueChange = { v -> onQty(v.filter { c -> c.isDigit() || c == ',' || c == '.' }) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Inne") },
+        placeholder = { Text("np. 6") },
+        suffix = { if (!isQuick && qty.isNotBlank()) Text("szt.") },
+        singleLine = true,
+        shape = MaterialTheme.shapes.small,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
+}
+
+/** Typy i długości palet: dwa duże przyciski w wierszu na pełną szerokość; nieparzysty ostatni zajmuje cały wiersz. */
+@Composable
+fun PalletStockGrid(
+    choices: List<pl.motak.zamowienia.data.PalletChoice>,
+    selectedKey: String?,
+    countColor: (Double?) -> androidx.compose.ui.graphics.Color,
+    onToggle: (pl.motak.zamowienia.data.PalletChoice, Boolean) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        choices.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { ch ->
+                    val sel = selectedKey == ch.id.key
+                    PalletStockButton(
+                        choice = ch,
+                        selected = sel,
+                        countColor = countColor(ch.free),
+                        modifier = if (row.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f),
+                        onClick = { onToggle(ch, sel) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PalletStockButton(
+    choice: pl.motak.zamowienia.data.PalletChoice,
+    selected: Boolean,
+    countColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val p = LocalAppPalette.current
+    val bg = if (selected) pc(p.accent) else pc(p.glass)
+    val fg = if (selected) pc(p.onAccent) else MaterialTheme.colorScheme.onSurface
+    val countFg = if (selected) fg else countColor
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(11.dp),
+        color = bg,
+        contentColor = fg,
+        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, pc(p.glassBorder)),
+        modifier = modifier.height(60.dp).then(if (choice.exhausted && !selected) Modifier.alpha(0.45f) else Modifier),
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                choice.label,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
+            )
+            Surface(shape = RoundedCornerShape(50), color = countFg.copy(alpha = if (selected) 0.22f else 0.18f)) {
+                Text(
+                    pl.motak.zamowienia.data.Warehouse.tileLabel(choice.free),
+                    Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = countFg,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Termin: wyraźny kafel „Wybierz datę” (ok. 80 dp, zawsze złote obramowanie 3 dp) + szybkie wybory Dziś / Jutro / +tydzień / +2 tygodnie / +miesiąc. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DueChips(due: String?, onSet: (String?) -> Unit, onPick: () -> Unit) {
@@ -973,28 +1083,47 @@ fun DueChips(due: String?, onSet: (String?) -> Unit, onPick: () -> Unit) {
     val date = Format.dueDate(due)
     val p = LocalAppPalette.current
     val shape = RoundedCornerShape(14.dp)
+    val gold = androidx.compose.ui.graphics.Color(DueMark.GOLD)
+    val goldFill = androidx.compose.ui.graphics.Color(DueMark.GOLD_SOFT)
     Surface(
         onClick = onPick, shape = shape,
-        color = if (date != null) pc(p.accentSoft) else pc(p.glass),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (date != null) pc(p.accentBorder) else pc(p.glassBorder)),
-        modifier = Modifier.fillMaxWidth().height(60.dp),
+        color = goldFill,
+        border = androidx.compose.foundation.BorderStroke(DueMark.BORDER_DP.dp, gold),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.DateRange, null, tint = if (date != null) pc(p.accentText) else MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.DateRange, null, Modifier.size(30.dp), tint = gold)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Termin", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(date?.let { DateLabels.long(it) } ?: "Wybierz datę", style = MaterialTheme.typography.titleMedium,
-                    color = if (date != null) pc(p.accentText) else MaterialTheme.colorScheme.onSurface)
+                Text("Termin", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    date?.let { DateLabels.long(it) } ?: "Wybierz datę",
+                    fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color(if (p.dark) DueMark.GOLD_TEXT_DARK else DueMark.GOLD_TEXT),
+                )
+                if (date == null) Text("dotknij, aby wybrać", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (date != null) IconButton(onClick = { onSet(null) }) { Icon(Icons.Default.Close, "Usuń termin") }
         }
     }
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DateLabels.quick(today).forEach { (label, d) ->
-            FilterChip(selected = date == d, onClick = { onSet(if (date == d) null else Format.dueToRfc(d)) }, label = { Text(label) })
+            FilterChip(
+                selected = date == d,
+                onClick = { onSet(if (date == d) null else Format.dueToRfc(d)) },
+                label = { Text(label) },
+                modifier = Modifier.height(48.dp),
+            )
         }
     }
+}
+
+/** Stałe złote obramowanie kafelka terminu — niezależne od motywu i stylu klasycznego. */
+object DueMark {
+    const val GOLD = 0xFFD4A017
+    const val GOLD_SOFT = 0x33D4A017
+    const val GOLD_TEXT = 0xFF8A5A00
+    const val GOLD_TEXT_DARK = 0xFFF3D37A
+    const val BORDER_DP = 3f
 }
 
 /** Etykiety dat (PL) i szybkie wybory terminu – wspólne dla aplikacji i nakładki. */

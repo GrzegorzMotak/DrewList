@@ -5,6 +5,12 @@ package pl.motak.zamowienia.data
  * więc 600123456, 600 123 456, +48 600-123-456, 0048600123456 to ten sam numer.
  */
 object PhoneUtils {
+    /** Klik skrótu zmienia tylko pierwszy numer, pozostawiając dodatkowe pola. */
+    fun withLastIncoming(current: String, incoming: String?): String {
+        if (normalize(incoming) == null) return current
+        return (listOf(pretty(incoming)) + current.split(",").map { it.trim() }.drop(1)).joinToString(", ")
+    }
+
     // 9 cyfr w grupach 3-3-3 lub 2-3-2-2 (separator: spacja, myślnik, kropka), opcjonalnie z +48 / 0048 / 48
     private val candidate = Regex("""(?<!\d)(?:(?:\+|00)\s?48[\s\-.]?|48)?(?:\d{3}[\s\-.]?\d{3}[\s\-.]?\d{3}|\d{2}[\s\-.]?\d{3}[\s\-.]?\d{2}[\s\-.]?\d{2})(?!\d)""")
 

@@ -28,6 +28,9 @@ import android.view.ContextThemeWrapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.motak.zamowienia.MainActivity
@@ -207,7 +210,8 @@ object CallOverlay {
     /** ScrollView z maksymalną wysokością (formularz w nakładce). */
     private class MaxHeightScrollView(ctx: Context, private val maxH: Int) : ScrollView(ctx) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST))
+            val available = View.MeasureSpec.getSize(heightMeasureSpec).takeIf { it > 0 } ?: maxH
+            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(minOf(maxH, available), View.MeasureSpec.AT_MOST))
         }
     }
 
@@ -328,6 +332,7 @@ object CallOverlay {
         val pal = pal(ctx)
         val pad = dp(ctx, 16)
         val center = mode == MODE_CENTER
+        val callerVip = pl.motak.zamowienia.data.CallerVip.of(orders, history)
         val outer = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             if (center) setPadding(dp(ctx, 12), 0, dp(ctx, 12), 0) else setPadding(0, 0, 0, 0)
@@ -335,9 +340,9 @@ object CallOverlay {
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(pal.sheet)
+                setColor(if (callerVip != null) callerVip.color.tintOver(pal.sheet, 0.22f) else pal.sheet)
                 cornerRadii = FloatArray(8) { i -> if (i < 4 || center) dp(ctx, 28).toFloat() else 0f }
-                setStroke(dp(ctx, 1), pal.glassBorder)
+                setStroke(dp(ctx, if (callerVip != null) 2 else 1), if (callerVip != null) callerVip.color.argbInt else pal.glassBorder)
             }
             elevation = dp(ctx, 16).toFloat()
             clipToOutline = true
@@ -353,7 +358,8 @@ object CallOverlay {
         blacklistBanner(ctx, number)?.let { card.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(ctx, 12); rightMargin = dp(ctx, 12); bottomMargin = dp(ctx, 8) }) }
         val headPanel = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(ctx, pal.glass, 22, pal.glassBorder)
+            background = if (callerVip != null) rounded(ctx, callerVip.color.tintOver(pal.sheet, 0.32f), 22, callerVip.color.argbInt, 2f)
+                else rounded(ctx, pal.glass, 22, pal.glassBorder)
             setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 12), dp(ctx, 12))
         }
         val header = LinearLayout(ctx).apply {
@@ -362,12 +368,12 @@ object CallOverlay {
         }
         val name = nameOverride
         val initials = name?.split(' ')?.filter { it.isNotBlank() }?.take(2)?.joinToString("") { it.take(1).uppercase() }
-        val avatar = android.widget.FrameLayout(ctx).apply { background = rounded(ctx, pal.avatarBg, 14) }
+        val avatar = android.widget.FrameLayout(ctx).apply { background = rounded(ctx, if (callerVip != null) callerVip.color.argbInt else pal.avatarBg, 14) }
         if (!initials.isNullOrBlank()) avatar.addView(TextView(ctx).apply {
-            text = initials; textSize = 16f; gravity = Gravity.CENTER; setTextColor(pal.onPrimary)
+            text = initials; textSize = 16f; gravity = Gravity.CENTER; setTextColor(if (callerVip != null) callerVip.color.fgInt else pal.onPrimary)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, pal.onPrimary, 22),
+        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, if (callerVip != null) callerVip.color.fgInt else pal.onPrimary, 22),
             android.widget.FrameLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22), Gravity.CENTER))
         header.addView(avatar, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 44)))
         val texts = LinearLayout(ctx).apply {
@@ -410,6 +416,7 @@ object CallOverlay {
         }
         header.addView(close, LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)))
         headPanel.addView(header)
+        if (callerVip != null) headPanel.addView(vipBadge(ctx, callerVip), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 8) })
         // kafelki: zamówienia / mp łącznie / rezygnacje (z historii klienta)
         if (history != null && !history.isEmpty) {
             val tiles = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(ctx, 10), 0, 0) }
@@ -516,12 +523,13 @@ object CallOverlay {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, dp(ctx, 4), pad, dp(ctx, 4))
         }
-        val formScroll = MaxHeightScrollView(ctx, (ctx.resources.displayMetrics.heightPixels * 0.5).toInt()).apply {
+        val formScroll = MaxHeightScrollView(ctx, (ctx.resources.displayMetrics.heightPixels * 0.35).toInt()).apply {
             addView(quick)
             visibility = if (orders.isEmpty()) View.VISIBLE else View.GONE
             isFillViewport = false
         }
         // przyciski wyboru: ilość i długość + pole "Inne" w tym samym rzędzie
+        var refreshWarehouseUi: () -> Unit = {}
         val fields = mutableListOf<EditText>()
         fun choiceRow(options: List<String>): Triple<LinearLayout, () -> String, (String) -> Unit> {
             var sel = ""
@@ -545,6 +553,7 @@ object CallOverlay {
                     v.background = rounded(ctx, if (on) pal.primary else pal.surface, 8, if (on) null else pal.outline)
                     v.setTextColor(if (on) pal.onPrimary else pal.onTonal)
                 }
+                refreshWarehouseUi()
                 val active = !field.text.isNullOrBlank()
                 field.background = rounded(ctx, if (active) pal.primary else pal.input, 8, if (active) null else pal.outline)
                 field.setTextColor(if (active) pal.onPrimary else pal.text)
@@ -583,6 +592,20 @@ object CallOverlay {
             text = t; textSize = 12.5f; setTextColor(pal.sub)
             setPadding(dp(ctx, 2), dp(ctx, 4), 0, dp(ctx, 4))
         }
+
+        /** Ilość palet: rząd 1–4, pod spodem pole „Inne” (nie 5 ciasnych kolumn). */
+        fun palQtyPicker(): Triple<LinearLayout, () -> String, (String) -> Unit> {
+            val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            val (row, get, set) = choiceRow(TitleParts.PAL_QTY)
+            // choiceRow kładzie 1–4 i Inne w jednym rzędzie — rozdziel: przyciski i pole „Inne” jeden pod drugim.
+            val field = row.getChildAt(row.childCount - 1)
+            row.removeView(field)
+            box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val inneLabel = label("Inne (szt.)")
+            box.addView(inneLabel)
+            box.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)).apply { bottomMargin = dp(ctx, 8) })
+            return Triple(box, get, set)
+        }
         fun input(hintText: String, type: Int, multi: Boolean = false) = EditText(ctx).apply {
             hint = hintText
             setHintTextColor(pal.sub)
@@ -612,6 +635,7 @@ object CallOverlay {
             gPal.visibility = if (assortment == Assortment.PALETY) View.VISIBLE else View.GONE
             gScinki.visibility = if (assortment == Assortment.SCINKI) View.VISIBLE else View.GONE
             gInne.visibility = if (assortment == Assortment.INNE) View.VISIBLE else View.GONE
+            refreshWarehouseUi()
         }
         aPills.forEachIndexed { i, (a, v) ->
             v.setOnClickListener { assortment = a; refreshAssortment() }
@@ -644,16 +668,15 @@ object CallOverlay {
         splitRow.addView(finePill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f))
         splitRow.addView(coarsePill, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { leftMargin = dp(ctx, 8) })
         gDrewno.addView(splitRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
-        // Palety: ilość sztuk + długość
-        gPal.addView(label("Ilość palet (szt.)"))
-        val palField = input("np. 6", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        gPal.addView(palField, fieldLp())
-        gPal.addView(label("Długość"))
-        val (length2Row, length2Value, length2Set) = choiceRow(TitleParts.LENGTHS)
-        gPal.addView(length2Row)
-        // Palety: Suche / Mokre (dwa przyciski, jeden wybrany)
+        // Palety: ilość 1–4 + Inne, pod spodem Suche/Mokre, potem dostępne rodzaje/długości
+        gPal.addView(label("Ilość palet"))
+        val (palQtyRow, palQtyValue, palQtySet) = palQtyPicker()
+        gPal.addView(palQtyRow)
         gPal.addView(label("Rodzaj"))
         var dry = "suche"
+        var palletLength = ""
+        var palletWoodKind = ""
+        var palletScinki = false
         val dryPills = listOf("suche" to "Suche", "mokre" to "Mokre").map { (k, l) -> k to pill(ctx, l, pal.surface, pal.onTonal) }
         fun refreshDry() = dryPills.forEach { (k, v) ->
             val on = k == dry
@@ -662,11 +685,23 @@ object CallOverlay {
         }
         val dryRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
         dryPills.forEachIndexed { i, (k, v) ->
-            v.setOnClickListener { dry = k; refreshDry() }
-            dryRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 6) })
+            v.setOnClickListener {
+                if (dry != k) {
+                    dry = k
+                    palletWoodKind = ""
+                    palletScinki = false
+                    palletLength = ""
+                }
+                refreshDry(); refreshWarehouseUi()
+            }
+            dryRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { if (i > 0) leftMargin = dp(ctx, 6) })
         }
         refreshDry()
         gPal.addView(dryRow)
+        val palletTypeChoices = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        gPal.addView(palletTypeChoices, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
+        var palletTypeSignature: String? = null
+
         // Ścinki: ilość (mp)
         gScinki.addView(label("Ilość ścinek (mp)"))
         val (amount2Row, amount2Value, amount2Set) = choiceRow(TitleParts.AMOUNTS)
@@ -682,7 +717,7 @@ object CallOverlay {
         qtyRow.addView(iunitField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
         gInne.addView(qtyRow, fieldLp())
         listOf(gDrewno, gPal, gScinki, gInne).forEach { quick.addView(it) }
-        fields += listOf(palField, descField, iqtyField, iunitField)
+        fields += listOf(descField, iqtyField, iunitField)
         refreshAssortment()
 
         // VIP, cena własna, płatność
@@ -727,9 +762,8 @@ object CallOverlay {
         vipDescField.visibility = if (vip) View.VISIBLE else View.GONE
         val priceField = input("Cena (zł) – całkowita kwota, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         fields += priceField
-        val deliveryField = input("Dostawa, zł – doliczana do kwoty, opcjonalnie", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val deliveryField = input("wpisz albo wstaw propozycję", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         fields += deliveryField
-        var deliveryAuto: String? = null
         var vehicleSel: pl.motak.zamowienia.data.DeliveryCar? = null
         val vehiclePill = TextView(ctx)
         var payMode = PayMode.CASH
@@ -755,21 +789,31 @@ object CallOverlay {
         // telefon (numer dzwoniącego), adres (stały klient), uwagi
         val phoneField = input("Telefon (kilka numerów po przecinku)", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply { setText(PhoneUtils.pretty(number)) }
         // „+” obok pola: kolejne pola (klawiatura jak w głównym), max 4; pierwsze pole = podstawowe
-        fun multiRows(primary: EditText, hintBase: String, type: Int, max: Int): Triple<LinearLayout, () -> List<String>, (String) -> Unit> {
+        fun multiRows(primary: EditText, hintBase: String, type: Int, max: Int, onChange: (() -> Unit)? = null): Triple<LinearLayout, () -> List<String>, (String) -> Unit> {
             val extras = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             val fields = mutableListOf<EditText>()
             val plus = pill(ctx, "+", pal.surface, pal.primary).apply {
                 background = rounded(ctx, pal.surface, 8, pal.primary); gravity = Gravity.CENTER; textSize = 20f; setPadding(0, 0, 0, 0)
             }
             fun refreshPlus() { plus.alpha = if (fields.size + 1 < max) 1f else 0.4f }
+            fun watch(et: EditText) {
+                if (onChange == null) return
+                et.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun afterTextChanged(s: android.text.Editable?) { onChange() }
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                })
+            }
+            watch(primary)
             fun addRow(text: String = "", focus: Boolean = true) {
                 if (fields.size + 1 >= max) return
                 val et = input("$hintBase ${fields.size + 2}", type).apply { setText(text) }
+                watch(et)
                 val rm = pill(ctx, "×", pal.surface, pal.sub).apply { gravity = Gravity.CENTER; textSize = 20f; setPadding(0, 0, 0, 0) }
                 val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 row.addView(et, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 row.addView(rm, LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48)).apply { leftMargin = dp(ctx, 6) })
-                rm.setOnClickListener { fields.remove(et); extras.removeView(row); refreshPlus() }
+                rm.setOnClickListener { fields.remove(et); extras.removeView(row); refreshPlus(); onChange?.invoke() }
                 fields.add(et); extras.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 6) })
                 refreshPlus()
                 if (focus) et.requestFocus()
@@ -784,7 +828,8 @@ object CallOverlay {
             refreshPlus()
             return Triple(box, { fields.map { it.text.toString().trim() }.filter { it.isNotEmpty() } }, { t: String -> addRow(t, focus = false) })
         }
-        val (phoneBox, extraPhones, _) = multiRows(phoneField, "Telefon", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 4)
+        var scheduleAddrSugg: () -> Unit = {}
+        val (phoneBox, extraPhones, _) = multiRows(phoneField, "Telefon", InputType.TYPE_CLASS_PHONE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 4, onChange = { scheduleAddrSugg() })
         quick.addView(label("Telefon")); quick.addView(phoneBox, fieldLp())
         val addressField = input("Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)
         val addressHint = TextView(ctx).apply { textSize = 12f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 4), 0, 0, dp(ctx, 6)) }
@@ -804,14 +849,69 @@ object CallOverlay {
         addressFieldRef[0] = addressField
         phoneFieldRef[0] = phoneField
         val (addressBox, extraAddresses, _) = multiRows(addressField, "Adres", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS, 4)
+        val addrSuggBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        var suggestOrders: List<Order>? = null
+        val suggHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        var suggJob: Runnable? = null
+        fun renderAddrSugg(visible: List<String>) {
+            addrSuggBox.removeAllViews()
+            if (visible.isEmpty()) { addrSuggBox.visibility = View.GONE; return }
+            addressHint.visibility = View.GONE
+            addrSuggBox.visibility = View.VISIBLE
+            addrSuggBox.background = rounded(ctx, pal.surface, 8, pal.outline)
+            visible.forEachIndexed { i, a ->
+                if (i > 0) addrSuggBox.addView(View(ctx).apply { setBackgroundColor(pal.outline) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+                addrSuggBox.addView(TextView(ctx).apply {
+                    text = a
+                    textSize = 16f
+                    setTextColor(pal.text)
+                    setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
+                    minHeight = dp(ctx, 48)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        val next = pl.motak.zamowienia.data.AddressSuggestions.applyToMain(addressField.text.toString(), a)
+                        addressField.setText(next)
+                        addressField.setSelection(next.length)
+                    }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        }
+        scheduleAddrSugg = {
+            suggJob?.let { suggHandler.removeCallbacks(it) }
+            val job = Runnable {
+                val phones = (listOf(phoneField.text.toString()) + extraPhones()).joinToString(", ")
+                scope.launch {
+                    val list = withContext(Dispatchers.Default) {
+                        val src = suggestOrders ?: withContext(Dispatchers.IO) {
+                            pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all()
+                        }.also { suggestOrders = it }
+                        pl.motak.zamowienia.data.AddressSuggestions.fromOrders(src, phones)
+                    }
+                    val now = addressField.text.toString()
+                    renderAddrSugg(pl.motak.zamowienia.data.AddressSuggestions.visible(list, now))
+                }
+            }
+            suggJob = job
+            suggHandler.postDelayed(job, 300)
+        }
+        scope.launch {
+            suggestOrders = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all() }
+            scheduleAddrSugg()
+        }
         quick.addView(label("Adres")); quick.addView(addressBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        quick.addView(addrSuggBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 4); bottomMargin = dp(ctx, 4) })
         quick.addView(addressHint)
         // ---- dojazd: odległość od bazy i dopłata (wyszukiwanie z opóźnieniem, w tle; błędy po cichu)
-        var overlayKm: Int? = null
+        var overlayKm: Double? = null
+        var overlayApprox = false
         var overlayFee: pl.motak.zamowienia.data.Fee? = null
         val titleNow = arrayOf<() -> String>({ "" })
         val distView = TextView(ctx).apply { textSize = 13f; setTextColor(pal.sub); visibility = View.GONE; setPadding(dp(ctx, 2), dp(ctx, 4), 0, dp(ctx, 2)) }
         val distBtn = pill(ctx, "Dodaj dopłatę do ceny", pal.surface, pal.primary).apply { visibility = View.GONE; background = rounded(ctx, pal.surface, 8, pal.primary) }
+        val proposalView = TextView(ctx).apply { textSize = 14f; setTextColor(pal.text); visibility = View.GONE; setPadding(dp(ctx, 2), dp(ctx, 6), 0, dp(ctx, 2)) }
+        val insertBtn = pill(ctx, "Wstaw", pal.surface, pal.primary).apply { visibility = View.GONE; background = rounded(ctx, pal.surface, 8, pal.primary) }
+        var refreshProposal: () -> Unit = {}
         quick.addView(distView); quick.addView(distBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 36)))
         val distHandler = android.os.Handler(android.os.Looper.getMainLooper())
         var distJob: Runnable? = null
@@ -828,8 +928,10 @@ object CallOverlay {
         }
         addressField.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) {
+                scheduleAddrSugg()
                 distJob?.let { distHandler.removeCallbacks(it) }
-                overlayKm = null; overlayFee = null; distView.visibility = View.GONE; distBtn.visibility = View.GONE
+                overlayKm = null; overlayApprox = false; overlayFee = null; distView.visibility = View.GONE; distBtn.visibility = View.GONE
+                proposalView.visibility = View.GONE; insertBtn.visibility = View.GONE
                 val a = s?.toString()?.trim().orEmpty()
                 if (a.length < 6) return
                 val job = Runnable {
@@ -837,13 +939,9 @@ object CallOverlay {
                     kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main).launch {
                         val r = svc.cached(a) ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { svc.lookup(a) }
                         if (r != null && addressField.text.toString().trim() == a) {
-                            val fee = pl.motak.zamowienia.data.Dojazd.feeFor(r.km, pl.motak.zamowienia.data.Dojazd.parseTiers(distPrefs.distTiers))
-                            overlayKm = pl.motak.zamowienia.data.Dojazd.kmInt(r.km); overlayFee = fee
-                            distView.text = "📍 " + pl.motak.zamowienia.data.Dojazd.chipText(r.km, r.approx, fee); distView.visibility = View.VISIBLE
+                            overlayKm = r.km; overlayApprox = r.approx
                             distBtn.visibility = View.GONE
-                            val t = pl.motak.zamowienia.data.Dojazd.deliveryText(fee)
-                            val cur = deliveryField.text.toString()
-                            if (cur.isBlank() || cur == deliveryAuto) { deliveryField.setText(t); deliveryAuto = t.ifBlank { null } }
+                            refreshProposal()
                         }
                     }
                 }
@@ -863,7 +961,6 @@ object CallOverlay {
         quick.addView(label("⚠ Ostrzeżenie")); quick.addView(warningField, fieldLp())
 
         // termin: Dziś / Jutro / kalendarz (wbudowany – okno dialogowe nie działa pewnie nad połączeniem)
-        quick.addView(label("Termin"))
         var due: java.time.LocalDate? = null
         var warnedOffDay: java.time.LocalDate? = null
         // v1.48: kalendarz z obciążeniem dni (kolory jak w aplikacji + mp + przeważająca długość) zamiast systemowego DatePicker
@@ -930,15 +1027,17 @@ object CallOverlay {
                 calendar.addView(row)
             }
         }
-        // duży kafel „Wybierz datę” z wybraną datą
+        // wyraźny kafel „Wybierz datę” (ok. 80 dp, zawsze tło i obramowanie akcentu)
         val dueTile = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 8))
+            setPadding(dp(ctx, 16), dp(ctx, 10), dp(ctx, 16), dp(ctx, 10))
             isClickable = true
+            minimumHeight = dp(ctx, 80)
         }
-        val dueCaption = TextView(ctx).apply { text = "Termin"; textSize = 11.5f; setTextColor(pal.sub) }
-        val dueText = TextView(ctx).apply { textSize = 17f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
-        dueTile.addView(dueCaption); dueTile.addView(dueText)
+        val dueCaption = TextView(ctx).apply { text = "Termin"; textSize = 15f; setTextColor(pal.sub) }
+        val dueText = TextView(ctx).apply { textSize = 21f; typeface = Typeface.create("sans-serif-medium", Typeface.BOLD) }
+        val dueHint = TextView(ctx).apply { text = "dotknij, aby wybrać"; textSize = 13f; setTextColor(pal.sub) }
+        dueTile.addView(dueCaption); dueTile.addView(dueText); dueTile.addView(dueHint)
         val quickPills = pl.motak.zamowienia.ui.DateLabels.quick(java.time.LocalDate.now()).map { (l, d) ->
             Triple(l.replace("tygodnie", "tyg.").replace("tydzień", "tydz.").replace("miesiąc", "mies."), d, pill(ctx, l.replace("tygodnie", "tyg.").replace("tydzień", "tydz.").replace("miesiąc", "mies."), pal.tonal, pal.onTonal).apply {
                 textSize = 13f; setPadding(dp(ctx, 2), 0, dp(ctx, 2), 0)
@@ -946,9 +1045,17 @@ object CallOverlay {
         }
         fun refreshDue() {
             val d = due
-            dueTile.background = rounded(ctx, if (d != null) pal.accentSoft else pal.surface, 14, if (d != null) pal.accentBorder else pal.outline)
+            val gold = pl.motak.zamowienia.ui.DueMark.GOLD.toInt()
+            val bg = android.graphics.Color.argb(
+                255,
+                ((android.graphics.Color.red(pal.sheet) * 0.80 + 0xD4 * 0.20).toInt()).coerceIn(0, 255),
+                ((android.graphics.Color.green(pal.sheet) * 0.80 + 0xA0 * 0.20).toInt()).coerceIn(0, 255),
+                ((android.graphics.Color.blue(pal.sheet) * 0.80 + 0x17 * 0.20).toInt()).coerceIn(0, 255),
+            )
+            dueTile.background = rounded(ctx, bg, 14, gold, pl.motak.zamowienia.ui.DueMark.BORDER_DP)
             dueText.text = d?.let { "📅  " + pl.motak.zamowienia.ui.DateLabels.long(it) } ?: "📅  Wybierz datę"
-            dueText.setTextColor(if (d != null) pal.accentText else pal.text)
+            dueText.setTextColor(if (pal.dark) pl.motak.zamowienia.ui.DueMark.GOLD_TEXT_DARK.toInt() else pl.motak.zamowienia.ui.DueMark.GOLD_TEXT.toInt())
+            dueHint.visibility = if (d != null) View.GONE else View.VISIBLE
             quickPills.forEach { (_, qd, v) ->
                 val on = d == qd
                 v.background = rounded(ctx, if (on) pal.primary else pal.surface, 8, if (on) null else pal.outline)
@@ -965,11 +1072,11 @@ object CallOverlay {
             } else calendar.visibility = View.GONE
         }
         onCalPick[0] = { d -> due = d; renderCal(); refreshDue() }
-        quick.addView(dueTile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 62)).apply { bottomMargin = dp(ctx, 8) })
+        quick.addView(dueTile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
         val dueRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(ctx, 8)) }
         quickPills.forEachIndexed { i, (_, qd, v) ->
             v.setOnClickListener { due = if (due == qd) null else qd; calendar.visibility = View.GONE; refreshDue() }
-            dueRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 44), 1f).apply { if (i > 0) leftMargin = dp(ctx, 5) })
+            dueRow.addView(v, LinearLayout.LayoutParams(0, dp(ctx, 48), 1f).apply { if (i > 0) leftMargin = dp(ctx, 5) })
         }
         quick.addView(dueRow)
         quick.addView(calendar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
@@ -986,12 +1093,147 @@ object CallOverlay {
         var freeDate: java.time.LocalDate? = null
         fun currentTitle(): String = when (assortment) {
             Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine, coarse = coarse)
-            Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry)
+            Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(palletLength), palQty = palQtyValue(), dry = dry, woodKind = palletWoodKind, palScinki = palletScinki)
             Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
             Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
         }.title
         titleNow[0] = { currentTitle() }
+        var warehouseOrders: List<Order> = emptyList()
+        var warehouseStock = emptyMap<pl.motak.zamowienia.data.StockId, pl.motak.zamowienia.data.StockEntry>()
+        var warehouseAvail = emptyMap<pl.motak.zamowienia.data.StockId, Double?>()
+        var warehouseKnown = emptySet<String>()
+        var warehouseCacheReady = false
+        fun ensureWarehouseCache() {
+            if (warehouseCacheReady) return
+            val warehouse = pl.motak.zamowienia.data.Warehouse
+            warehouseStock = warehouse.load(ctx)
+            warehouseAvail = warehouse.availableForForm(ctx, warehouseOrders, null)
+            warehouseKnown = warehouse.knownWoodNorms(warehouseStock)
+            warehouseCacheReady = true
+        }
+        fun refreshPalletStocks() {
+            if (assortment != Assortment.PALETY) return
+            ensureWarehouseCache()
+            val warehouse = pl.motak.zamowienia.data.Warehouse
+            val available = warehouseAvail
+            val known = warehouseKnown
+            val titleNowPal = OrderTitle(Assortment.PALETY, length = TitleParts.normalizeLength(palletLength), palQty = palQtyValue().ifBlank { "1" }, dry = dry, woodKind = palletWoodKind, palScinki = palletScinki).title
+            val currentId = warehouse.stockId(titleNowPal, known)
+            val choices = warehouse.palletChoices(available, dry == "mokre", currentId)
+            val sig = dry + "|" + currentId?.key.orEmpty() + "|" + choices.joinToString { it.id.key + ":" + it.free }
+            if (sig == palletTypeSignature) return
+            palletTypeSignature = sig
+            palletTypeChoices.removeAllViews()
+            if (choices.isEmpty()) {
+                palletTypeChoices.addView(TextView(ctx).apply {
+                    text = "Brak stanu"
+                    textSize = 15f
+                    setTextColor(pal.sub)
+                    setPadding(dp(ctx, 2), dp(ctx, 4), 0, dp(ctx, 8))
+                })
+                return
+            }
+            choices.chunked(2).forEach { rowItems ->
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                rowItems.forEachIndexed { i, ch ->
+                    val sel = currentId?.key == ch.id.key
+                    val countTxt = warehouse.tileLabel(ch.free)
+                    val color = when {
+                        sel -> pal.onPrimary
+                        warehouse.level(ch.free) == 2 -> pal.error
+                        warehouse.level(ch.free) == 1 -> 0xFFE08300.toInt()
+                        else -> pal.onTonal
+                    }
+                    val cell = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = rounded(ctx, if (sel) pal.primary else pal.surface, 11, if (sel) null else pal.outline)
+                        alpha = if (ch.exhausted && !sel) 0.45f else 1f
+                        setPadding(dp(ctx, 10), 0, dp(ctx, 8), 0)
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = ch.label + ", dostępne " + countTxt
+                        setOnClickListener {
+                            if (sel) {
+                                palletWoodKind = ""; palletScinki = false; palletLength = ""
+                            } else {
+                                palletWoodKind = ch.woodKind
+                                palletScinki = ch.scinki
+                                palletLength = ch.length
+                                dry = if (ch.wet) "mokre" else "suche"
+                                if (palQtyValue().isBlank()) palQtySet("1")
+                                refreshDry()
+                            }
+                            palletTypeSignature = null
+                            refreshWarehouseUi()
+                        }
+                    }
+                    cell.addView(TextView(ctx).apply {
+                        text = ch.label
+                        textSize = 17f
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        setTextColor(if (sel) pal.onPrimary else pal.onTonal)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(ctx, 6) })
+                    val countBg = android.graphics.Color.argb(
+                        if (sel) 56 else 46,
+                        android.graphics.Color.red(color),
+                        android.graphics.Color.green(color),
+                        android.graphics.Color.blue(color),
+                    )
+                    cell.addView(TextView(ctx).apply {
+                        text = countTxt
+                        textSize = 15f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(color)
+                        background = rounded(ctx, countBg, 50)
+                        setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3))
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    val lp = if (rowItems.size == 1) {
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 60))
+                    } else {
+                        LinearLayout.LayoutParams(0, dp(ctx, 60), 1f).apply { if (i > 0) leftMargin = dp(ctx, 8) }
+                    }
+                    row.addView(cell, lp)
+                }
+                palletTypeChoices.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(ctx, 8) })
+            }
+        }
+        refreshWarehouseUi = { refreshPalletStocks() }
+        // Room + wersja magazynu po synchronizacji: obserwuj tylko przez czas obecności formularza.
+        var stockJob: kotlinx.coroutines.Job? = null
+        quick.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                stockJob?.cancel()
+                stockJob = scope.launch {
+                    withContext(Dispatchers.IO) { pl.motak.zamowienia.data.Warehouse.ensureLedger(ctx) }
+                    kotlinx.coroutines.flow.combine(
+                        pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().observeAll(),
+                        pl.motak.zamowienia.data.Warehouse.version,
+                    ) { orders, _ -> orders }
+                        .map { orders ->
+                            val warehouse = pl.motak.zamowienia.data.Warehouse
+                            val doc = warehouse.loadDoc(ctx)
+                            val stock = doc.entries()
+                            Triple(orders, stock, warehouse.availableForForm(orders, stock, null, doc.ledger) to warehouse.knownWoodNorms(stock))
+                        }
+                        .flowOn(Dispatchers.Default)
+                        .collect { (orders, stock, availKnown) ->
+                            warehouseOrders = orders
+                            warehouseStock = stock
+                            warehouseAvail = availKnown.first
+                            warehouseKnown = availKnown.second
+                            warehouseCacheReady = true
+                            refreshPalletStocks()
+                        }
+                }
+            }
+            override fun onViewDetachedFromWindow(v: View) { stockJob?.cancel(); stockJob = null }
+        })
         fun refreshFree() {
+            if (assortment == Assortment.PALETY) refreshPalletStocks()
+
             val limit = pl.motak.zamowienia.data.Capacity.parseLimit(planPrefs.dailyLimit)
             val wd = pl.motak.zamowienia.data.Capacity.parseWorkDays(planPrefs.workDays)
             val ov = pl.motak.zamowienia.data.Capacity.parseOverrides(planPrefs.dayOverrides)
@@ -1009,6 +1251,7 @@ object CallOverlay {
         freePill.setOnClickListener { freeDate?.let { due = it; calendar.visibility = View.GONE; refreshDue() } }
         quick.addView(freePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 8) })
         scope.launch {
+            warehouseOrders = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all() }
             allOpenOrders = withContext(Dispatchers.IO) { pl.motak.zamowienia.data.AppDatabase.get(ctx.applicationContext).orders().all().filter { !it.isCompleted } }
             calOrders[0] = allOpenOrders
             calDoneDays[0] = withContext(Dispatchers.IO) {
@@ -1064,13 +1307,45 @@ object CallOverlay {
             }
             vehiclePill.apply {
                 gravity = Gravity.CENTER; textSize = 15f; setTextColor(pal.onTonal); background = rounded(ctx, pal.surface, 8, pal.outline)
-                setOnClickListener { vehicleSel = if ((vehicleSel ?: defV) == pl.motak.zamowienia.data.DeliveryCar.SMALL) pl.motak.zamowienia.data.DeliveryCar.LARGE else pl.motak.zamowienia.data.DeliveryCar.SMALL; refreshVeh() }
+                setOnClickListener { vehicleSel = if ((vehicleSel ?: defV) == pl.motak.zamowienia.data.DeliveryCar.SMALL) pl.motak.zamowienia.data.DeliveryCar.LARGE else pl.motak.zamowienia.data.DeliveryCar.SMALL; refreshVeh(); refreshProposal() }
             }
             quick.addView(label("Dostawa, zł")); quick.addView(deliveryField, fieldLp())
             quick.addView(vehiclePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 4) })
             quick.addView(warnView)
+            quick.addView(proposalView)
+            quick.addView(insertBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(ctx, 40)).apply { bottomMargin = dp(ctx, 8) })
+            refreshProposal = {
+                val km = overlayKm
+                if (km == null) {
+                    overlayFee = null
+                    distView.visibility = View.GONE
+                    proposalView.visibility = View.GONE
+                    insertBtn.visibility = View.GONE
+                } else {
+                    val sel = vehicleSel ?: defV
+                    val car = pl.motak.zamowienia.data.Dojazd.feeCar(pl.motak.zamowienia.data.Capacity.mpOf(currentTitle()), sel)
+                    val fee = pl.motak.zamowienia.data.Dojazd.feeFor(km, pl.motak.zamowienia.data.Dojazd.parseTiers(distPrefs.distTiersFor(car)))
+                    overlayFee = fee
+                    distView.text = "📍 " + pl.motak.zamowienia.data.Dojazd.chipText(km, overlayApprox, fee)
+                    distView.visibility = View.VISIBLE
+                    val label = pl.motak.zamowienia.data.Dojazd.proposalLabel(fee, car, km)
+                    if (label != null) {
+                        proposalView.text = label
+                        proposalView.visibility = View.VISIBLE
+                        insertBtn.visibility = View.VISIBLE
+                    } else {
+                        proposalView.visibility = View.GONE
+                        insertBtn.visibility = View.GONE
+                    }
+                }
+            }
+            insertBtn.setOnClickListener {
+                val t = pl.motak.zamowienia.data.Dojazd.deliveryText(overlayFee)
+                if (t.isNotBlank()) deliveryField.setText(t)
+            }
             refreshVeh()
-            val tick = object : Runnable { override fun run() { if (!quick.isAttachedToWindow) return; refreshVeh(); quick.postDelayed(this, 900) } }
+            refreshProposal()
+            val tick = object : Runnable { override fun run() { if (!quick.isAttachedToWindow) return; refreshVeh(); refreshProposal(); quick.postDelayed(this, 900) } }
             quick.post(tick)
         }
         // cena orientacyjna (ilość × cena z Ustawień) z przyciskiem wstawienia do pola Cena
@@ -1083,10 +1358,10 @@ object CallOverlay {
             if (e == null) { estView.visibility = View.GONE; estBtn.visibility = View.GONE; return }
             estTotal = e.second
             estView.text = "Cena orientacyjna: " + e.first; estView.visibility = View.VISIBLE
-            val totalTxt = Stats.fmtNum(e.second).replace(Regex("[\\s\\u00a0\\u202f]"), "")
+            val totalTxt = Stats.compactNum(Stats.fmtNum(e.second))
             estBtn.visibility = if (priceField.text.toString() == totalTxt) View.GONE else View.VISIBLE
         }
-        estBtn.setOnClickListener { priceField.setText(Stats.fmtNum(estTotal).replace(Regex("[\\s\\u00a0\\u202f]"), "")); refreshEst() }
+        estBtn.setOnClickListener { priceField.setText(Stats.compactNum(Stats.fmtNum(estTotal))); refreshEst() }
         var estAttached = false
         val estTick = object : Runnable {
             override fun run() {
@@ -1187,7 +1462,15 @@ object CallOverlay {
         fields += listOf(phoneField, addressField, notesField, warningField, vipDescField, orderNoteField)
 
         val save = pill(ctx, "Zapisz zamówienie", pal.primary, pal.onPrimary)
-        quick.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 52)))
+        val saveFooter = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, dp(ctx, 4), pad, dp(ctx, 4))
+            visibility = formScroll.visibility
+            addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 52)))
+            addView(pill(ctx, "Zamknij", pal.tonal, pal.sub).apply {
+                setOnClickListener { close(ctx) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 48)))
+        }
         body.addView(formScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         fields.forEach { f ->
@@ -1204,10 +1487,11 @@ object CallOverlay {
             }
         }
 
-        val doSave = {
+        val doSave = saveAction@{
+            if (!save.isEnabled) return@saveAction
             val t = when (assortment) {
                 Assortment.DREWNO -> OrderTitle(assortment, TitleParts.normalizeAmount(amountValue()), TitleParts.normalizeLength(lengthValue()), fine = fine, coarse = coarse)
-                Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(length2Value()), palQty = palField.text.toString().trim(), dry = dry)
+                Assortment.PALETY -> OrderTitle(assortment, length = TitleParts.normalizeLength(palletLength), palQty = palQtyValue(), dry = dry, woodKind = palletWoodKind, palScinki = palletScinki)
                 Assortment.SCINKI -> OrderTitle(assortment, amount = TitleParts.normalizeAmount(amount2Value()))
                 Assortment.INNE -> OrderTitle(assortment, desc = descField.text.toString(), qty = iqtyField.text.toString(), unit = iunitField.text.toString())
             }.title
@@ -1239,7 +1523,7 @@ object CallOverlay {
                 val order = Order(
                     title = t,
                     notes = NotesFields.applyPayMode("", NotesFields.withAddress(
-                        NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm,
+                        NotesFields.withExtra(notesField.text.toString().trim(), vip, priceField.text.toString(), assortment == Assortment.INNE, overlayKm?.let { pl.motak.zamowienia.data.Dojazd.kmInt(it) },
                             docKind?.let { k -> pl.motak.zamowienia.data.DocInfo(k, pl.motak.zamowienia.data.Nip.digits(nipField.text.toString()).takeIf { it.isNotEmpty() }, firmaField.text.toString().trim().ifEmpty { null }) },
                             delivery = deliveryField.text.toString().takeIf { it.isNotBlank() },
                             vehicle = vehicleSel ?: (pl.motak.zamowienia.data.DeliveryCar.of(pl.motak.zamowienia.data.Prefs(ctx).defaultVehicle) ?: pl.motak.zamowienia.data.DeliveryCar.SMALL).takeIf { deliveryField.text.toString().isNotBlank() }, vipDesc = vipDescField.text.toString(), vipColor = vipColorSel, note = orderNoteField.text.toString()), addrText), payMode),
@@ -1278,6 +1562,7 @@ object CallOverlay {
                     // pełny formularz zamiast listy zamówień
                     editing = true
                     formScroll.visibility = View.VISIBLE
+                    saveFooter.visibility = View.VISIBLE
                     ordersBlock?.visibility = View.GONE
                     historyBlock?.visibility = View.GONE
                     visibility = View.GONE
@@ -1295,6 +1580,7 @@ object CallOverlay {
             }
         }, btnLp(1.4f))
         body.addView(buttons)
+        body.addView(saveFooter)
         return outer
     }
 
@@ -1304,6 +1590,26 @@ object CallOverlay {
      */
     @SuppressLint("SetTextI18n")
     /** Czerwony baner z tekstem ostrzeżenia (null, gdy numer nie jest na liście). */
+    /** Etykieta „★ VIP” + opis – ten sam układ co na kafelkach zamówień. */
+    internal fun vipBadge(ctx: Context, vip: pl.motak.zamowienia.data.CallerVip): View = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(TextView(ctx).apply {
+            text = vip.badge; textSize = 16f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(vip.color.argbInt)
+        })
+        vip.desc?.let { d ->
+            addView(TextView(ctx).apply {
+                text = d; textSize = 12f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(0xFFFF9800.toInt())
+                background = rounded(ctx, 0x2EFF9800, 8)
+                setPadding(dp(ctx, 8), dp(ctx, 2), dp(ctx, 8), dp(ctx, 3))
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 3) })
+        }
+    }
+
     internal fun blacklistBanner(ctx: Context, number: String): View? {
         val e = pl.motak.zamowienia.data.Blacklist.get(ctx, number) ?: return null
         return LinearLayout(ctx).apply {
@@ -1324,11 +1630,13 @@ object CallOverlay {
 
     internal fun buildBanner(ctx: Context, number: String, orders: List<Order>, afterCall: Boolean, nameOverride: String? = null, history: ClientHistory? = null, host: BannerHost? = null): View {
         val pal = pal(ctx)
+        val vip = pl.motak.zamowienia.data.CallerVip.of(orders, history)
         val outer = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 10), 0, dp(ctx, 10), 0) }
         val bar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(ctx, pal.sheet, 22, pal.glassBorder)
+            background = if (vip != null) rounded(ctx, vip.color.tintOver(pal.sheet, 0.28f), 22, vip.color.argbInt, 2f)
+                else rounded(ctx, pal.sheet, 22, pal.glassBorder)
             elevation = dp(ctx, 12).toFloat()
             setPadding(dp(ctx, 10), dp(ctx, 10), dp(ctx, 8), dp(ctx, 10))
             contentDescription = "Rozwiń"
@@ -1337,12 +1645,12 @@ object CallOverlay {
         outer.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val name = nameOverride
         val initials = name?.split(' ')?.filter { it.isNotBlank() }?.take(2)?.joinToString("") { it.take(1).uppercase() }
-        val avatar = android.widget.FrameLayout(ctx).apply { background = rounded(ctx, pal.avatarBg, 12) }
+        val avatar = android.widget.FrameLayout(ctx).apply { background = rounded(ctx, if (vip != null) vip.color.argbInt else pal.avatarBg, 12) }
         if (!initials.isNullOrBlank()) avatar.addView(TextView(ctx).apply {
-            text = initials; textSize = 14f; gravity = Gravity.CENTER; setTextColor(pal.onPrimary)
+            text = initials; textSize = 14f; gravity = Gravity.CENTER; setTextColor(if (vip != null) vip.color.fgInt else pal.onPrimary)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, pal.onPrimary, 18),
+        else avatar.addView(icon(ctx, pl.motak.zamowienia.R.drawable.ic_ov_phone, if (vip != null) vip.color.fgInt else pal.onPrimary, 18),
             android.widget.FrameLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18), Gravity.CENTER))
         bar.addView(avatar, LinearLayout.LayoutParams(dp(ctx, 38), dp(ctx, 38)))
         val openOrders = orders.filter { !it.isCompleted && !it.isCancelled }
@@ -1361,20 +1669,14 @@ object CallOverlay {
             }
             textSize = 13f; setTextColor(if (first != null) pal.accentText else pal.sub); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
-        // v1.62: „★ VIP” jako nagłówek (kolor VIP), pod nim opis VIP i dane faktury w stylu linii „FV: Firma • NIP”
-        if (first != null) {
-            if (NotesFields.isVip(first.notes)) texts.addView(TextView(ctx).apply {
-                text = "★ VIP"; textSize = 14f; typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                setTextColor(NotesFields.vipColor(first.notes).argbInt); maxLines = 1
-            })
-            val tags = listOfNotNull(
-                NotesFields.vipDesc(first.notes)?.trim()?.takeIf { it.isNotEmpty() && NotesFields.isVip(first.notes) },
-                NotesFields.doc(first.notes)?.label)
-            tags.forEach { t -> texts.addView(TextView(ctx).apply {
+        // etykieta VIP jak na kafelkach (także gdy VIP jest tylko w historii, bez otwartego zamówienia)
+        if (vip != null) texts.addView(vipBadge(ctx, vip), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 2) })
+        first?.let { NotesFields.doc(it.notes)?.label }?.let { t ->
+            texts.addView(TextView(ctx).apply {
                 text = t; textSize = 12f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 setTextColor(0xFFFF9800.toInt()); background = rounded(ctx, 0x2EFF9800, 8); setPadding(dp(ctx, 8), dp(ctx, 2), dp(ctx, 8), dp(ctx, 3))
                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 2) }) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 2) })
         }
         // v1.55: termin każdego otwartego zamówienia (zaległe na czerwono)
         openOrders.take(4).forEach { o ->

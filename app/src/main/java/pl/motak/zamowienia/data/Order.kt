@@ -5,6 +5,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /** Zamówienie = zadanie Google Tasks. */
+@androidx.compose.runtime.Immutable
 @Entity(tableName = "orders", indices = [Index("remoteId"), Index("listId")])
 data class Order(
     @PrimaryKey(autoGenerate = true) val localId: Long = 0,

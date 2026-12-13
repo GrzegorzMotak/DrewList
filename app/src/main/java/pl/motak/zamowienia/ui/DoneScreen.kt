@@ -11,8 +11,21 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -40,7 +53,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import pl.motak.zamowienia.data.ArrearsSettled
 import pl.motak.zamowienia.data.Order
+import pl.motak.zamowienia.data.PhoneUtils
+import pl.motak.zamowienia.data.Prices
 import kotlinx.coroutines.launch
 import pl.motak.zamowienia.data.OrderGroups
 import pl.motak.zamowienia.data.Stats
@@ -48,12 +64,26 @@ import pl.motak.zamowienia.data.Stats
 @Composable
 fun DoneScreen(vm: MainViewModel, listId: String?) {
     val done by vm.doneOrders.collectAsStateWithLifecycle()
+    val paidNotes by vm.paidNotesOrders.collectAsStateWithLifecycle()
     val days by vm.doneDays.collectAsStateWithLifecycle()
     val p by vm.prefsState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    var names by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    LaunchedEffect(done, paidNotes) {
+        val ids = (done + paidNotes).distinctBy { it.localId }
+        val next = names.toMutableMap()
+        var changed = false
+        for (o in ids) {
+            if (next[o.localId] != null) continue
+            val ph = PhoneUtils.fromColumn(o.phones).firstOrNull()
+            next[o.localId] = ph?.let { vm.contactName(it) } ?: ArrearsSettled.defaultWho(o)
+            changed = true
+        }
+        if (changed) names = next
+    }
     var historyFor by remember { mutableStateOf<Order?>(null) }
     historyFor?.let { ClientHistorySheet(vm, it) { historyFor = null } }
-    CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }, LocalOnInstallment provides { o, a, c, n -> vm.addInstallment(o, a, c, n) }, LocalPrices provides pl.motak.zamowienia.data.Prices.from(vm.prefs)) {
+    CompositionLocalProvider(LocalOnHistory provides { o -> historyFor = o }, LocalOnPayLater provides { o -> vm.togglePayLater(o) }, LocalOnOffice provides { o -> vm.toggleOffice(o) }, LocalOnInstallment provides { o, a, c, n -> vm.addInstallment(o, a, c, n) }, LocalPrices provides Prices.from(vm.prefs)) {
         DoneContent(
             done, p, listId,
             onBack = { vm.screen.value = Screen.List },
@@ -67,6 +97,8 @@ fun DoneScreen(vm: MainViewModel, listId: String?) {
             onUndo = { vm.undo(it) },
             days = days,
             onShowOlder = { vm.showOlderDone() },
+            paidNotes = paidNotes,
+            names = names,
         )
     }
 }
@@ -83,19 +115,28 @@ fun DoneContent(
     days: Int? = 7,
     onShowOlder: () -> Unit = {},
     onUndo: (Order) -> Unit = {},
+    paidNotes: List<Order> = emptyList(),
+    names: Map<Long, String> = emptyMap(),
 ) {
     val pages = remember(prefs.selectedLists, prefs.listNames) {
         prefs.selectedLists.map { it to (prefs.listNames[it] ?: "Lista") }.sortedBy { it.second.lowercase() }
     }
     val known = pages.map { it.first }.toSet()
     val current = listId?.takeIf { it in known } ?: pages.firstOrNull()?.first
-    val orders = remember(done, pages, current) {
-        if (pages.size <= 1) done else done.filter { o ->
-            o.listId == current || (current == pages.first().first && o.listId !in known)
+    fun onList(o: Order) = pages.size <= 1 || o.listId == current || (current == pages.first().first && o.listId !in known)
+    val orders = remember(done, pages, current) { done.filter(::onList) }
+    val paidOnList = remember(paidNotes, pages, current) { paidNotes.filter(::onList) }
+    val today = remember { java.time.LocalDate.now() }
+    val prices = LocalPrices.current ?: Prices.from(prefs)
+    val firstModel = remember(orders, paidOnList, prices, names, days, today) { DoneListModel.build(orders, paidOnList, prices, names, days, today) }
+    val model by androidx.compose.runtime.produceState(firstModel, orders, paidOnList, prices, names, days, today) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            DoneListModel.build(orders, paidOnList, prices, names, days, today)
         }
     }
-    val groups = remember(orders) { OrderGroups.group(orders) }
-    val totalMp = remember(orders) { Stats.mpSuffix(orders) }
+    val byId = model.byId
+    val daysList = model.daysList
+    val totalMp = model.totalMp
     val title = pages.firstOrNull { it.first == current }?.second
     var deleteTarget by remember { mutableStateOf<Order?>(null) }
     deleteTarget?.let { t ->
@@ -111,7 +152,7 @@ fun DoneContent(
     var cancelTarget by remember { mutableStateOf<Order?>(null) }
     cancelTarget?.let { t -> CancelDialog(t.title, onConfirm = { cancelTarget = null; onCancel(t, true) }, onDismiss = { cancelTarget = null }) }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLabelsBottom provides prefs.labelsBottom, LocalTileSize provides TileSize.of(prefs.tileSize), LocalDoneMode provides prefs.doneMode, LocalHaptics provides prefs.haptics, LocalClassicView provides prefs.classicView, LocalClassicListStyle provides prefs.classicListStyle) {
     val buzzUndo = rememberBuzz(undo = true)
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     val undoScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -142,14 +183,17 @@ fun DoneContent(
                     }
                 }
             }
-            if (orders.isEmpty()) item(key = "empty") {
+            if (orders.isEmpty() && daysList.all { it.arrears.isEmpty() }) item(key = "empty") {
                 EmptyState("Brak zrealizowanych", if (days != null) "Brak zrealizowanych z ostatnich $days dni na tej liście." else "Zrealizowane zamówienia z tej listy pojawią się tutaj.")
             }
-            groups.forEach { g ->
-                stickyHeader(key = "h_${g.key}") {
-                    GroupHeader(g.title.removePrefix("Zrealizowane – ").replaceFirstChar { it.uppercase() }, false, g.orders.size, Stats.mpSuffix(g.orders))
+            daysList.forEach { g ->
+                stickyHeader(key = "h_${g.key}", contentType = "header") {
+                    GroupHeader(g.title.removePrefix("Zrealizowane – ").replaceFirstChar { it.uppercase() }, false, g.orders.size, model.headerMp[g.key].orEmpty())
                 }
-                itemsIndexed(g.orders, key = { _, it -> it.localId }) { i, o ->
+                itemsIndexed(g.arrears, key = { i, it -> "arr_${it.orderId}_${it.paidOn}_${it.amount}_${it.cash}_$i" }, contentType = { _, _ -> "arrears" }) { _, e ->
+                    ArrearsSettledRow(e, onClick = { byId[e.orderId]?.let(onOpen) })
+                }
+                itemsIndexed(g.orders, key = { _, it -> it.localId }, contentType = { _, _ -> "order" }) { i, o ->
                     SwipeableOrderCard(
                         o, first = i == 0, last = i == g.orders.lastIndex, listName = null,
                         onClick = { onOpen(o) },
@@ -190,5 +234,70 @@ private fun DoneListTab(name: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1,
             color = if (selected) pc(p.accentText) else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/** Wyróżniony wiersz wpłaty zaległości – turkus, nie kolor VIP i nie zwykły kafelek. */
+@Composable
+internal fun ArrearsSettledRow(e: ArrearsSettled, onClick: () -> Unit) {
+    val dark = LocalAppPalette.current.dark
+    val classic = LocalClassicView.current
+    val border = Color(if (dark) 0xFF2EC4B6 else 0xFF00796B)
+    val fg = Color(if (dark) 0xFFB2FFF4 else 0xFF004D40)
+    val bg = Color(if (dark) 0xFF143D3A else 0xFFE0F2F1)
+    val shape = RoundedCornerShape(12.dp)
+    val pad = if (classic) Modifier.padding(horizontal = 8.dp, vertical = 4.dp) else Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
+    androidx.compose.foundation.layout.Row(
+        pad.then(
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 48.dp)
+                .clip(shape).background(bg)
+                .border(1.dp, border.copy(alpha = 0.55f), shape)
+                .clickable(onClick = onClick)
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.layout.Box(Modifier.width(5.dp).heightIn(min = 48.dp).fillMaxHeight().background(border))
+        androidx.compose.foundation.layout.Box(
+            Modifier.padding(start = 10.dp, end = 8.dp).size(28.dp).clip(CircleShape).background(border.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("zł", color = border, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        }
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(end = 12.dp, top = 8.dp, bottom = 8.dp)) {
+            Text(e.line(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = fg)
+            Text(e.orderDateLabel(), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.8f))
+        }
+    }
+}
+
+@androidx.compose.runtime.Immutable
+private data class DoneListModel(
+    val byId: Map<Long, Order>,
+    val daysList: List<ArrearsSettled.Companion.Day>,
+    val totalMp: String,
+    val headerMp: Map<String, String>,
+) {
+    companion object {
+        fun build(
+            orders: List<Order>,
+            paidOnList: List<Order>,
+            prices: Prices,
+            names: Map<Long, String>,
+            days: Int?,
+            today: java.time.LocalDate,
+        ): DoneListModel {
+            val groups = OrderGroups.group(orders, today)
+            val all = (paidOnList + orders).distinctBy { it.remoteId ?: "local:${it.localId}" }
+            val arrears = ArrearsSettled.inWindow(
+                ArrearsSettled.list(all, prices, nameOf = { names[it.localId] ?: ArrearsSettled.defaultWho(it) }),
+                today,
+                days,
+            )
+            val byId = (paidOnList + orders).associateBy { it.localId }
+            val daysList = ArrearsSettled.mergeDays(groups, arrears, today)
+            val totalMp = Stats.mpSuffix(orders)
+            val headerMp = daysList.associate { it.key to Stats.mpSuffix(it.orders) }
+            return DoneListModel(byId, daysList, totalMp, headerMp)
+        }
     }
 }

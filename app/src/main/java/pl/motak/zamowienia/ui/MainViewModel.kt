@@ -76,6 +76,7 @@ data class PrefsState(
     val price20: String = "",
     val holidays: Boolean = true,
     val classicView: Boolean = false,
+    val classicListStyle: String = pl.motak.zamowienia.ui.ClassicListStyles.LEGACY,
     val pricePalletScinki: String = "",
 ) {
     val limit: Double get() = pl.motak.zamowienia.data.Capacity.parseLimit(dailyLimit)
@@ -104,7 +105,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             prefs.selectedLists, prefs.defaultList, prefs.listNames,
             prefs.showAfterCall, prefs.overlayEnabled, prefs.syncIntervalMinutes,
             prefs.price, prefs.price25, prefs.price33, prefs.theme, prefs.tileSize, prefs.colorStyle,
-            prefs.callDisplay, prefs.showForUnknown, prefs.haptics, prefs.doneMode, prefs.lockDisplay, prefs.pricePallet, prefs.priceScinki, prefs.closeOverlayAfterCall, prefs.settlementNumber, prefs.settlementSubId, prefs.dailyLimit, prefs.workDays, prefs.dayOverrides, prefs.labelsBottom, prefs.price20, prefs.holidays, prefs.classicView, prefs.pricePalletScinki,
+            prefs.callDisplay, prefs.showForUnknown, prefs.haptics, prefs.doneMode, prefs.lockDisplay, prefs.pricePallet, prefs.priceScinki, prefs.closeOverlayAfterCall, prefs.settlementNumber, prefs.settlementSubId, prefs.dailyLimit, prefs.workDays, prefs.dayOverrides, prefs.labelsBottom, prefs.price20, prefs.holidays, prefs.classicView, prefs.classicListStyle, prefs.pricePalletScinki,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PrefsState(theme = prefs.theme, tileSize = prefs.tileSize, colorStyle = prefs.colorStyle))
 
@@ -147,6 +148,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val doneOrders: StateFlow<List<Order>> = doneDays
         .flatMapLatest { d -> AppDatabase.get(app).orders().observeDone(sinceIso(d)) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Zrealizowane z wpłatą / „Zapłacono” – do wirtualnych wierszy „Rozliczone zaległości” także poza zakresem dat realizacji. */
+    val paidNotesOrders: StateFlow<List<Order>> = AppDatabase.get(app).orders().observePaidNotes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Zrealizowane z "Zapłaci później" (wszystkie daty). */
